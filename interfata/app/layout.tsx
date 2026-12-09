@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import Aplicatie from '@/components/Aplicatie';
+import { SCRIPT_KIOSK } from '@/lib/kiosk';
 import './globals.css';
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
@@ -24,7 +25,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ro" translate="no" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="ro" translate="no" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>
+        {/* modul kiosk inainte de prima afisare: fara bara de scroll nici o clipa */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_KIOSK }} />
+      </head>
       <body className="min-h-full select-none bg-fond font-sans text-crem">
         <Aplicatie>{children}</Aplicatie>
       </body>

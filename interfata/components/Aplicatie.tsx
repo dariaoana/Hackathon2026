@@ -4,16 +4,16 @@
 // Ferestrele (urgenta, sonerie, reminder, SOS) apar pe ORICE pagina.
 import { useEffect, useState, type ReactNode } from 'react';
 import { CasaProvider, useCasa } from '@/lib/casa';
-import { useScrollCuDegetul } from '@/lib/scroll';
+import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import Taskbar from './Taskbar';
 import { EcranUrgenta, ToastAtentie } from './Alerte';
 import { Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 function Schelet({ children }: { children: ReactNode }) {
   const { fereastra, stare, deschide } = useCasa();
-  // ?kiosk in adresa (ecranul Pi-ului): scroll cu degetul, fara bare de scroll
+  // ecranul Pi-ului (?kiosk, tinut minte si dupa reincarcare): scroll cu degetul, fara bare
   const [kiosk, setKiosk] = useState(false);
-  useEffect(() => setKiosk(new URLSearchParams(window.location.search).has('kiosk')), []);
+  useEffect(() => setKiosk(esteKiosk()), []);
   useScrollCuDegetul(kiosk);
   return (
     <div className={`min-h-screen ${stare.sistem.curent ? 'bg-fond' : 'bg-[#1b1a19]'}`}>
