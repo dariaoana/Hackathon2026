@@ -1,0 +1,109 @@
+'use client';
+
+import { useCasa } from '@/lib/casa';
+import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
+import { NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
+import { Card, Pill, Sparkline, Toggle, btnSecundar } from './ui';
+
+export function timpRelativ(ms: number) {
+  const s = Math.round(ms / 1000);
+  if (s < 10) return 'acum';
+  if (s < 60) return `acum ${s} s`;
+  if (s < 3600) return `acum ${Math.round(s / 60)} min`;
+  return `acum ${Math.round(s / 3600)} h`;
+}
+
+function Valoare({ eticheta, valoare, unitate }: { eticheta: string; valoare?: number | string; unitate?: string }) {
+  return (
+    <div className="rounded-xl bg-fond/70 p-3">
+      <span className="block text-[10px] uppercase tracking-wider text-estompat">{eticheta}</span>
+      <span className="text-xl font-semibold tabular-nums">{valoare ?? '–'}</span>
+      {valoare !== undefined && unitate && <span className="ml-0.5 text-xs text-estompat">{unitate}</span>}
+    </div>
+  );
+}
+
+export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide: () => void }) {
+  const { stare, acum, sesiune, comanda, deschideCameraUsa } = useCasa();
+  const c = stare.camere[id];
+  const { relee, curent } = stare.sistem;
+  const culoare = culoareCamera(c, acum);
+  const persoane = Object.values(stare.persoane).filter((p) => p.camera === id);
+  const temp = c.istoric.map((p) => p.temp).filter((v): v is number => v !== undefined);
+  const gaz = c.istoric.map((p) => p.gaz).filter((v): v is number => v !== undefined);
+  const comuta = (nr: number) => comanda(`RELEU:${nr}:${releuPornit(relee, nr) ? 'OFF' : 'ON'}`);
+
+  return (
+    <Card key={id} className="aparitie flex flex-col p-5">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Camera</span>
+          <h3 className="text-lg font-semibold tracking-tight">{NUME_CAMERA[id]}</h3>
+        </div>
+        <div className="flex items-center gap-1">
+          {culoare === 'rosu' && <Pill ton="alerta">● Alerta</Pill>}
+          {culoare === 'galben' && <Pill ton="atentie">Atentie</Pill>}
+          {culoare === 'gri' && <Pill ton="gri">{c.eroare ? `Senzor defect: ${c.eroare}` : 'Fara date'}</Pill>}
+          {culoare === 'verde' && (persoane.length ? <Pill ton="ok">● {persoane.map((p) => p.nume).join(', ')}</Pill> : <Pill>Liber</Pill>)}
+          <button type="button" onClick={onInchide} aria-label="Inchide detaliile" className="grid h-10 w-10 place-items-center rounded-lg text-estompat hover:bg-scris/[.05]">✕</button>
+        </div>
+      </div>
+
+      {!sesiune ? (
+        <p className="mt-5 rounded-xl bg-fond/70 p-4 text-sm text-estompat">Deblocati ecranul ca sa vedeti valorile senzorilor si comenzile.</p>
+      ) : (
+        <>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Valoare eticheta="Temperatura" valoare={c.t?.toFixed(1)} unitate="°C" />
+            {curent && <Valoare eticheta="Umiditate" valoare={c.h !== undefined ? Math.round(c.h) : undefined} unitate="%" />}
+            {c.gaz !== undefined && <Valoare eticheta="Gaz (MQ-2)" valoare={c.gaz} />}
+            {c.co !== undefined && <Valoare eticheta="CO (MQ-7)" valoare={c.co} />}
+            {c.aer !== undefined && curent && <Valoare eticheta="Calitatea aerului" valoare={c.aer} />}
+            {c.apa !== undefined && <Valoare eticheta="Apa" valoare={c.apa ? 'DA' : 'nu'} />}
+          </div>
+
+          <div className="mt-3 space-y-2 rounded-xl bg-fond/70 p-3">
+            <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-estompat">
+              <span>Ultima ora</span>
+              <span className="flex gap-3 normal-case tracking-normal">
+                <span className="text-atentie-scris">— temperatura</span>
+                {gaz.length > 0 && <span className="text-accent">— gaz</span>}
+              </span>
+            </div>
+            <Sparkline valori={temp} culoare="var(--c-secundar)" />
+            {gaz.length > 0 && <Sparkline valori={gaz} culoare="var(--c-accent)" />}
+          </div>
+
+          <p className="mt-3 text-xs text-estompat">
+            Ultima miscare: <span className="text-scris">{c.ultimaMiscare ? timpRelativ(acum - c.ultimaMiscare) : 'nedetectata'}</span>
+          </p>
+
+          <ul className="mt-3 space-y-1 border-t border-scris/[.07] pt-3">
+            {luminaMontata(stare.sistem, id) && (
+              <li className="flex items-center justify-between px-1">
+                <span className="text-sm">Lumina {NUME_CAMERA[id].toLowerCase()}{!curent && <span className="ml-2 text-xs text-estompat">oprita (baterie)</span>}</span>
+                <Toggle
+                  pornit={luminaPornita(stare.sistem, id)} label={`Lumina ${NUME_CAMERA[id]}`} dezactivat={!curent}
+                  onClick={() => comanda(`LUMINA:${id.toUpperCase()}:${luminaPornita(stare.sistem, id) ? 'OFF' : 'ON'}`)}
+                />
+              </li>
+            )}
+            {id === 'bucatarie' && releuMontat(relee, RELEU.ventilator) && (
+              <li className="flex items-center justify-between px-1">
+                <span className="text-sm">Ventilator</span>
+                <Toggle pornit={releuPornit(relee, RELEU.ventilator)} label="Ventilator" onClick={() => comuta(RELEU.ventilator)} />
+              </li>
+            )}
+          </ul>
+
+          {id === 'hol' && sesiune.rol !== 'vizitator' && (
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" className={btnSecundar} onClick={deschideCameraUsa}>Camera usa</button>
+              <button type="button" className={btnSecundar} onClick={() => comanda('USA:DESCHIDE')}>Deschide usa</button>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------------------------------
+   TEMELE (coolors.co):
+     luminoasa  : 264653 · 2a9d8f · e9c46a · f4a261 · e76f51  (+ fundal crem foarte deschis)
+     intunecata : 0d1b2a · 1b263b · 415a77 · 778da9 · e0e1dd
+   Culorile de stare (in regula / atentie / alerta) sunt aceleasi in ambele teme, ca sensul
+   lor sa nu se schimbe: 2a9d8f verde-turcoaz, e9c46a galben, e76f51 corai.
+   Componentele folosesc DOAR numele de mai jos (bg-panou, text-scris, bg-ok...).
+   ------------------------------------------------------------------------------------------ */
+:root {
+  --c-fond: #f7f3ea;            /* fundalul paginii */
+  --c-fond-2: #eaf4f2;          /* a doua culoare a gradientului de fundal */
+  --c-panou: #ffffff;           /* cartonase */
+  --c-scris: #264653;           /* textul principal */
+  --c-estompat: #5a7380;        /* text secundar */
+  --c-primar: #2a9d8f;          /* butoane principale, fila activa */
+  --c-pe-primar: #ffffff;       /* text pe butoanele principale */
+  --c-ok: #2a9d8f;
+  --c-atentie: #e9c46a;
+  --c-atentie-scris: #a8741a;   /* text "atentie" lizibil pe fundal deschis */
+  --c-pe-atentie: #264653;
+  --c-secundar: #f4a261;
+  --c-accent: #e76f51;          /* alerta, SOS */
+  --c-umbra: 38 70 83;          /* rgb pentru umbre */
+  color-scheme: light;
+}
+html.dark {
+  --c-fond: #0d1b2a;
+  --c-fond-2: #13263a;
+  --c-panou: #1b263b;
+  --c-scris: #e0e1dd;
+  --c-estompat: #8fa1bd;        /* 778da9, putin mai deschis pentru lizibilitate */
+  --c-primar: #2a9d8f;
+  --c-pe-primar: #ffffff;
+  --c-ok: #3fb3a3;              /* 2a9d8f, putin mai deschis pe fundal inchis */
+  --c-atentie: #e9c46a;
+  --c-atentie-scris: #e9c46a;
+  --c-pe-atentie: #264653;
+  --c-secundar: #f4a261;
+  --c-accent: #e76f51;
+  --c-umbra: 0 0 0;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-fond: var(--c-fond);
+  --color-panou: var(--c-panou);
+  --color-scris: var(--c-scris);
+  --color-estompat: var(--c-estompat);
+  --color-primar: var(--c-primar);
+  --color-pe-primar: var(--c-pe-primar);
+  --color-ok: var(--c-ok);
+  --color-atentie: var(--c-atentie);
+  --color-atentie-scris: var(--c-atentie-scris);
+  --color-pe-atentie: var(--c-pe-atentie);
+  --color-secundar: var(--c-secundar);
+  --color-accent: var(--c-accent);
+}
+
+html { background: var(--c-fond); }
+/* luminozitatea din Setari (60%-130%); 1 = normal */
+html[style*="--luminozitate"] { filter: brightness(var(--luminozitate)); }
+
+/* Fundal placut, static (fara animatii mari: ieftin pe Raspberry Pi) */
+body {
+  background:
+    radial-gradient(60rem 40rem at 10% -10%, color-mix(in srgb, var(--c-primar) 14%, transparent), transparent 60%),
+    radial-gradient(50rem 35rem at 110% 10%, color-mix(in srgb, var(--c-secundar) 16%, transparent), transparent 60%),
+    radial-gradient(45rem 35rem at 50% 120%, color-mix(in srgb, var(--c-atentie) 12%, transparent), transparent 60%),
+    linear-gradient(160deg, var(--c-fond), var(--c-fond-2));
+  background-attachment: fixed;
+  transition: background-color .3s ease, color .3s ease;
+}
+
+/* ------------------------------------------------------------------ animatii (transform/opacity) */
+@keyframes aparitie { from { opacity: 0 } to { opacity: 1 } }
+@keyframes intra-dreapta { from { opacity: 0; transform: translateX(48px) } to { opacity: 1; transform: none } }
+@keyframes intra-stanga  { from { opacity: 0; transform: translateX(-48px) } to { opacity: 1; transform: none } }
+@keyframes ridica { from { opacity: 0; transform: translateY(10px) scale(.98) } to { opacity: 1; transform: none } }
+@keyframes salt { 0% { transform: translateY(0) } 40% { transform: translateY(-5px) } 100% { transform: translateY(0) } }
+@keyframes clipire { 0% { background-color: var(--c-accent) } 100% { background-color: #fff8f0 } }
+@keyframes rotire { to { transform: rotate(360deg) } }
+@keyframes plutire-1 { 0%,100% { transform: translate(0,0) scale(1) } 50% { transform: translate(8%, 6%) scale(1.15) } }
+@keyframes plutire-2 { 0%,100% { transform: translate(0,0) scale(1.1) } 50% { transform: translate(-10%, -4%) scale(.95) } }
+@keyframes deseneaza { from { stroke-dashoffset: var(--lungime, 120) } to { stroke-dashoffset: 0 } }
+@keyframes umple { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes puls-usa { 0%,100% { opacity: .14 } 50% { opacity: .32 } }
+@keyframes puls-inel { 0% { transform: scale(.8); opacity: .7 } 100% { transform: scale(1.6); opacity: 0 } }
+
+.aparitie       { animation: aparitie .2s ease-out both; }
+.intra-dreapta  { animation: intra-dreapta .32s cubic-bezier(.2,.8,.2,1) both; }
+.intra-stanga   { animation: intra-stanga .32s cubic-bezier(.2,.8,.2,1) both; }
+.ridica         { animation: ridica .35s cubic-bezier(.2,.8,.2,1) both; }
+.salt           { animation: salt .35s ease-out; }
+
+* { -webkit-tap-highlight-color: transparent; }
+
+html.pornit .ecran-pornire { display: none; }
+
+/* ecranul Pi-ului (?kiosk): fara bare de scroll, se deruleaza cu degetul */
+html.kiosk, html.kiosk * { scrollbar-width: none; }
+html.kiosk ::-webkit-scrollbar { display: none; }
+html.kiosk { overscroll-behavior: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
