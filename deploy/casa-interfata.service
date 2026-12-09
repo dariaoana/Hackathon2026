@@ -4,7 +4,9 @@ After=network.target
 
 [Service]
 User=fourtrace
-ExecStart=/usr/bin/python3 -m http.server 3000 --bind 0.0.0.0 --directory /home/fourtrace/casa/interfata/out
+ExecStart=/usr/bin/python3 /home/fourtrace/casa/deploy/server_interfata.py /home/fourtrace/casa/interfata/out
+# TEMPORAR: logo-ul interfetei inchide kiosk-ul (teste). La final: IESIRE_KIOSK=0
+Environment=IESIRE_KIOSK=1
 Restart=always
 RestartSec=2
 

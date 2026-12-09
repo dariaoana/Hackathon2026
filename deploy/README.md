@@ -34,6 +34,9 @@ pkill -f "chromium.*casa-kios[k]"        # inchide pagina de pe ecran
 
 ## Iesirea din interfata (kiosk)
 
+- **TEMPORAR, pentru teste:** o atingere pe logo-ul din stanga sus inchide interfata
+  (`server_interfata.py`, doar de pe Pi). La final: `LOGO_IESE_IN_OS = false` in
+  `interfata/components/Taskbar.tsx` si `IESIRE_KIOSK=0` in `casa-interfata.service`.
 - **Cu tastatura:** `Alt+F4` inchide interfata si ramane desktop-ul.
 - **Fara tastatura (din SSH):** `~/casa/deploy/iesi.sh`
 - **Inapoi in interfata:** dublu-clic pe iconita **Casa Sigura** de pe desktop, sau
