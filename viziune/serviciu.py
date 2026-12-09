@@ -1,0 +1,424 @@
+"""Serviciul de viziune (Persoana 4): camera, recunoaștere facială, sonerie, tracking.
+
+Pornire:  python serviciu.py        (setările sunt în viziune/.env)
+Ascultă DOAR pe 127.0.0.1:8001. Telefonul și display-ul ajung aici prin
+backend (proxy), care verifică deja autentificarea; noi o verificăm din nou.
+"""
+import threading
+import time
+
+import cv2
+import uvicorn
+from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
+
+import config
+from arduino import creeaza_sursa
+from baza_fete import BazaFete, emb_in_text
+from camera import Camera
+from clipuri import Clipuri
+from evenimente import Publicator
+from fete import (DetectorMiscare, Recunoastere, Vivacitate, avatar, cea_mai_mare,
+                  luminozitate, media_embedding, potriveste)
+from securitate import cheie_interna_ok, incarca_fernet, verifica_token
+from urmarire import Urmarire
+
+CAMERE = {"hol", "living", "bucatarie", "baie", "dormitor"}
+ROLURI_CAMERA = ("admin", "locatar")              # tabelul 10.4: vizitatorul NU vede camera
+ROLURI_AVATAR = ("admin", "locatar", "vizitator")
+LIMITA_FLUX = b"cadru"
+
+
+class Viziune:
+    def __init__(self):
+        self.publica = Publicator()
+        fernet = incarca_fernet()
+        self.camera = Camera(config.LATIME, config.INALTIME)
+        self.rec = Recunoastere(config.DIR_MODELE, config.PRAG_RECUNOASTERE, config.PRAG_DETECTIE)
+        self.baza = BazaFete(fernet, config.DIR_DATE / "fete.enc" if config.FETE_LOCAL else None)
+        self.clipuri = Clipuri(config.DIR_CLIPURI, fernet, config.CLIP_SECUNDE, config.CLIP_FPS, config.RETENTIE_CLIP_ORE)
+        self.urmarire = Urmarire(self.publica, config.VALABILITATE_IDENTIFICARE_S)
+        self.viv = Vivacitate(config.PRAG_VIVACITATE, config.FEREASTRA_VIVACITATE_S)
+        self.miscare = DetectorMiscare()
+        self.arduino = creeaza_sursa(config.SURSA_ARDUINO, config.PORT_SERIAL, self.la_mesaj_arduino, self.publica)
+        self.mod = config.MOD_IMPLICIT if config.MOD_IMPLICIT in ("intrare", "supraveghere") else "intrare"
+        self.intuneric = False
+        self.camera_ok = None
+        self.avatare = {}                 # id -> JPEG 96x96, DOAR în memorie (pas 4.8)
+        self.sonerie_pana = 0.0
+        self.sonerie_identificat = False
+        self.inrolare_activa = threading.Event()
+        self._ultim = {}                  # anti-repetare evenimente
+        self.necunoscut_la_rand = 0
+
+    # ------------------------------------------------------------------
+    def porneste(self) -> None:
+        self.arduino.porneste()
+        threading.Thread(target=self._bucla, name="viziune", daemon=True).start()
+        threading.Thread(target=self._curatenie, name="curatenie", daemon=True).start()
+
+    def _repetat(self, cheie: str, pauza: float = config.PAUZA_ACELASI_EVENIMENT_S) -> bool:
+        acum = time.time()
+        if acum - self._ultim.get(cheie, 0) < pauza:
+            return True
+        self._ultim[cheie] = acum
+        return False
+
+    def cere_lumina(self, motiv: str) -> None:
+        """LED-ul alb de la intrare (Arduino, LUMINA:INTRARE:ON) - pas 4.13."""
+        if not self._repetat("lumina", 20):
+            self.arduino.comanda("LUMINA:INTRARE:ON", motiv)
+
+    # ------------------------- evenimente Arduino -------------------------
+    def la_mesaj_arduino(self, msg: dict) -> None:
+        tip = msg.get("tip")
+        if tip == "config":
+            print(f"[arduino] senzori montați: {msg.get('senzori')}")
+            if not msg.get("sonerie"):
+                print("[arduino] fără buton de sonerie: merge doar identificarea automată la ușă")
+            return
+        if tip is not None:          # sistem, ack, log, pornire: nu ne privesc
+            return
+        camera = msg.get("camera")
+        if camera not in CAMERE:
+            return
+        if msg.get("sonerie") == 1:
+            self.la_sonerie()
+        if msg.get("pir") == 1:
+            self.urmarire.prezenta(camera)
+            if camera == config.LOCATIE_CAMERA and self.intuneric:
+                self.cere_lumina("mișcare la intrare, e întuneric")
+
+    def la_sonerie(self) -> None:
+        """Pas 4.10: soneria pornește fluxul video și identificarea automată."""
+        self.sonerie_pana = time.time() + config.SONERIE_ACTIVA_S
+        self.sonerie_identificat = False
+        self.viv.reset()
+        self.publica({"tip": "sonerie", "stream": "/video/usa", "identificat": None})
+        if self.intuneric:
+            self.cere_lumina("sonerie")
+
+    # ----------------------------- bucla -----------------------------
+    def _bucla(self) -> None:
+        ultim_nr, contor = -1, 0
+        while True:
+            ok = self.camera.functioneaza()
+            if ok != self.camera_ok:
+                self.camera_ok = ok
+                # camera căzută => tracking doar pe PIR, login doar cu PIN (tabelul 9.7)
+                self.publica({"tip": "camera_stare", "functioneaza": ok, "mod": self.mod})
+            cadru, nr = self.camera.cadru()
+            if cadru is None or nr == ultim_nr:
+                time.sleep(0.02)
+                continue
+            ultim_nr = nr
+            self.clipuri.adauga(cadru)          # ultimele 10 s, doar în RAM
+            contor += 1
+            if contor % config.ANALIZEAZA_DIN:  # 1 cadru din 3
+                continue
+            try:
+                self._analizeaza(cadru)
+            except Exception as e:
+                print(f"[viziune] eroare: {e!r}")
+                time.sleep(0.5)
+
+    def _analizeaza(self, cadru) -> None:
+        intuneric = luminozitate(cadru) < config.PRAG_INTUNERIC
+        if intuneric != self.intuneric:
+            self.intuneric = intuneric
+            self.publica({"tip": "camera_stare", "functioneaza": True, "mod": self.mod, "intuneric": intuneric})
+        sonerie = time.time() < self.sonerie_pana
+
+        # Supraveghere sau întuneric: doar prezență/mișcare, fără recunoaștere (4.11, 4.13)
+        if (self.mod == "supraveghere" and not sonerie) or intuneric:
+            if self.miscare.actualizeaza(cadru) and not self._repetat("miscare", 5):
+                self.publica({"tip": "miscare_camera", "camera": config.LOCATIE_CAMERA})
+                self.urmarire.prezenta(config.LOCATIE_CAMERA)
+                if intuneric and self.mod == "intrare":
+                    self.cere_lumina("mișcare la intrare, e întuneric")
+            return
+        if self.inrolare_activa.is_set():
+            return
+
+        fata = cea_mai_mare(self.rec.detecteaza(cadru))
+        if fata is None:
+            self.viv.reset()
+            self.necunoscut_la_rand = 0
+            return
+        self.viv.adauga(fata)
+        pid, nume, scor = potriveste(self.rec.embedding(cadru, fata), self.baza.copie(), self.rec.prag)
+
+        if pid is None:   # pas 4.7: față necunoscută
+            self.necunoscut_la_rand += 1
+            if self.necunoscut_la_rand >= config.CADRE_NECUNOSCUT and not self._repetat("necunoscut"):
+                self.publica({"tip": "necunoscut", "camera": config.LOCATIE_CAMERA,
+                              "incredere": round(scor, 2), "la_sonerie": sonerie})
+            return
+        self.necunoscut_la_rand = 0
+        self.avatare[pid] = avatar(cadru, fata)
+
+        if not self.viv.viu():   # pas 4.12: o poză nu trece
+            if not self._repetat("cere_miscare", 10):
+                self.publica({"tip": "cere_miscare_cap", "camera": config.LOCATIE_CAMERA,
+                              "mesaj": "Întoarceți ușor capul spre stânga și spre dreapta"})
+            return
+
+        prima_la_sonerie = sonerie and not self.sonerie_identificat
+        if self._repetat(f"id{pid}") and not prima_la_sonerie:
+            return
+        self.publica({"tip": "identificare", "id": pid, "nume": nume, "incredere": round(scor, 2),
+                      "viu": True, "camera": config.LOCATIE_CAMERA, "avatar": f"/avatar/{pid}"})
+        self.urmarire.identificat(pid, nume, config.LOCATIE_CAMERA)
+        if prima_la_sonerie:
+            self.sonerie_identificat = True
+            self.publica({"tip": "sonerie", "stream": "/video/usa", "identificat": nume, "id": pid})
+        # Final: backend-ul decide deschiderea ușii (roluri + jurnal de acces).
+        # În dezvoltare (serial/simulator) o deschidem noi, ca să testăm tot lanțul.
+        if config.SURSA_ARDUINO != "backend" and config.USA_AUTOMAT_DEV:
+            self.arduino.comanda("USA:DESCHIDE", f"{nume} recunoscut, cap în mișcare")
+
+    # -------------------------- înrolare / verificare --------------------------
+    def _cadre_noi(self, durata: float):
+        ultim, sfarsit = -1, time.time() + durata
+        while time.time() < sfarsit:
+            cadru, nr = self.camera.cadru()
+            if cadru is None or nr == ultim:
+                time.sleep(0.03)
+                continue
+            ultim = nr
+            yield cadru
+
+    def inroleaza(self):
+        """Pas 4.5-4.6: 8 cadre cu exact o față, media embedding-urilor. Pozele
+        există doar ca variabile în memorie și dispar imediat."""
+        self.inrolare_activa.set()
+        try:
+            colectate, ultim_t = [], 0.0
+            for cadru in self._cadre_noi(25):
+                if time.time() - ultim_t < 0.4 or luminozitate(cadru) < config.PRAG_INTUNERIC:
+                    continue
+                fete = self.rec.detecteaza(cadru)
+                if len(fete) != 1:
+                    continue
+                colectate.append(self.rec.embedding(cadru, fete[0]))
+                ultim_t = time.time()
+                if len(colectate) >= config.POZE_INROLARE:
+                    break
+            if len(colectate) < 5:
+                raise RuntimeError("Prea puține cadre bune: o singură persoană în fața camerei, cu lumină")
+            return media_embedding(colectate), len(colectate)
+        finally:
+            self.inrolare_activa.clear()
+
+    def verifica(self) -> dict:
+        """„Deblocare cu fața” (pas 5.8, /auth/fata): față cunoscută + cap în mișcare."""
+        viv = Vivacitate(config.PRAG_VIVACITATE, config.FEREASTRA_VIVACITATE_S)
+        cel_mai_bun = 0.0
+        for cadru in self._cadre_noi(6):
+            fata = cea_mai_mare(self.rec.detecteaza(cadru))
+            if fata is None:
+                continue
+            viv.adauga(fata)
+            pid, nume, scor = potriveste(self.rec.embedding(cadru, fata), self.baza.copie(), self.rec.prag)
+            cel_mai_bun = max(cel_mai_bun, scor)
+            if pid is not None and viv.viu():
+                return {"id": pid, "nume": nume, "incredere": round(scor, 2), "viu": True}
+        return {"id": None, "incredere": round(cel_mai_bun, 2), "viu": False}
+
+    def _curatenie(self) -> None:
+        while True:
+            n = self.clipuri.curata()
+            if n:
+                print(f"[clipuri] șterse {n} clipuri mai vechi de {config.RETENTIE_CLIP_ORE} h")
+            time.sleep(3600)
+
+
+# ============================== API ==============================
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+viz: Viziune = None
+
+
+def _intern(cheie: str) -> None:
+    if not cheie_interna_ok(cheie):
+        raise HTTPException(403, "Acces interzis")
+
+
+def _token(token: str, roluri: tuple) -> dict:
+    date = verifica_token(token, roluri)
+    if date is None:
+        raise HTTPException(401, "Neautorizat")
+    return date
+
+
+def _mjpeg(cadre_jpeg):
+    for jpg in cadre_jpeg:
+        yield (b"--" + LIMITA_FLUX + b"\r\nContent-Type: image/jpeg\r\nContent-Length: "
+               + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
+
+
+def _flux_live(sfarsit: float):
+    ultim = -1
+    while time.time() < sfarsit:
+        cadru, nr = viz.camera.cadru()
+        if cadru is None or nr == ultim:
+            time.sleep(0.05)
+            continue
+        ultim = nr
+        ok, jpg = cv2.imencode(".jpg", cadru, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        if ok:
+            yield jpg.tobytes()
+        time.sleep(0.1)   # ~10 cadre/s: suficient și ușor pentru Pi
+
+
+ANTET_PRIVAT = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+TIP_MJPEG = "multipart/x-mixed-replace; boundary=" + LIMITA_FLUX.decode()
+
+
+@app.get("/stare")
+def stare():
+    # fără date personale: doar dacă merge
+    return {"camera": viz.camera.tip, "functioneaza": viz.camera.functioneaza(), "mod": viz.mod,
+            "intuneric": viz.intuneric, "fete_inrolate": len(viz.baza), "sursa_arduino": config.SURSA_ARDUINO}
+
+
+@app.get("/video/usa")
+def video_usa(token: str = Query("")):
+    date = _token(token, ROLURI_CAMERA)
+    sfarsit = min(float(date.get("exp", 0)) or time.time() + 600, time.time() + 600)  # se oprește la expirarea token-ului
+    return StreamingResponse(_mjpeg(_flux_live(sfarsit)), media_type=TIP_MJPEG, headers=ANTET_PRIVAT)
+
+
+@app.get("/avatar/{pid}")
+def avatar_persoana(pid: int, token: str = Query("")):
+    _token(token, ROLURI_AVATAR)
+    jpg = viz.avatare.get(pid)
+    if not jpg:
+        raise HTTPException(404, "Fără avatar")
+    return Response(jpg, media_type="image/jpeg", headers=ANTET_PRIVAT)
+
+
+@app.get("/clip/{cid}")
+def clip(cid: str, token: str = Query("")):
+    _token(token, ROLURI_CAMERA)
+    cadre = viz.clipuri.citeste(cid)
+    if not cadre:
+        raise HTTPException(404, "Clip inexistent sau expirat")
+
+    def redare():
+        for c in cadre:
+            yield c
+            time.sleep(1.0 / config.CLIP_FPS)
+
+    return StreamingResponse(_mjpeg(redare()), media_type=TIP_MJPEG, headers=ANTET_PRIVAT)
+
+
+# ------------------- doar pentru backend (X-Cheie-Interna) -------------------
+class Fata(BaseModel):
+    id: int
+    nume: str = Field(max_length=60)
+    embedding: str = Field(max_length=1000)
+
+
+class CerereInrolare(BaseModel):
+    id: int
+    nume: str = Field(max_length=60)
+    consimtamant: bool          # GDPR (pas 5.11): fără bifă, nu înrolăm
+
+
+class CerereAlerta(BaseModel):
+    camera: str = Field(max_length=20)
+    motiv: str = Field("", max_length=100)
+
+
+class CerereMod(BaseModel):
+    mod: str
+
+
+@app.post("/intern/arduino")
+def intern_arduino(mesaj: dict, x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    if config.SURSA_ARDUINO != "backend":
+        raise HTTPException(409, "SURSA_ARDUINO nu este 'backend'")
+    viz.la_mesaj_arduino(mesaj)
+    return {"ok": True}
+
+
+@app.post("/intern/fete")
+def intern_fete(fete: list[Fata], x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    try:
+        viz.baza.inlocuieste_tot([f.model_dump() for f in fete])
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    return {"ok": True, "fete": len(viz.baza)}
+
+
+@app.delete("/intern/fete/{pid}")
+def intern_sterge_fata(pid: int, x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    viz.avatare.pop(pid, None)
+    return {"ok": viz.baza.sterge(pid)}
+
+
+@app.post("/intern/inrolare")
+def intern_inrolare(c: CerereInrolare, x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    if not c.consimtamant:
+        raise HTTPException(400, "Lipsește consimțământul")
+    try:
+        emb, n = viz.inroleaza()
+    except RuntimeError as e:
+        raise HTTPException(422, str(e))
+    viz.baza.adauga(c.id, c.nume, emb)   # în RAM (+ fișier criptat doar dacă FETE_LOCAL=1)
+    # backend-ul CRIPTEAZĂ embedding-ul și îl salvează în tabelul fete
+    return {"id": c.id, "embedding": emb_in_text(emb), "poze_folosite": n}
+
+
+@app.post("/intern/verifica")
+def intern_verifica(x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    return viz.verifica()
+
+
+@app.post("/intern/alerta")
+def intern_alerta(c: CerereAlerta, x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    cid = viz.clipuri.salveaza()
+    if cid:
+        viz.publica({"tip": "clip_salvat", "id": cid, "camera_video": config.LOCATIE_CAMERA,
+                     "alerta_camera": c.camera, "expira_ore": config.RETENTIE_CLIP_ORE})
+    return {"clip": cid}
+
+
+@app.get("/intern/clipuri")
+def intern_clipuri(x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    return {"clipuri": viz.clipuri.lista()}
+
+
+@app.post("/intern/mod")
+def intern_mod(c: CerereMod, x_cheie_interna: str = Header("")):
+    _intern(x_cheie_interna)
+    if c.mod not in ("intrare", "supraveghere"):
+        raise HTTPException(422, "mod = intrare | supraveghere")
+    viz.mod = c.mod
+    viz.publica({"tip": "camera_stare", "functioneaza": viz.camera.functioneaza(), "mod": viz.mod})
+    return {"mod": viz.mod}
+
+
+def main() -> None:
+    global viz
+    if not config.JWT_SECRET:
+        print("[securitate] JWT_SECRET lipsește: video/avatar/clipuri sunt REFUZATE (fail closed)")
+    if not config.CHEIE_INTERNA:
+        print("[securitate] CHEIE_INTERNA lipsește: rutele /intern/* sunt REFUZATE")
+    viz = Viziune()
+    viz.porneste()
+    print(f"[viziune] pornit pe http://{config.HOST}:{config.PORT} | Arduino: {config.SURSA_ARDUINO} | "
+          f"camera: {viz.camera.tip} | fețe înrolate: {len(viz.baza)}")
+    uvicorn.run(app, host=config.HOST, port=config.PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
