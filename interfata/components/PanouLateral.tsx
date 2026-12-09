@@ -59,6 +59,16 @@ export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) =>
         </section>
       )}
 
+      {stare.camere.hol.usa && (
+        <section className="ridica flex items-center gap-3 rounded-2xl border-2 border-accent/60 bg-accent/10 p-3">
+          <span className="relative grid h-3 w-3 place-items-center">
+            <span className="absolute h-3 w-3 animate-ping rounded-full bg-accent/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-accent" />
+          </span>
+          <span className="text-sm font-bold text-accent">Usa de la intrare e deschisa</span>
+        </section>
+      )}
+
       <section>
         <Eticheta>Acasa acum</Eticheta>
         {persoane.length === 0 ? (

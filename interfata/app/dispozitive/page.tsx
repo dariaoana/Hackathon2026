@@ -7,10 +7,12 @@ import { CAMERE, NUME_CAMERA, RELEU } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
 import { Card, Pill, Titlu, Toggle, btnPrimar } from '@/components/ui';
 
-function Dispozitiv({ nume, detaliu, pornit, icon, children }: { nume: string; detaliu: string; pornit?: boolean; icon: ReactNode; children: ReactNode }) {
+function Dispozitiv({ nume, detaliu, pornit, alerta, icon, children }: { nume: string; detaliu: string; pornit?: boolean; alerta?: boolean; icon: ReactNode; children: ReactNode }) {
   return (
-    <Card className={`flex items-center gap-4 p-4 transition-colors ${pornit ? 'border-ok/30' : ''}`}>
-      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${pornit ? 'bg-ok/20 text-primar' : 'bg-fond/70 text-estompat'}`}>{icon}</span>
+    <Card className={`flex items-center gap-4 p-4 transition-colors ${alerta ? '' : pornit ? 'border-ok/30' : ''}`}
+      // usa deschisa: chenar si fundal corai (stilul direct, ca sa nu-l acopere stilul cartonasului)
+      style={alerta ? { border: '2px solid var(--c-accent)', background: 'color-mix(in srgb, var(--c-accent) 12%, var(--c-panou))' } : undefined}>
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${alerta ? 'bg-accent text-pe-primar' : pornit ? 'bg-ok/20 text-primar' : 'bg-fond/70 text-estompat'}`}>{icon}</span>
       <div className="min-w-0 flex-1">
         <span className="block font-semibold">{nume}</span>
         <span className="text-xs text-estompat">{detaliu}</span>
@@ -77,7 +79,8 @@ export default function Dispozitive() {
               <Pill ton={releuPornit(relee, RELEU.baterie) ? 'atentie' : 'ok'}>{releuPornit(relee, RELEU.baterie) ? 'BATERIE' : 'RETEA'}</Pill>
             </Dispozitiv>
           )}
-          <Dispozitiv nume="Usa de la intrare" detaliu="se inchide singura dupa 5 s" icon={<Ic d={<><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17" /><path d="M3 21h18M15 12h.01" /></>} />}>
+          <Dispozitiv nume="Usa de la intrare" alerta={stare.camere.hol.usa === true}
+            detaliu={stare.camere.hol.usa ? 'DESCHISA - se inchide singura in 5 s' : 'inchisa'} icon={<Ic d={<><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17" /><path d="M3 21h18M15 12h.01" /></>} />}>
             {sesiune.rol !== 'vizitator'
               ? <button type="button" className={btnPrimar} onClick={() => comanda('USA:DESCHIDE')}>Deschide</button>
               : <Pill ton="gri">doar locatarii</Pill>}

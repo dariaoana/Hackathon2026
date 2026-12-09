@@ -88,6 +88,7 @@ body {
 @keyframes plutire-2 { 0%,100% { transform: translate(0,0) scale(1.1) } 50% { transform: translate(-10%, -4%) scale(.95) } }
 @keyframes deseneaza { from { stroke-dashoffset: var(--lungime, 120) } to { stroke-dashoffset: 0 } }
 @keyframes umple { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes puls-usa { 0%,100% { opacity: .14 } 50% { opacity: .32 } }
 @keyframes puls-inel { 0% { transform: scale(.8); opacity: .7 } 100% { transform: scale(1.6); opacity: 0 } }
 
 .aparitie       { animation: aparitie .2s ease-out both; }
