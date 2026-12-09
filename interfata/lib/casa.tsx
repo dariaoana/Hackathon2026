@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { reducer, stareInitiala, type Mesaj } from './stare';
 import { Simulator, type Scenariu } from './simulator';
-import { adaugaIntrare } from './jurnal';
+import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
 import type { Fereastra, IntrareJurnal, Locatar, Reminder, Sesiune, StareCasa } from './tipuri';
 
@@ -62,6 +62,8 @@ interface Context {
   adaugaLocatar: (l: Omit<Locatar, 'id'>) => void;
   stergeLocatar: (id: number) => void;
   jurnal: IntrareJurnal[];
+  // null = lant intact; numar = prima intrare compromisa; undefined = nu s-a putut verifica
+  verificaJurnal: () => Promise<number | null | undefined>;
 }
 
 const Ctx = createContext<Context | null>(null);
@@ -303,6 +305,13 @@ export function CasaProvider({ children }: { children: ReactNode }) {
 
   const valoare = useMemo<Context>(() => ({
     stare, acum, sesiune, fereastra, deschide, deblocheaza, comanda, confirma, ajutor,
+    // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
+    verificaJurnal: async () => {
+      if (sim.current) return verificaLant(lantRef.current);
+      const r = await cerere('GET', 'jurnal-acces?limita=1', undefined, sesRef.current?.token);
+      if (!r || typeof r.lant_valid !== 'boolean') return undefined;
+      return r.lant_valid ? null : Number(r.prima_intrare_compromisa);
+    },
     blocheaza: () => setSesiune(null),
     scenariu: (s) => {
       if (s === 'usa' && stare.viziune.disponibil) {
