@@ -22,11 +22,10 @@ export const PAGINI = [
   { href: '/jurnal', nume: 'Jurnal', icon: <I d={<><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>} /> },
 ];
 
-/** Indexul paginii curente (pentru directia slide-ului si pentru glisare). */
+/** Indexul paginii curente in dock (-1 = pagina care nu e in dock, ex. /usa). */
 export function indexPagina(cale: string): number {
   const c = cale.replace(/\/$/, '') || '/';
-  const i = PAGINI.findIndex((p) => (p.href === '/' ? c === '/' : c.startsWith(p.href)));
-  return i < 0 ? 0 : i;
+  return PAGINI.findIndex((p) => (p.href === '/' ? c === '/' : c.startsWith(p.href)));
 }
 
 // TEMPORAR, pentru teste pe Raspberry Pi: o atingere pe logo inchide interfata (kiosk)
@@ -126,7 +125,7 @@ export function Dock() {
   useLayoutEffect(() => {
     const masoara = () => {
       const el = refs.current[activ];
-      if (el) setInd({ x: el.offsetLeft, w: el.offsetWidth });
+      setInd(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
     };
     masoara();
     window.addEventListener('resize', masoara);

@@ -63,7 +63,7 @@ function Schelet({ children }: { children: ReactNode }) {
 
   const schimbaRef = useRef<(d: 1 | -1) => void>(() => {});
   schimbaRef.current = (d) => {
-    const urm = index + d;
+    const urm = Math.max(index, 0) + d;
     if (urm >= 0 && urm < PAGINI.length) router.push(PAGINI[urm].href);
   };
   const [schimba] = useState(() => (d: 1 | -1) => schimbaRef.current(d));

@@ -1,11 +1,77 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import QRCode from 'qrcode';
 import { useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
 import { Ecran } from '@/components/Ecran';
 import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
+
+/** "Amprenta pe telefon": ecranul casei arata un cod QR (5 minute, de unica folosinta).
+ *  Locatarul il scaneaza cu telefonul si pune degetul; in baza de date ajunge doar cheia publica. */
+function AmprentaTelefon({ l, onGata }: { l: Locatar; onGata: () => void }) {
+  const [qr, setQr] = useState<{ svg: string; url: string | null; cod: string } | null>(null);
+  const [eroare, setEroare] = useState<string | null>(null);
+  const [chei, setChei] = useState<number | null>(null);
+  const [ramas, setRamas] = useState(300);
+
+  const incarcaChei = async () => {
+    const r = await fetch(`/acces/chei?nume=${encodeURIComponent(l.nume)}`).catch(() => null);
+    const d = r?.ok ? await r.json() : null;
+    setChei(d ? d.chei.length : null);
+  };
+  useEffect(() => {
+    void (async () => {
+      const r = await fetch('/acces/cod', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nume: l.nume }) }).catch(() => null);
+      const d = r ? await r.json().catch(() => ({})) : {};
+      if (!r || !r.ok) { setEroare(String(d.detail ?? 'Merge doar pe ecranul casei (Raspberry Pi).')); return; }
+      const tinta = d.url ?? `${window.location.origin}/usa/?cod=${d.cod}`;
+      setQr({ svg: await QRCode.toString(tinta, { type: 'svg', margin: 1, color: { dark: '#264653', light: '#ffffff' } }), url: d.url, cod: d.cod });
+      void incarcaChei();
+    })();
+    const t = setInterval(() => setRamas((x) => Math.max(0, x - 1)), 1000);
+    return () => clearInterval(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sterge = async () => {
+    await fetch('/acces/sterge', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nume: l.nume }) }).catch(() => null);
+    void incarcaChei();
+  };
+
+  return (
+    <Ecran eticheta="Amprenta pe telefon">
+      <Card className="ridica w-full max-w-lg p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Amprenta pe telefon: {l.nume}</h2>
+          <button type="button" onClick={onGata} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-estompat">✕</button>
+        </div>
+        {eroare ? (
+          <p className="mt-3 text-sm text-accent">{eroare}</p>
+        ) : !qr ? (
+          <p className="mt-3 text-sm text-estompat">Generez codul...</p>
+        ) : (
+          <div className="mt-3 grid grid-cols-1 items-center gap-4 sm:grid-cols-[180px_1fr]">
+            <div className="mx-auto h-44 w-44 rounded-2xl bg-white p-2 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr.svg }} />
+            <div className="space-y-2 text-sm">
+              <p>1. Pe telefonul lui {l.nume}: scanati codul (camera telefonului).</p>
+              <p>2. Pe pagina deschisa: <b>Inregistreaza</b> si puneti degetul.</p>
+              <p className="text-estompat">Amprenta ramane in telefon; casa salveaza doar o cheie publica, in baza de date, la profilul lui {l.nume}.</p>
+              {!qr.url && <p className="text-atentie-scris">Tailscale nu e configurat inca: codul merge doar dupa ce Pi-ul are adresa https (vezi docs).</p>}
+              <p className="font-mono text-xs text-estompat">Cod: {qr.cod} · expira in {Math.floor(ramas / 60)}:{String(ramas % 60).padStart(2, '0')}</p>
+            </div>
+          </div>
+        )}
+        {chei !== null && (
+          <div className="mt-4 flex items-center justify-between border-t border-scris/[.08] pt-3 text-sm">
+            <span>Telefoane inregistrate: <b>{chei}</b></span>
+            {chei > 0 && <button type="button" className={btnSecundar} onClick={sterge}>Sterge amprentele</button>}
+          </div>
+        )}
+      </Card>
+    </Ecran>
+  );
+}
 
 /** "Scanare fata": camera de la usa face 8 cadre cu capul usor intors; pe Pi ramane doar
  *  embedding-ul (512 numere ArcFace), criptat, in viziune/date/fete.enc. Nicio poza. */
@@ -68,6 +134,7 @@ function CardPersoana({ l }: { l: Locatar }) {
   const { sesiune, stare, stergeLocatar, stergeFata } = useCasa();
   const [confirm, setConfirm] = useState(false);
   const [scanare, setScanare] = useState(false);
+  const [amprenta, setAmprenta] = useState(false);
   // fata inregistrata: dupa serviciul de viziune de pe Pi (pe laptop: datele demo)
   const areFata = stare.viziune.disponibil ? stare.viziune.ids.includes(l.id) : l.fata;
   // datele medicale si contactul: doar persoana insasi si administratorul
@@ -97,12 +164,14 @@ function CardPersoana({ l }: { l: Locatar }) {
       {vedeMedical && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className={btnSecundar} onClick={() => setScanare(true)}>{areFata ? 'Rescanare fata' : 'Scanare fata'}</button>
+          <button type="button" className={btnSecundar} onClick={() => setAmprenta(true)}>Amprenta pe telefon</button>
           {areFata && stare.viziune.disponibil && (
             <button type="button" className={btnSecundar} onClick={() => void stergeFata(l.id)}>Sterge fata</button>
           )}
         </div>
       )}
       {scanare && <ScanareFata l={l} onGata={() => setScanare(false)} />}
+      {amprenta && <AmprentaTelefon l={l} onGata={() => setAmprenta(false)} />}
       {vedeMedical && (
         confirm ? (
           <div className="grid grid-cols-2 gap-2">

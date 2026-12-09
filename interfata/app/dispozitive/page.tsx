@@ -4,8 +4,9 @@ import type { ReactNode } from 'react';
 import { useCasa } from '@/lib/casa';
 import { luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA, RELEU } from '@/lib/tipuri';
+import Link from 'next/link';
 import Blocat from '@/components/Blocat';
-import { Card, Pill, Titlu, Toggle, btnPrimar } from '@/components/ui';
+import { Card, Pill, Titlu, Toggle, btnPrimar, btnSecundar } from '@/components/ui';
 
 function Dispozitiv({ nume, detaliu, pornit, alerta, icon, children }: { nume: string; detaliu: string; pornit?: boolean; alerta?: boolean; icon: ReactNode; children: ReactNode }) {
   return (
@@ -81,9 +82,12 @@ export default function Dispozitive() {
           )}
           <Dispozitiv nume="Usa de la intrare" alerta={stare.camere.hol.usa === true}
             detaliu={stare.camere.hol.usa ? 'DESCHISA - se inchide singura in 5 s' : 'inchisa'} icon={<Ic d={<><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17" /><path d="M3 21h18M15 12h.01" /></>} />}>
-            {sesiune.rol !== 'vizitator'
-              ? <button type="button" className={btnPrimar} onClick={() => comanda('USA:DESCHIDE')}>Deschide</button>
-              : <Pill ton="gri">doar locatarii</Pill>}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {sesiune.rol !== 'vizitator'
+                ? <button type="button" className={btnPrimar} onClick={() => comanda('USA:DESCHIDE')}>Deschide</button>
+                : <Pill ton="gri">doar locatarii</Pill>}
+              <Link href="/usa" className={btnSecundar} title="Deschide usa cu amprenta de pe telefon">Amprenta</Link>
+            </div>
           </Dispozitiv>
         </div>
       </section>
