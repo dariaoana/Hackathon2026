@@ -1,0 +1,19 @@
+{
+  "nume": "Pană de curent + baterie critică; în standby nu apare fals „offline” la citiri rare",
+  "ora_start": "2026-12-10T13:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [{"id": 1, "nume": "Ion", "categorii": ["varstnic"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 1, "camera": "living"}},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 10, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "bucatarie", "t": 22.0, "gaz": 160, "co": 90, "flacara": 0, "curent": 0, "baterie": 60}}, "de_la": 12, "pana_la": 70, "la_fiecare": 10},
+    {"t": 75, "citire": {"camera": "bucatarie", "t": 22.0, "gaz": 160, "co": 90, "flacara": 0, "curent": 0, "baterie": 15}},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1, "curent": 1, "baterie": 100}}, "de_la": 80, "pana_la": 90, "la_fiecare": 2}
+  ],
+  "durata": 90,
+  "asteptat": {
+    "alerte": ["pana_curent", "baterie_critica"],
+    "fara": ["senzori_offline"],
+    "rezolvate": ["pana_curent", "baterie_critica"]
+  }
+}

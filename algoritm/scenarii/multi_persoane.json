@@ -1,0 +1,24 @@
+{
+  "nume": "Două persoane: regulile stricte se aplică doar în camera vârstnicului; cerere de ajutor",
+  "ora_start": "2026-12-10T13:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [
+    {"id": 1, "nume": "Ion", "categorii": ["varstnic"]},
+    {"id": 2, "nume": "Ana", "categorii": []}
+  ],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 1, "camera": "living"}},
+    {"t": 0, "persoana": {"id": 2, "camera": "dormitor"}},
+    {"repeta": {"citire": {"camera": "living", "t": 28.5, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 20, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "dormitor", "t": 28.5, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 20, "la_fiecare": 2},
+    {"t": 15, "ajutor": {"locatar_id": 1}}
+  ],
+  "durata": 20,
+  "asteptat": {
+    "alerte": ["temperatura", "ajutor"],
+    "numar": {"temperatura": 1},
+    "nivel": {"ajutor": "urgenta"},
+    "escaladari": 1,
+    "culori_final": {"living": "rosu", "dormitor": "verde"}
+  }
+}
