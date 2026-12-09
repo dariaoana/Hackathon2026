@@ -1,0 +1,126 @@
+# Interfata – Casa Sigura (Persoana 5)
+
+Display-ul de 7" din casa (800x480, kiosk) si telefonul locatarilor.
+Next.js 15 + Tailwind 4, exportat **static**: pe Raspberry Pi ajunge doar folderul `out/`
+(~1,3 MB de HTML/JS/CSS). Pe Pi **nu** ruleaza Node.js si nu exista `node_modules`.
+
+```
+laptop:  npm install (o data, ~400 MB de unelte)  ->  npm run build  ->  out/ (1,3 MB)
+Pi:      backend-ul (FastAPI) serveste out/ + /api + /ws pe aceeasi adresa
+```
+
+## Pe laptop (dezvoltare)
+
+```bash
+cd interfata
+npm install
+npm run dev        # http://localhost:3000, cu SIMULATORUL incorporat (fara Arduino, fara Pi)
+npm run build      # -> out/ (varianta pentru Pi). Implicit tot cu simulatorul, pana la
+                   #    legarea de backend; apoi: NEXT_PUBLIC_WS_URL=auto in .env.local
+npm run preview    # verifica out/ local: http://localhost:3000 (fara backend apare
+                   #   "Conexiunea s-a pierdut"; adauga ?simulator in adresa pentru demo)
+```
+
+Simulator: Setari (rotita din bara de sus) -> Test ruleaza scenariile (sonerie, cadere, gaz, senzor
+defect, pana de curent, reminder, scenariul complet). PIN-uri: `123456` Ion (locatar),
+`000000` Maria (admin), `111111` vizitator. PIN-ul are 4-6 cifre: la 6 se verifica singur,
+mai scurt se confirma cu OK (PIN-urile demo din backend au 4 cifre: 1111, 2222).
+
+**Planul B:** apasare lunga (3 s) pe logo, sau `?simulator` in adresa -> simulatorul si
+scenariul complet, chiar daca sistemul real nu merge.
+
+## Pe Raspberry Pi (varianta finala)
+
+1. Pe laptop: `npm run build`. Copiaza folderul `out/` pe Pi, in `~/casa/interfata/out/`
+   (stick, `scp -r out casa@casa.local:~/casa/interfata/`). Sau ruleaza o data pe Pi
+   `npm ci && npm run build`, apoi poti sterge `node_modules`.
+2. Backend-ul (Persoana 2) serveste interfata. Ordinea conteaza: rutele `/api` si `/ws`
+   inainte, `mount` ULTIMUL:
+
+   ```python
+   from fastapi import FastAPI, WebSocket
+   from fastapi.staticfiles import StaticFiles
+
+   app = FastAPI()
+   # ... rutele API, toate sub /api (ex. @app.post("/api/comenzi")) ...
+   # ... @app.websocket("/ws") ...
+   app.mount("/", StaticFiles(directory="/home/casa/casa/interfata/out", html=True), name="interfata")
+   ```
+
+   Am verificat exact acest montaj: pagina, link-urile directe (`/remindere/`), WebSocket-ul,
+   deblocarea cu PIN si comenzile merg pe aceeasi adresa, fara CORS si fara proxy.
+3. Display-ul: Chromium in kiosk, pornit automat la login. Pe Raspberry Pi OS cu labwc
+   (Bookworm/Trixie), in `~/.config/labwc/autostart` (de verificat pe placa voastra):
+
+   ```bash
+   chromium --kiosk --noerrdialogs --disable-infobars --check-for-update-interval=31536000 http://localhost:8000/ &
+   ```
+
+## Contractul cu backend-ul (Persoana 2)
+
+### WebSocket `/ws`: ce trimite backend-ul
+
+Un obiect JSON (sau o lista) pe mesaj, **exact** formatele existente:
+
+| Mesaj | Sursa | Efect |
+|---|---|---|
+| `{"camera":"baie","t":23.4,"pir":1,...}` (fara `tip`) | Arduino, dupa CRC | valorile camerei; fara date 10 s -> gri |
+| `{"tip":"sistem","curent":0,"baterie":78,"relee":"0-1-",...}` | Arduino | bannerul de baterie, starea releelor |
+| `alerta`, `alerta_rezolvata`, `alerta_confirmata`, `stare_camera` | motorul (algoritm/) | culori, ecranul de urgenta, lista de alerte |
+| `{"tip":"persoana","id":3,"nume":"Ion","camera":"baie"}` | viziune | eticheta persoanei se muta pe plan |
+| `{"tip":"sonerie","identificat":"Ion"\|null}`, `necunoscut`, `cere_miscare_cap` | viziune | ecranul de sonerie |
+| `{"tip":"raport_curent","mesaj":"Curentul a lipsit 7 minute..."}` | backend, dupa `LOG:CITESTE` | raportul de dupa pana de curent |
+
+La conectare, backend-ul trimite starea completa (`motor.stare_camere()` + alertele active).
+
+### API `/api/...`: ce cere interfata
+
+| Ruta | Corp / raspuns | Cand |
+|---|---|---|
+| `POST /api/auth/pin` | `{"pin":"123456"}` -> `{"token","rol","nume","id"}` | deblocare |
+| `POST /api/comenzi` | `{"comanda":"RELEU:2:ON"}` | comutatoare (backend-ul verifica rolul, trimite la Arduino) |
+| `POST /api/alerte/{id}/confirma` | – | "Sunt bine" -> `motor.confirma(id)` |
+| `POST /api/ajutor` | – | SOS / "Cheama ajutor" -> `motor.cere_ajutor()`; **fara PIN** |
+| `GET/POST /api/remindere` | lista de remindere | pagina Remindere |
+| `GET/POST /api/locatari`, `POST /api/locatari/{id}/sterge` | profiluri | pagina Persoane |
+| `GET /api/jurnal` | `[{id,timp,cine,ce,rezultat,prev,hash}]` | pagina Jurnal (admin) |
+
+Token-ul (antet `Authorization: Bearer ...`) sta doar in memoria paginii si se pierde la blocare.
+
+Alte adrese (doar pentru dezvoltare): `.env.local` cu `NEXT_PUBLIC_WS_URL` /
+`NEXT_PUBLIC_API_URL` (vezi `.env.example`).
+
+## Paginile (taskbar-ul de sus)
+
+| Pagina | Ce are | Cine o vede |
+|---|---|---|
+| **Acasa** | planul casei, cartonase, panoul lateral (stare, urmatorul reminder, cine e acasa, alerte) | toti; valorile doar dupa deblocare |
+| **Remindere** | to-do + remindere cu ora (azi / maine / zilnic), "discret", dictare vocala | deblocat |
+| **Alerte** | alertele active cu "Sunt bine" + istoricul sesiunii | toti; istoricul doar deblocat |
+| **Dispozitive** | lumini, ventilator, apa (electrovalva), usa | deblocat (usa: locatar / admin) |
+| **Persoane** | profiluri, categorii, date medicale (doar persoana insasi + admin), adaugare cu acord GDPR, "Sterge datele mele" | locatar / admin |
+| **Jurnal** | jurnalul de acces ca lant de hash-uri SHA-256 + "Verifica integritatea" | admin |
+
+Filele arata numarul de alerte neconfirmate si de remindere scadente. Pe display-ul de 7"
+apar doar iconitele.
+
+**Usor pe Raspberry Pi:** animatiile folosesc doar `opacity` si `transform` (fara blur,
+fara umbre animate), iar `prefers-reduced-motion` le opreste complet.
+
+**Teme (Setari):** luminoasa (coolors `264653 · 2a9d8f · e9c46a · f4a261 · e76f51`),
+intunecata (coolors `0d1b2a · 1b263b · 415a77 · 778da9 · e0e1dd`) sau automata
+(intunecata intre 20:00 si 07:00), plus luminozitate 60-130%. Culorile de stare sunt
+aceleasi in ambele teme: `2a9d8f` in regula, `e9c46a` atentie, `e76f51` alerta / SOS.
+Componentele folosesc doar numele din `app/globals.css` (bg-panou, text-scris, bg-ok...).
+Textele sunt fara diacritice.
+
+**Navigare:** dock-ul de jos (indicatorul aluneca sub pagina activa); paginile intra cu
+slide in directia in care mergi; glisare stanga/dreapta pe ecran = pagina urmatoare/anterioara.
+
+**Ecranul de pornire:** logo animat + numele aplicatiei; apare la `?pornire` (kiosk.sh, la
+pornirea Pi-ului) si o data pe fereastra, nu la fiecare reincarcare.
+
+## Inca de facut
+
+Modul simplu, ecranul de veghe, tema luminoasa, camera live si deblocarea cu fata.
+Remindere, persoane si jurnal merg in simulator; live au nevoie de rutele `/api` de mai sus.

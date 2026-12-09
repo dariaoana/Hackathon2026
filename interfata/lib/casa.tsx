@@ -1,0 +1,379 @@
+'use client';
+
+// Starea aplicatiei: conexiunea la backend (WebSocket) sau simulatorul incorporat,
+// sesiunea (deblocare), remindere, persoane, jurnalul de acces si actiunile utilizatorului.
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { reducer, stareInitiala, type Mesaj } from './stare';
+import { Simulator, type Scenariu } from './simulator';
+import { adaugaIntrare, verificaLant } from './jurnal';
+import { deSunat, zi } from './remindere';
+import type { Fereastra, IntrareJurnal, Locatar, Reminder, Sesiune, StareCasa } from './tipuri';
+
+// Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
+//   nesetat     -> `npm run dev`: simulator | `npm run build` (pe Pi): WebSocket-ul backend-ului, /ws pe aceeasi adresa
+//   "simulator" -> mereu simulatorul (demo fara Arduino si fara Pi)
+//   "wss://..." -> alt backend
+// La rulare: ?simulator in adresa sau apasare lunga pe logo (planul B) -> simulator.
+// PANA LA LEGAREA DE BACKEND (plan 5.1): implicit simulatorul, si in build-ul pentru Pi.
+// Dupa integrare: build cu NEXT_PUBLIC_WS_URL=auto (WebSocket /ws pe aceeasi adresa).
+const WS_CONFIG = process.env.NEXT_PUBLIC_WS_URL || 'simulator';
+const SIMULATOR = WS_CONFIG === 'simulator';
+// API-ul backend-ului: aceeasi adresa, sub /api (backend-ul serveste si interfata, deci fara CORS)
+const API = process.env.NEXT_PUBLIC_API_URL ?? '/api';
+
+function adresaWs(): string {
+  if (WS_CONFIG !== 'auto') return WS_CONFIG;
+  const { protocol, host } = window.location;
+  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
+}
+const BLOCARE_MS = 2 * 60_000;
+
+export type RezultatPin = 'ok' | 'gresit' | 'blocat' | 'indisponibil';
+
+interface Context {
+  stare: StareCasa;
+  acum: number;
+  sesiune: Sesiune | null;
+  fereastra: Fereastra;
+  deschide: (f: Fereastra) => void;
+  deblocheaza: (pin: string) => Promise<RezultatPin>;
+  blocheaza: () => void;
+  comanda: (cmd: string) => Promise<boolean>;
+  confirma: (id: number) => void;
+  ajutor: () => void;
+  scenariu: (s: Scenariu) => void;
+  planB: () => void;
+  inchideSonerie: () => void;
+  inchideRaport: () => void;
+  inchideCartela: () => void;
+  // camera de la usa (serviciul de viziune de pe Pi)
+  deschideCameraUsa: () => void;
+  scaneazaFata: (id: number, nume: string) => Promise<{ ok: boolean; mesaj: string }>;
+  stergeFata: (id: number) => Promise<boolean>;
+  // remindere / to-do
+  remindere: Reminder[];
+  sunaAcum: Reminder[];
+  adaugaReminder: (r: Omit<Reminder, 'id' | 'facutLa' | 'amanatPana'>) => void;
+  bifeaza: (id: string, facut: boolean) => void;
+  amana: (id: string, minute: number) => void;
+  stergeReminder: (id: string) => void;
+  // persoane si jurnal
+  locatari: Locatar[];
+  adaugaLocatar: (l: Omit<Locatar, 'id'>) => void;
+  stergeLocatar: (id: number) => void;
+  jurnal: IntrareJurnal[];
+  // null = lant intact; numar = prima intrare compromisa; undefined = nu s-a putut verifica
+  verificaJurnal: () => Promise<number | null | undefined>;
+}
+
+const Ctx = createContext<Context | null>(null);
+
+export function useCasa() {
+  const c = useContext(Ctx);
+  if (!c) throw new Error('useCasa in afara <CasaProvider>');
+  return c;
+}
+
+async function cerere(metoda: 'GET' | 'POST', cale: string, corp?: unknown, token?: string) {
+  try {
+    const r = await fetch(`${API}/${cale}`, {
+      method: metoda,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: metoda === 'POST' ? JSON.stringify(corp ?? {}) : undefined,
+    });
+    return r.ok ? r.json().catch(() => ({})) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Datele demo ale simulatorului (in varianta finala vin de la backend, criptate acolo)
+const LOCATARI_DEMO: Locatar[] = [
+  { id: 3, nume: 'Ion', varsta: 78, rol: 'locatar', categorii: ['varstnic', 'mobilitate_redusa'], afectiuni: 'Hipertensiune', contact: 'Maria (fiica) – 0722 000 000', fata: true },
+  { id: 1, nume: 'Maria', varsta: 45, rol: 'admin', categorii: [], contact: 'Andrei – 0733 000 000', fata: true },
+];
+const CONTURI_DEMO: Record<string, Sesiune> = {
+  '123456': { rol: 'locatar', nume: 'Ion', id: 3 },
+  '000000': { rol: 'admin', nume: 'Maria', id: 1 },
+  '111111': { rol: 'vizitator', nume: 'Vizitator' },
+};
+
+function remindereDemo(): Reminder[] {
+  const azi = zi(Date.now());
+  const r = (id: string, text: string, ora: string | null, pentru: string, discret = false): Reminder =>
+    ({ id, text, ora, data: azi, repetare: ora ? 'zilnic' : 'o_data', pentru, discret, facutLa: null, amanatPana: null });
+  return [
+    r('d1', 'Masoara tensiunea', '08:00', 'Ion'),
+    r('d2', 'Pastila de tensiune', '20:00', 'Ion', true),
+    r('d3', 'Plimbare scurta', '17:00', 'Ion'),
+    r('d4', 'Cumpara paine', null, 'Maria'),
+  ];
+}
+
+const idNou = () => Math.random().toString(36).slice(2, 10);
+
+export function CasaProvider({ children }: { children: ReactNode }) {
+  const [stare, dispatch] = useReducer(reducer, undefined, stareInitiala);
+  const [acum, setAcum] = useState(() => Date.now());
+  const [sesiune, setSesiune] = useState<Sesiune | null>(null); // DOAR in memorie
+  const [fereastra, deschide] = useState<Fereastra>(null);
+  const [simulat, setSimulat] = useState(SIMULATOR);
+  const [remindere, setRemindere] = useState<Reminder[]>(() => (SIMULATOR ? remindereDemo() : []));
+  const [locatari, setLocatari] = useState<Locatar[]>(() => (SIMULATOR ? LOCATARI_DEMO : []));
+  const [jurnal, setJurnal] = useState<IntrareJurnal[]>([]);
+  const sim = useRef<Simulator | null>(null);
+  const sesRef = useRef(sesiune);
+  sesRef.current = sesiune;
+  const live = !simulat;
+
+  const primeste = useCallback((m: Mesaj) => dispatch({ tip: 'mesaj', m, acum: Date.now() }), []);
+
+  // jurnalul de acces: in simulator il tinem local (lant de hash-uri); live il tine backend-ul
+  // (o coada de promisiuni: hash-ul e asincron, iar ordinea intrarilor trebuie pastrata)
+  const lantRef = useRef<IntrareJurnal[]>([]);
+  const coada = useRef(Promise.resolve());
+  const scrieJurnal = useCallback((ce: string, rezultat: IntrareJurnal['rezultat'] = 'permis', cine?: string) => {
+    if (!sim.current) return;
+    const autor = cine ?? sesRef.current?.nume ?? 'neautentificat';
+    coada.current = coada.current.then(async () => {
+      const e = await adaugaIntrare(lantRef.current, autor, ce, rezultat);
+      lantRef.current = [...lantRef.current, e];
+      setJurnal(lantRef.current);
+    });
+  }, []);
+
+  // Camera de la usa: serviciul de viziune de pe Pi, prin puntea serverului interfetei (/viziune/*).
+  // Merge doar pe ecranul Pi-ului; pe laptop / telefon rutele lipsesc sau raspund 403.
+  const actualizeazaViziune = useCallback(async () => {
+    try {
+      const [st, fe] = await Promise.all([fetch('/viziune/stare'), fetch('/viziune/fete')]);
+      if (!st.ok) throw new Error('fara viziune');
+      const s = await st.json();
+      const f = fe.ok ? await fe.json() : { ids: [] };
+      dispatch({ tip: 'viziune', v: { disponibil: true, model: s.model, functioneaza: s.functioneaza, ids: f.ids ?? [] } });
+      return true;
+    } catch {
+      dispatch({ tip: 'viziune', v: { disponibil: false, ids: [] } });
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let oprit = false;
+    const verifica = async () => {
+      const ok = await actualizeazaViziune();
+      if (ok && !es && !oprit) {
+        es = new EventSource('/viziune/evenimente');
+        es.onmessage = (e) => { try { primeste(JSON.parse(e.data)); } catch { /* ignorat */ } };
+        es.onerror = () => { es?.close(); es = null; };   // se reconecteaza la urmatoarea verificare
+      }
+    };
+    void verifica();
+    const t = setInterval(verifica, 15_000);
+    return () => { oprit = true; clearInterval(t); es?.close(); };
+  }, [actualizeazaViziune, primeste]);
+
+  // ?simulator in adresa: demo chiar si pe build-ul pentru Pi
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('simulator')) setSimulat(true);
+  }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => setAcum(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // sursa datelor: simulator sau WebSocket cu reconectare automata
+  useEffect(() => {
+    if (simulat) {
+      const s = new Simulator(primeste);
+      sim.current = s;
+      // trecut pe simulator la rulare (planul B): datele demo, daca nu exista altele
+      setLocatari((l) => (l.length ? l : LOCATARI_DEMO));
+      setRemindere((r) => (r.length ? r : remindereDemo()));
+      dispatch({ tip: 'conectat', conectat: true, sursa: 'simulator' });
+      s.porneste();
+      const test = new URLSearchParams(window.location.search).get('test');
+      if (test) setTimeout(() => s.ruleaza(test as Scenariu), 300);
+      return () => { s.opreste(); sim.current = null; };
+    }
+    let ws: WebSocket | null = null;
+    let oprit = false;
+    let pauza = 500;
+    let timer: ReturnType<typeof setTimeout>;
+    const conecteaza = () => {
+      ws = new WebSocket(adresaWs());
+      ws.onopen = () => { pauza = 500; dispatch({ tip: 'conectat', conectat: true, sursa: 'live' }); };
+      ws.onmessage = (e) => {
+        try {
+          const d = JSON.parse(String(e.data));
+          (Array.isArray(d) ? d : [d]).forEach(primeste);
+        } catch { /* mesaj invalid: ignorat */ }
+      };
+      ws.onclose = () => {
+        // conexiune inchisa de noi (ex. trecere pe simulator): nu raportam "deconectat"
+        if (oprit) return;
+        dispatch({ tip: 'conectat', conectat: false, sursa: 'live' });
+        timer = setTimeout(conecteaza, (pauza = Math.min(pauza * 2, 10_000)));
+      };
+    };
+    conecteaza();
+    return () => {
+      oprit = true;
+      clearTimeout(timer);
+      if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); }
+    };
+  }, [simulat, primeste]);
+
+  // live: dupa deblocare luam remindere, persoane si jurnal de la backend
+  useEffect(() => {
+    if (!live || !sesiune?.token) return;
+    void cerere('GET', 'remindere', undefined, sesiune.token).then((r) => Array.isArray(r) && setRemindere(r));
+    void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
+    if (sesiune.rol === 'admin') void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
+  }, [live, sesiune]);
+
+  // blocare automata dupa 2 minute fara atingere
+  useEffect(() => {
+    if (!sesiune) return;
+    let t = setTimeout(() => setSesiune(null), BLOCARE_MS);
+    const activ = () => { clearTimeout(t); t = setTimeout(() => setSesiune(null), BLOCARE_MS); };
+    window.addEventListener('pointerdown', activ);
+    window.addEventListener('keydown', activ);
+    return () => { clearTimeout(t); window.removeEventListener('pointerdown', activ); window.removeEventListener('keydown', activ); };
+  }, [sesiune]);
+
+  // la blocare, live: datele sensibile se sterg din memoria paginii
+  useEffect(() => {
+    if (sesiune || !live) return;
+    setLocatari([]);
+    setJurnal([]);
+  }, [sesiune, live]);
+
+  const deblocheaza = useCallback(async (pin: string) => {
+    if (sim.current) {
+      const s = CONTURI_DEMO[pin] ?? null;
+      setSesiune(s);
+      scrieJurnal('Deblocare cu PIN', s ? 'permis' : 'refuzat', s?.nume ?? 'necunoscut');
+      return s ? 'ok' : 'gresit';
+    }
+    try {
+      const r = await fetch(`${API}/auth/pin`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
+      });
+      if (r.status === 401) return 'gresit';
+      if (r.status === 423 || r.status === 429) return 'blocat';
+      if (!r.ok) return 'indisponibil';          // ex. 404: backend-ul nu are inca ruta
+      const d = await r.json();
+      if (!d?.token) return 'indisponibil';
+      setSesiune({ rol: d.rol, nume: d.nume, id: d.id, token: d.token });
+      return 'ok';
+    } catch {
+      return 'indisponibil';                     // backend-ul nu raspunde
+    }
+  }, [scrieJurnal]);
+
+  const comanda = useCallback(async (cmd: string) => {
+    if (sim.current) {
+      sim.current.comanda(cmd);
+      scrieJurnal(cmd === 'USA:DESCHIDE' ? 'Usa deschisa' : `Comanda ${cmd}`);
+      return true;
+    }
+    return Boolean(await cerere('POST', 'comenzi', { comanda: cmd }, sesRef.current?.token));
+  }, [scrieJurnal]);
+
+  const confirma = useCallback((id: number) => {
+    if (sim.current) { sim.current.confirma(id); scrieJurnal(`Alerta ${id} confirmata`); }
+    else void cerere('POST', `alerte/${id}/confirma`, {}, sesRef.current?.token);
+  }, [scrieJurnal]);
+
+  const ajutor = useCallback(() => {
+    if (sim.current) { sim.current.ajutor(); scrieJurnal('SOS / cerere de ajutor'); }
+    else void cerere('POST', 'ajutor', {}, sesRef.current?.token); // merge fara PIN
+  }, [scrieJurnal]);
+
+  // ------------------------------------------------ remindere
+  const salveaza = useCallback((lista: Reminder[]) => {
+    if (!sim.current) void cerere('POST', 'remindere', lista, sesRef.current?.token);
+  }, []);
+  const modifica = useCallback((f: (l: Reminder[]) => Reminder[]) => {
+    setRemindere((l) => { const n = f(l); salveaza(n); return n; });
+  }, [salveaza]);
+
+  const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
+
+  const valoare = useMemo<Context>(() => ({
+    stare, acum, sesiune, fereastra, deschide, deblocheaza, comanda, confirma, ajutor,
+    // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
+    verificaJurnal: async () => {
+      if (sim.current) return verificaLant(lantRef.current);
+      const r = await cerere('GET', 'jurnal-acces?limita=1', undefined, sesRef.current?.token);
+      if (!r || typeof r.lant_valid !== 'boolean') return undefined;
+      return r.lant_valid ? null : Number(r.prima_intrare_compromisa);
+    },
+    blocheaza: () => setSesiune(null),
+    scenariu: (s) => {
+      if (s === 'usa' && stare.viziune.disponibil) {
+        // camera reala: simulam doar senzorul de prezenta (placeholder pe Arduino)
+        void fetch('/viziune/prezenta', { method: 'POST' });
+        return;
+      }
+      if (s === 'reminder') {
+        const d = new Date();
+        const ora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+        modifica((l) => [...l, { id: idNou(), text: 'Pastila de tensiune', ora, data: zi(Date.now()), repetare: 'o_data', pentru: 'Ion', discret: false, facutLa: null, amanatPana: null }]);
+      } else sim.current?.ruleaza(s);
+    },
+    planB: () => { setSimulat(true); setTimeout(() => sim.current?.ruleaza('complet'), 500); },
+    inchideSonerie: () => dispatch({ tip: 'inchide_sonerie' }),
+    inchideRaport: () => dispatch({ tip: 'inchide_raport' }),
+    inchideCartela: () => dispatch({ tip: 'inchide_cartela' }),
+    deschideCameraUsa: () => dispatch({ tip: 'camera_usa', acum: Date.now() }),
+    scaneazaFata: async (id, nume) => {
+      try {
+        const r = await fetch('/viziune/inrolare', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, nume, consimtamant: true }),
+        });
+        const d = await r.json().catch(() => ({}));
+        await actualizeazaViziune();
+        if (r.ok) {
+          scrieJurnal(`Fata scanata: ${nume}`);
+          return { ok: true, mesaj: `Fata lui ${nume} a fost salvata (${d.poze_folosite ?? 8} cadre), criptat, doar pe Raspberry Pi.` };
+        }
+        return { ok: false, mesaj: String(d.detail ?? 'Scanarea nu a reusit.') };
+      } catch {
+        return { ok: false, mesaj: 'Camera de la usa nu raspunde (merge doar pe ecranul casei).' };
+      }
+    },
+    stergeFata: async (id) => {
+      const r = await fetch(`/viziune/sterge/${id}`, { method: 'POST' }).catch(() => null);
+      await actualizeazaViziune();
+      if (r?.ok) scrieJurnal(`Fata stearsa: persoana ${id}`);
+      return Boolean(r?.ok);
+    },
+    remindere, sunaAcum,
+    adaugaReminder: (r) => modifica((l) => [...l, { ...r, id: idNou(), facutLa: null, amanatPana: null }]),
+    bifeaza: (id, facut) => modifica((l) => l.map((r) => (r.id === id ? { ...r, facutLa: facut ? Date.now() : null, amanatPana: null } : r))),
+    amana: (id, minute) => modifica((l) => l.map((r) => (r.id === id ? { ...r, amanatPana: Date.now() + minute * 60_000 } : r))),
+    stergeReminder: (id) => modifica((l) => l.filter((r) => r.id !== id)),
+    locatari,
+    adaugaLocatar: (l) => {
+      const nou = { ...l, id: Math.max(0, ...locatari.map((x) => x.id)) + 1 };
+      setLocatari((v) => [...v, nou]);
+      if (sim.current) scrieJurnal(`Persoana adaugata: ${l.nume}`);
+      else void cerere('POST', 'locatari', l, sesRef.current?.token);
+    },
+    stergeLocatar: (id) => {
+      setLocatari((v) => v.filter((x) => x.id !== id));
+      // dreptul de a fi uitat: si fata (embedding-ul criptat de pe Pi)
+      if (stare.viziune.disponibil) void fetch(`/viziune/sterge/${id}`, { method: 'POST' }).then(() => actualizeazaViziune());
+      if (sim.current) scrieJurnal(`Date sterse (dreptul de a fi uitat): persoana ${id}`);
+      else void cerere('POST', `locatari/${id}/sterge`, {}, sesRef.current?.token);
+    },
+    jurnal,
+  }), [stare, acum, sesiune, fereastra, deblocheaza, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune]);
+
+  return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
+}

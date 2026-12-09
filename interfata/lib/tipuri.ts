@@ -1,0 +1,147 @@
+// Tipurile comune. Formatul mesajelor e cel din:
+//   docs/protocol_arduino_pi.md  (citirile Arduino, mesajul "sistem")
+//   algoritm/README.md           (alerte, stare_camera, escaladare)
+//   docs/protocol_viziune.md     (persoana, sonerie, identificare)
+
+export const CAMERE = ['hol', 'living', 'bucatarie', 'baie', 'dormitor'] as const;
+export type CameraId = (typeof CAMERE)[number];
+
+export const NUME_CAMERA: Record<CameraId, string> = {
+  hol: 'Hol',
+  living: 'Living',
+  bucatarie: 'Bucatarie',
+  baie: 'Baie',
+  dormitor: 'Dormitor',
+};
+
+export type Culoare = 'verde' | 'galben' | 'rosu' | 'gri';
+export type Nivel = 'info' | 'atentie' | 'urgenta';
+export type Rol = 'vizitator' | 'locatar' | 'admin';
+
+export interface Punct { t: number; temp?: number; gaz?: number }
+
+export interface StareCamera {
+  id: CameraId;
+  t?: number;
+  h?: number;
+  gaz?: number;
+  co?: number;
+  aer?: number;
+  flacara?: number;
+  apa?: number;
+  pat?: number;
+  alarma?: boolean;
+  eroare?: string;
+  economie?: boolean;
+  ultimaMiscare?: number;   // ms
+  usa?: boolean;            // doar holul: usa de la intrare deschisa (Arduino, "usa":1)
+  actualizat?: number;      // ms, ultima citire de la Arduino
+  culoareMotor: Culoare;    // din mesajul stare_camera al motorului
+  scor: number;
+  istoric: Punct[];         // ultima ora, pentru grafic
+}
+
+export interface Alerta {
+  id: number;
+  regula: string;
+  nivel: Nivel;
+  camera: CameraId | null;
+  mesaj: string;
+  timp: number;             // secunde (ca in motor)
+  confirmata: boolean;
+  vizual: boolean;
+  canale: string[];
+  rezolvata?: number;       // secunde; doar in istoric
+}
+
+export interface Persoana { id: number; nume: string; camera: CameraId | null; din: number }
+
+export interface Sistem {
+  curent: boolean;
+  baterie: number;          // -1 = necunoscut
+  mod: 'normal' | 'standby' | 'critic';
+  relee: string;            // "0-1-0": 1 ventilator, 2 lumini (toata casa), 3 Pi, 4 valva, 5 retea->baterie
+  lumini: string;           // pe camere, in ordinea CAMERE: "01---" ('-' = lumina nemontata)
+  alarma: string;
+}
+
+// Fereastra camerei de la usa: deschisa de sonerie, de senzorul de prezenta de afara sau manual
+export type MotivCamera = 'sonerie' | 'prezenta' | 'manual';
+export interface Sonerie { la: number; identificat: string | null; necunoscut: boolean; mesaj?: string; motiv: MotivCamera }
+
+// Serviciul de viziune de pe Pi (camera de la usa), vazut prin puntea serverului interfetei
+export interface Viziune { disponibil: boolean; model?: string; functioneaza?: boolean; ids: number[] }
+
+// Cartela RFID citita la usa (mesajul backend-ului {"tip":"cartela"}): permis = usa s-a deschis
+export interface Cartela { la: number; rezultat: 'permis' | 'refuzat' | 'blocat' | 'esuat'; nume: string | null }
+
+export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string }
+
+export interface StareCasa {
+  camere: Record<CameraId, StareCamera>;
+  alerte: Alerta[];
+  istoric: Alerta[];        // alertele rezolvate (ultimele 50), doar in memorie
+  persoane: Record<number, Persoana>;
+  sistem: Sistem;
+  conectat: boolean;
+  sursa: 'live' | 'simulator';
+  sonerie: Sonerie | null;
+  viziune: Viziune;
+  raportCurent: string | null;
+  cartela: Cartela | null;
+}
+
+// Releele de pe Arduino (arduino/casa_arduino/config.h)
+// 5 = comutatorul retea -> baterie: il comanda doar Arduino, interfata doar il afiseaza
+export const RELEU = { ventilator: 1, lumini: 2, valva: 4, baterie: 5 } as const;
+
+// ------------------------------------------------------------ remindere / to-do
+export type Repetare = 'o_data' | 'zilnic';
+
+export interface Reminder {
+  id: string;
+  text: string;
+  ora: string | null;       // "HH:MM"; null = sarcina fara ora (to-do simplu)
+  data: string;             // "YYYY-MM-DD", ziua primei aparitii
+  repetare: Repetare;
+  pentru: string;           // numele persoanei
+  discret: boolean;         // pe ecranul blocat apare doar "Aveti un reminder"
+  facutLa: number | null;   // ms; pentru "zilnic" se reseteaza in ziua urmatoare
+  amanatPana: number | null;
+}
+
+// ------------------------------------------------------------ persoane (profiluri)
+export const CATEGORII: Record<string, string> = {
+  varstnic: 'Varstnic',
+  imobilizat: 'Imobilizat la pat',
+  copil: 'Copil',
+  mobilitate_redusa: 'Mobilitate redusa',
+  astm: 'Astm',
+  cardiac: 'Boli cardiace',
+  deficiente_auz: 'Deficiente de auz',
+  dementa: 'Dementa',
+};
+
+export interface Locatar {
+  id: number;
+  nume: string;
+  varsta?: number;
+  rol: Rol;
+  categorii: string[];
+  afectiuni?: string;       // date medicale: doar pentru persoana insasi si admin
+  contact?: string;
+  fata: boolean;
+}
+
+// ------------------------------------------------------------ jurnalul de acces
+export interface IntrareJurnal {
+  id: number;
+  timp: number;             // ms
+  cine: string;
+  ce: string;
+  rezultat: 'permis' | 'refuzat';
+  prev: string;             // hash-ul intrarii anterioare
+  hash: string;             // sha256(prev + id + timp + cine + ce + rezultat)
+}
+
+export type Fereastra = 'sos' | 'pin' | 'setari' | null;
