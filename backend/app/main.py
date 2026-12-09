@@ -20,6 +20,7 @@ from typing import Literal
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from jose import jwt
 from pydantic import BaseModel, Field
 from slowapi import Limiter
@@ -67,6 +68,30 @@ ANTETE_SECURITATE = {
     "Cache-Control": "no-store",
 }
 
+# Paginile interfeței (Next.js export static) au scripturi inline: CSP-ul lor le permite, restul rămâne strict
+CSP_PAGINI = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+              "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+
+
+class FaraPrefixApi:
+    """Interfața cheamă /api/...: aceleași rute ca fără prefix (docs/api.md)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            cale = scope.get("path", "")
+            if cale == "/api" or cale.startswith("/api/"):
+                scope = {**scope, "path": cale[4:] or "/", "raw_path": (cale[4:] or "/").encode()}
+        await self.app(scope, receive, send)
+
+
+def display_local(conexiune) -> bool:
+    """Display-ul de pe Pi (127.0.0.1, fără proxy în față). Poate cere oricum /auth/dispozitiv."""
+    return e_locala(conexiune) and "x-forwarded-for" not in conexiune.headers
+
+
 # Releele (docs/protocol_arduino_pi.md): 1 ventilator, 2 lumini, 3 Pi/display (refuzat), 4 electrovalvă
 RELEU_PI = 3
 RELEU_LUMINI = 2
@@ -86,6 +111,35 @@ class LocatarNou(BaseModel):
     varsta: int | None = Field(default=None, ge=0, le=130)
     date_medicale: dict | None = None
     contact_urgenta: dict | None = None
+    # forma interfeței: text simplu (se pune în date_medicale / contact_urgenta, criptate)
+    afectiuni: str | None = Field(default=None, max_length=500)
+    contact: str | None = Field(default=None, max_length=200)
+
+    def pentru_db(self) -> dict:
+        d = self.model_dump(exclude={"afectiuni", "contact"})
+        if self.afectiuni and not d["date_medicale"]:
+            d["date_medicale"] = {"afectiuni": [a.strip() for a in self.afectiuni.split(",") if a.strip()]}
+        if self.contact and not d["contact_urgenta"]:
+            d["contact_urgenta"] = {"text": self.contact.strip()}
+        return d
+
+
+class Comanda(BaseModel):
+    comanda: str = Field(min_length=1, max_length=40)
+
+
+def _text_afectiuni(date: dict | None) -> str:
+    if not isinstance(date, dict):
+        return ""
+    return ", ".join(str(a) for a in date.get("afectiuni") or [])
+
+
+def _text_contact(date: dict | None) -> str:
+    if not isinstance(date, dict):
+        return ""
+    if date.get("text"):
+        return str(date["text"])
+    return " – ".join(str(date[k]) for k in ("nume", "telefon") if date.get(k))
 
 
 class CerereInrolare(BaseModel):
@@ -146,6 +200,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     @app.middleware("http")
     async def antete_securitate(request: Request, call_next):
         raspuns = await call_next(request)
+        if raspuns.headers.get("content-type", "").startswith("text/html") and request.url.path != "/docs":
+            raspuns.headers.setdefault("Content-Security-Policy", CSP_PAGINI)
         for k, v in ANTETE_SECURITATE.items():
             raspuns.headers.setdefault(k, v)
         return raspuns
@@ -208,8 +264,16 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     def raspuns_token(utilizator: Utilizator) -> dict:
         token, durata = tokenuri.creeaza(utilizator)
+        # id/nume/rol și la primul nivel: forma pe care o citește interfața
         return {"token": token, "expira_in": durata,
-                "utilizator": {"id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol}}
+                "utilizator": {"id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol},
+                "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol}
+
+    def afisaj_sau_display_local(request: Request) -> Utilizator:
+        """Ca `afisaj`, dar display-ul de pe Pi merge și fără token (butonul SOS, fără PIN)."""
+        if token_din_cerere(request) is None and display_local(request):
+            return Utilizator(id=None, nume="Display", rol="afisaj")
+        return cere("afisaj")(request)
 
     def raspuns_ack(ack: dict | None, actiune: str) -> dict:
         if ack is None:
@@ -320,7 +384,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return alerta
 
     @app.post("/ajutor")
-    async def ajutor(request: Request, cerere: CerereAjutor | None = None, u: Utilizator = afisaj):
+    async def ajutor(request: Request, cerere: CerereAjutor | None = None,
+                     u: Utilizator = Depends(afisaj_sau_display_local)):
         """Butonul „Cheamă ajutor” de pe display: merge fără PIN, intenționat."""
         cerere = cerere or CerereAjutor()
         if cerere.camera is not None:
@@ -332,9 +397,19 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     # ------------------------------------------------------------ locatari
 
     @app.get("/locatari")
-    def lista_locatari(u: Utilizator = locatar):
+    def lista_locatari(request: Request, u: Utilizator = locatar):
         pozitii = nucleu.motor.pozitii()
-        return [{**l, "camera": pozitii.get(l["id"])} for l in db.lista_locatari()]
+        rezultat = []
+        for l in db.lista_locatari():
+            l = {**l, "camera": pozitii.get(l["id"]), "fata": l["are_fata"]}
+            # afecțiunile și contactul (pentru interfață): doar ale lui, iar adminul le vede pe toate
+            if u.rol == "admin" or u.id == l["id"]:
+                sensibil = db.locatar(l["id"], cu_date_sensibile=True) or {}
+                l["afectiuni"] = _text_afectiuni(sensibil.get("date_medicale"))
+                l["contact"] = _text_contact(sensibil.get("contact_urgenta"))
+            rezultat.append(l)
+        jurnal(request, u, "permis (lista, date medicale doar proprii)" if u.rol != "admin" else "permis (lista cu date medicale)")
+        return rezultat
 
     @app.get("/locatari/{locatar_id}")
     def un_locatar(locatar_id: int, request: Request, u: Utilizator = locatar):
@@ -350,7 +425,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     @app.post("/locatari", status_code=201)
     def adauga_locatar(cerere: LocatarNou, request: Request, u: Utilizator = admin):
         try:
-            lid = db.adauga_locatar(**cerere.model_dump())
+            lid = db.adauga_locatar(**cerere.pentru_db())
         except EroareDate as e:
             cod = 409 if "deja folosit" in str(e) else 422
             raise HTTPException(status_code=cod, detail=str(e)) from None
@@ -406,6 +481,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return Response(status_code=204)
 
     @app.delete("/locatari/{locatar_id}", status_code=204)
+    @app.post("/locatari/{locatar_id}/sterge", status_code=204)  # forma interfeței
     async def sterge_locatar(locatar_id: int, request: Request, u: Utilizator = admin):
         if not db.sterge_locatar(locatar_id):
             raise HTTPException(status_code=404, detail="Locatar inexistent")
@@ -434,12 +510,58 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", "USA:DESCHIDE")
         return raspuns_ack(ack, "USA:DESCHIDE")
 
+    @app.post("/comenzi")
+    async def comanda_text(cerere: Comanda, request: Request, u: Utilizator = locatar):
+        """Forma interfeței: {"comanda": "RELEU:2:ON" | "USA:DESCHIDE" | "LUMINA:BAIE:ON"}.
+        Doar aceste trei comenzi; restul (WATCHDOG, SURSA, LOG...) rămân ale backend-ului."""
+        cmd = cerere.comanda.strip().upper()
+        if cmd == "USA:DESCHIDE":
+            return await comanda_usa(request, u)
+        releu = re.fullmatch(r"RELEU:([1-4]):(ON|OFF|CLIPESTE)", cmd)
+        if releu:
+            return await comanda_releu(ComandaReleu(releu=int(releu[1]), stare=releu[2]), request, u)
+        lumina = re.fullmatch(r"LUMINA:([A-Z]+):(ON|OFF)", cmd)
+        if lumina and lumina[1].lower() in setari.camere:
+            ack = await nucleu.comanda(cmd)
+            jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
+            return raspuns_ack(ack, cmd)
+        jurnal(request, u, "refuzat (comandă nepermisă)", cmd)
+        raise HTTPException(status_code=422, detail="Comandă nepermisă")
+
+    # ------------------------------------------------------------ remindere (interfața)
+
+    @app.get("/remindere")
+    def remindere(_u: Utilizator = locatar):
+        return db.remindere()
+
+    @app.post("/remindere")
+    async def salveaza_remindere(request: Request, u: Utilizator = locatar):
+        if len(await request.body()) > 200_000:
+            raise HTTPException(status_code=413, detail="Lista e prea mare")
+        try:
+            lista = await request.json()
+        except ValueError:
+            raise HTTPException(status_code=422, detail="JSON invalid") from None
+        if not isinstance(lista, list) or len(lista) > 500 or not all(isinstance(r, dict) for r in lista):
+            raise HTTPException(status_code=422, detail="Se așteaptă o listă de remindere")
+        db.salveaza_remindere(lista)
+        return {"ok": True}
+
     # ------------------------------------------------------------ admin
 
     @app.get("/jurnal-acces")
     def jurnal_acces(limita: int = Query(100, ge=1, le=1000), _u: Utilizator = admin):
         valid, compromis = db.verifica_jurnal()
         return {"lant_valid": valid, "prima_intrare_compromisa": compromis, "intrari": db.jurnal(limita)}
+
+    @app.get("/jurnal")
+    def jurnal_interfata(limita: int = Query(200, ge=1, le=1000), _u: Utilizator = admin):
+        """Forma interfeței. Integritatea o verifică backend-ul (GET /jurnal-acces -> lant_valid):
+        hash-urile sunt ale lanțului real, nu se recalculează pentru afișare."""
+        return [{"id": i["id"], "timp": int(i["timp"] * 1000), "cine": i["utilizator"], "ce": i["actiune"],
+                 "rezultat": "permis" if str(i["rezultat"]).startswith("permis") else "refuzat",
+                 "detaliu": i["rezultat"], "prev": i["hash_anterior"], "hash": i["hash"]}
+                for i in reversed(db.jurnal(limita))]
 
     @app.get("/diagnostic/serial")
     def diagnostic_serial(_u: Utilizator = admin):
@@ -515,7 +637,10 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):
-        utilizator = tokenuri.verifica(websocket.query_params.get("token"))
+        token = websocket.query_params.get("token")
+        utilizator = tokenuri.verifica(token)
+        if utilizator is None and token is None and display_local(websocket):
+            utilizator = Utilizator(id=None, nume="Display", rol="afisaj")  # display-ul de pe Pi
         if utilizator is None:
             db.adauga_jurnal(f"necunoscut ({websocket.client.host if websocket.client else '?'})", "WS /ws",
                              "refuzat (401)")
@@ -538,6 +663,14 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             nucleu.clienti_ws.pop(websocket, None)
             expeditor.cancel()
 
+    # ------------------------------------------------------------ interfața (ULTIMA: după toate rutele)
+
+    if setari.interfata_dir.is_dir():
+        app.mount("/", StaticFiles(directory=setari.interfata_dir, html=True), name="interfata")
+    else:
+        log.info("Interfața nu e construită (%s): doar API-ul", setari.interfata_dir)
+
+    app.add_middleware(FaraPrefixApi)
     return app
 
 

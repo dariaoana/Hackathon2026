@@ -15,6 +15,12 @@ Atenție: pe Pi, portul 8001 e al viziunii (doar 127.0.0.1). Simulatorul WebSock
 
 Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca trecerea simulator → backend → Pi să însemne schimbarea unei singure linii. Interfața va fi servită de backend, deci nu există CORS (backend-ul nu trimite antete CORS, intenționat).
 
+**Interfața servită de backend:** `npm run build` cu `NEXT_PUBLIC_WS_URL=auto` (în `interfata/`) → `out/`. Backend-ul servește `out/` la `http://<pi>:8000/` (setarea `INTERFATA_DIR`, implicit `../interfata/out`); rutele API și `/ws` au prioritate. Paginile HTML au un CSP care permite scripturile inline ale Next.js; API-ul rămâne cu CSP-ul strict.
+
+**Prefixul `/api`:** orice rută de mai jos merge și cu `/api` în față (`/api/auth/pin` = `/auth/pin`). Interfața folosește `/api/...`.
+
+**Display-ul de pe Pi fără token:** de pe 127.0.0.1, fără `X-Forwarded-For`, `/ws` și `POST /ajutor` merg fără token (rol `afisaj`, ca `POST /auth/dispozitiv`). Restul rutelor cer token și pe display. De pe telefon, tot cu token.
+
 - Toate răspunsurile sunt JSON, cu excepția video, avatar și clipuri.
 - Toți timpii sunt secunde Unix (`1765289528.4`). În JavaScript: `new Date(timp * 1000)`.
 - Erorile au forma `{"detail": "mesaj pentru om"}`, uneori cu câmpuri în plus. Erorile 500 nu dau niciodată detalii.
@@ -61,7 +67,8 @@ Doar PIN-ul (4–8 cifre), fără nume. PIN-urile sunt unice în casă.
 ```json
 {"pin": "1234"}
 // 200
-{"token": "eyJ...", "expira_in": 900, "utilizator": {"id": 1, "nume": "Ion", "rol": "locatar"}}
+{"token": "eyJ...", "expira_in": 900, "utilizator": {"id": 1, "nume": "Ion", "rol": "locatar"},
+ "id": 1, "nume": "Ion", "rol": "locatar"}   // id/nume/rol și la primul nivel (forma interfeței)
 // 401
 {"detail": "PIN greșit", "incercari_ramase": 3}
 // 423: blocat după 5 greșeli (chiar și cu PIN-ul corect)
@@ -119,13 +126,15 @@ Dacă primești pe WebSocket `cere_miscare_cap`, arată pe ecran „Întoarceți
 → 200 cu alerta actualizată; toate ecranele primesc `alerta_confirmata`. 404 dacă nu există.
 
 ### `POST /ajutor` afisaj+
-Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat. Corp opțional: `{"locatar_id": 1, "camera": "baie"}`. → `{"ok": true}`, apoi o `alerta` de urgență pe WebSocket.
+Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat (pe display-ul de pe Pi și fără token). Corp opțional: `{"locatar_id": 1, "camera": "baie"}`. → `{"ok": true}`, apoi o `alerta` de urgență pe WebSocket.
 
 ### `GET /locatari` locatar+
 ```json
 [{"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "cardiac"], "varsta": 78,
-  "are_fata": true, "are_cartela": true}]
+  "are_fata": true, "are_cartela": true, "fata": true, "camera": "living",
+  "afectiuni": "diabet", "contact": "Maria – 0722 000 000"}]
 ```
+`fata` = `are_fata` (forma interfeței). `afectiuni` și `contact` (text, decriptate) apar **doar** pe rândul celui logat; adminul le vede la toți. Accesul se scrie în jurnal.
 Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`.
 
 ### `GET /locatari/{id}` locatarul însuși sau admin
@@ -160,7 +169,7 @@ Cartelă pierdută: toate cartelele locatarului nu mai deschid ușa. → **204**
 
 Cartela deschide ușa doar pentru `locatar` și `admin`. După 5 cartele necunoscute într-un minut, cititorul refuză orice cartelă 2 minute. UID-ul cartelei nu se salvează (doar o amprentă HMAC) și nu apare în jurnal.
 
-### `DELETE /locatari/{id}` admin
+### `DELETE /locatari/{id}` sau `POST /locatari/{id}/sterge` admin
 Șterge tot: profil, date medicale, fața (și din viziune), cartelele. Alertele vechi rămân, dar fără nume. → **204**
 
 ### `POST /comenzi/releu` locatar+
@@ -188,6 +197,15 @@ Fără corp. Deschide ușa 5 s. Aceleași coduri ca mai sus (`fara_usa` dacă nu
 ```
 `lant_valid: false` → cineva a modificat jurnalul. Afișează-l mare și roșu: e punctul de demo pentru juriu.
 
+### `GET /jurnal?limita=200` admin
+Forma interfeței, în ordine cronologică: `[{"id", "timp" (ms), "cine", "ce", "rezultat": "permis"|"refuzat", "detaliu", "prev", "hash"}]`. `prev`/`hash` sunt ale lanțului real. Integritatea se verifică **cu backend-ul** (`GET /jurnal-acces` → `lant_valid`), nu în pagină: hash-urile nu se recalculează pentru afișare.
+
+### `POST /comenzi` locatar+
+Forma interfeței: `{"comanda": "RELEU:2:ON"}`. Doar `RELEU:1|2|4:ON|OFF|CLIPESTE`, `USA:DESCHIDE`, `LUMINA:<CAMERA>:ON|OFF`, cu aceleași reguli ca `/comenzi/releu` și `/comenzi/usa`. Orice altă comandă (WATCHDOG, SURSA, LOG...) → 422.
+
+### `GET /remindere`, `POST /remindere` locatar+
+Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, discret, facutLa, amanatPana}]`), salvată **criptat** (pot fi medicamente). `POST` primește lista întreagă și o înlocuiește (cel mult 500, 200 KB).
+
 ### `POST /sistem/watchdog` admin
 `{"activ": false}` înainte de a opri Pi-ul pentru mentenanță; altfel Arduino îl repornește după câteva minute (vezi `restart_pi`). La următoarea pornire, backend-ul îl pornește din nou (`WATCHDOG_PI=1` în `.env`). Aceleași coduri ca la comenzi.
 
@@ -210,7 +228,7 @@ Toate dau **503** dacă viziunea nu rulează.
 
 ## 4. WebSocket `/ws?token=...`
 
-Fără token valid, conexiunea e refuzată (cod **4401**). Când token-ul expiră: ceri altul și te reconectezi (după 1 s, 2 s, 4 s..., cel mult 10 s). Ce trimite clientul e ignorat.
+Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-ului de pe Pi (vezi „Pe scurt”). Când token-ul expiră: ceri altul și te reconectezi (după 1 s, 2 s, 4 s..., cel mult 10 s). Ce trimite clientul e ignorat.
 
 **La conectare** primești starea completă: `sistem`, `config` (dacă există), câte un `persoana` pentru fiecare locatar, câte un `senzori` și un `stare_camera` pentru fiecare cameră, alertele active, `camera_stare`. Apoi doar schimbări.
 

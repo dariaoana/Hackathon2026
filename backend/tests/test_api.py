@@ -595,3 +595,98 @@ def test_ordinele_vin_din_env_si_doar_daca_placa_are_functia():
         assert asteapta(lambda: "WATCHDOG:OFF" in m.cititor.comenzi)
         time.sleep(0.2)
     assert not any(cmd.startswith("SURSA") for cmd in m.cititor.comenzi)
+
+
+def test_camerele_simulate_completeaza_placa_reala(monkeypatch):
+    """Doar bucătăria (și PIR-ul din hol) sunt reale; restul camerelor vin din simulator."""
+    monkeypatch.setattr("app.nucleu.SIMULARE_PAS_S", 0.05)
+    m = Mediu(camere_simulate=("hol", "living"))
+    with m.client() as c:
+        m.injecteaza(c, {"tip": "config", "senzori": "dht@bucatarie,mq2@bucatarie,pir@hol", "relee": ""},
+                     {"camera": "hol", "pir": 1, "curent": 1})
+        assert asteapta(lambda: "t" in m.nucleu.ultimele.get("living", {}) and "t" in m.nucleu.ultimele["hol"])
+        hol = m.nucleu.ultimele["hol"]
+        assert hol["pir"] == 1                      # PIR-ul real nu e suprascris de simulator
+        assert "bucatarie" not in m.nucleu.ultimele  # bucătăria nu e simulată
+        # viziunea primește doar mesajele plăcii, nu pe cele simulate
+        assert all(x.get("camera") != "living" for x in m.viziune.mesaje_arduino)
+
+
+# ---------------------------------------------------------------- forma interfeței (interfata/, /api/...)
+
+def test_prefixul_api_si_raspunsul_la_pin_pentru_interfata(m, c):
+    r = c.post("/api/auth/pin", json={"pin": "1111"}).json()
+    assert r["token"] and (r["id"], r["nume"], r["rol"]) == (m.ion, "Ion", "locatar")
+    assert c.get("/api/health").json()["status"] == "ok"
+
+
+def test_display_local_fara_token_doar_pe_ws_si_sos(m):
+    with m.client(LOCAL) as c:
+        with c.websocket_connect("/api/ws") as ws:          # display-ul de pe Pi: fără token
+            assert ws.receive_json()["tip"] == "sistem"
+        assert c.post("/api/ajutor").status_code == 200       # SOS fără PIN
+        assert c.get("/api/alerte").status_code == 401        # restul cere token, ca înainte
+    with m.client(TELEFON) as c:
+        assert c.post("/api/ajutor").status_code == 401
+        with pytest.raises(Exception):
+            with c.websocket_connect("/api/ws") as ws:
+                ws.receive_json()
+    with m.client(LOCAL) as c:                                # în spatele unui proxy nu mai e „local”
+        assert c.post("/api/ajutor", headers={"X-Forwarded-For": "100.64.0.7"}).status_code == 401
+
+
+def test_comenzi_text_din_interfata(m, c):
+    ion = m.antet(c, "1111")
+    assert c.post("/api/comenzi", json={"comanda": "RELEU:2:ON"}, headers=ion).status_code == 200
+    assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=ion).status_code == 200
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
+    assert {"RELEU:2:ON", "USA:DESCHIDE", "LUMINA:BAIE:ON"} <= set(m.cititor.comenzi)
+    for nepermis in ("RELEU:3:OFF", "WATCHDOG:OFF", "LOG:STERGE", "LUMINA:GARAJ:ON"):
+        assert c.post("/api/comenzi", json={"comanda": nepermis}, headers=ion).status_code in (409, 422), nepermis
+    assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "3333")).status_code == 403
+
+
+def test_remindere_criptate(m, c):
+    ion = m.antet(c, "1111")
+    lista = [{"id": "a1", "text": "Pastila de tensiune", "ora": "20:00", "pentru": "Ion"}]
+    assert c.get("/api/remindere", headers=ion).json() == []
+    assert c.post("/api/remindere", json=lista, headers=ion).status_code == 200
+    assert c.get("/api/remindere", headers=ion).json() == lista
+    brut = m.db._exec("SELECT date FROM remindere").fetchone()["date"]
+    assert b"Pastila" not in brut                              # criptat în baza de date
+    assert c.get("/api/remindere", headers=m.antet(c, "3333")).status_code == 403
+
+
+def test_locatari_in_forma_interfetei(m, c):
+    admin = m.antet(c, "2222")
+    r = c.post("/api/locatari", json={"nume": "Elena", "rol": "locatar", "categorii": [], "varsta": 80,
+                                      "afectiuni": "astm, diabet", "contact": "Dan – 0722", "fata": False},
+               headers=admin)
+    assert r.status_code == 201 and r.json()["date_medicale"] == {"afectiuni": ["astm", "diabet"]}
+    elena = r.json()["id"]
+    lista = {l["nume"]: l for l in c.get("/api/locatari", headers=admin).json()}
+    assert lista["Elena"]["afectiuni"] == "astm, diabet" and lista["Elena"]["contact"] == "Dan – 0722"
+    assert lista["Elena"]["fata"] is False
+    al_lui_ion = {l["nume"]: l for l in c.get("/api/locatari", headers=m.antet(c, "1111")).json()}
+    assert al_lui_ion["Ion"]["afectiuni"] == "diabet" and "afectiuni" not in al_lui_ion["Elena"]
+    assert c.post(f"/api/locatari/{elena}/sterge", headers=admin).status_code == 204
+    assert m.db.locatar(elena) is None
+
+
+def test_jurnal_pentru_interfata_cu_lantul_real(m, c):
+    admin = m.antet(c, "2222")
+    intrari = c.get("/api/jurnal", headers=admin).json()
+    assert intrari and set(intrari[0]) >= {"id", "timp", "cine", "ce", "rezultat", "prev", "hash"}
+    assert all(b["prev"] == a["hash"] for a, b in zip(intrari, intrari[1:]))  # ordine cronologică, lanț real
+    assert c.get("/api/jurnal", headers=m.antet(c, "1111")).status_code == 403
+
+
+def test_backendul_serveste_interfata(tmp_path):
+    (tmp_path / "index.html").write_text("<html><script>1</script>casa</html>", encoding="utf-8")
+    m = Mediu(interfata_dir=tmp_path)
+    with m.client() as c:
+        r = c.get("/")
+        assert r.status_code == 200 and "casa" in r.text
+        assert "'unsafe-inline'" in r.headers["content-security-policy"]   # scripturile inline ale Next.js
+        assert "'unsafe-inline'" not in c.get("/health").headers["content-security-policy"]
+        assert c.get("/api/health").json()["status"] == "ok"               # API-ul are prioritate
