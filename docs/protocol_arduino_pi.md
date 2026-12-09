@@ -133,6 +133,7 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 
 - `mod`: `normal` | `standby` (pe baterie) | `critic` (baterie sub 20%).
 - `autonom`: 1 = Pi-ul nu trimite HEARTBEAT, senzorii neesențiali sunt opriți.
+- `lumini`: luminile pe camere, în ordinea hol, living, bucatarie, baie, dormitor: `1` aprinsă, `0` stinsă, `-` nemontată (ex. `"-1---"`). Pe baterie și când Pi-ul cade se sting și rămân stinse la revenirea curentului.
 - `baterie`: 0–100 sau **-1 = necunoscut** (bateria nu e măsurată încă).
 - `pi`: Arduino primește HEARTBEAT. `esp`: ESP-ul răspunde.
 - `alarma`: alarmele LOCALE active: `gaz`, `co`, `flacara`, separate prin virgulă.
@@ -180,6 +181,7 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 |---|---|
 | `HEARTBEAT` | la fiecare **5 s**. Lipsă 15 s → Pi offline, iar ESP-ul pornește pagina de urgență |
 | `RELEU:<1-4>:ON\|OFF` | 1 = ventilator, 2 = lumini, 3 = Pi/display (**refuzat**), 4 = electrovalvă |
+| `LUMINA:<CAMERA>:ON\|OFF` | lumina dintr-o singura camera: `LUMINA:LIVING:ON`. Camerele: HOL, LIVING, BUCATARIE, BAIE, DORMITOR. `fara_lumina` daca nu e montata (tabelul `LUMINI` din config.h). Pe baterie: `standby` |
 | `RELEU:2:CLIPESTE` | luminile clipesc (alerte vizuale pentru deficiențe de auz) până la `RELEU:2:OFF` |
 | `BUZZER:ON\|OFF` | buzzerul (acum `ok:0`, `fara_buzzer`, până se montează) |
 | `USA:DESCHIDE` / `USA:INCHIDE` | ușa (acum `fara_usa`) |
