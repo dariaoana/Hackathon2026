@@ -28,6 +28,33 @@ systemctl --user daemon-reload && systemctl --user enable --now casa-viziune
 journalctl --user -u casa-viziune -f      # ce face camera
 ```
 
+## Acces cu amprenta de pe telefon (WebAuthn / passkey, prin Tailscale)
+
+Amprenta NU paraseste telefonul: telefonul semneaza cu o cheie deblocata de amprenta, iar casa
+pastreaza doar cheia PUBLICA, in `backend/data/casa.db`, tabelul `chei_biometrice`, legata de
+locatar (`deploy/acces.py`). Browserul permite amprenta doar pe `https://` cu nume de domeniu,
+de aceea pagina se deschide prin Tailscale.
+
+Reguli: inregistrarea porneste doar de pe ecranul casei (cod QR, 5 minute, o singura data);
+usa se deschide doar cu telefonul pe Wi-Fi-ul casei (conexiune Tailscale directa in reteaua
+locala); amprenta obligatorie; 5 esecuri -> blocat 2 minute; jurnalul de acces al backend-ului.
+
+1. Pe Pi (o singura data, cere parola):
+   ```bash
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --operator=fourtrace     # afiseaza un link: logati-va in contul Tailscale
+   ```
+2. In https://login.tailscale.com/admin/dns : MagicDNS si "HTTPS Certificates" -> Enable.
+3. Pe Pi (fara sudo, datorita --operator):
+   ```bash
+   tailscale serve --bg 3000                  # https://raspberrypi4.<tailnet>.ts.net -> interfata
+   tailscale serve status
+   ```
+4. Pe telefon: aplicatia Tailscale, acelasi cont.
+5. Ecranul casei: Persoane -> persoana -> "Amprenta pe telefon" -> se scaneaza QR-ul cu telefonul
+   -> "Inregistreaza" -> amprenta. Apoi, pe telefon: https://raspberrypi4.<tailnet>.ts.net/usa/
+   -> "Deschide usa" (adaugati pagina pe ecranul principal al telefonului).
+
 ## Instalare (o singura data)
 
 ```bash
