@@ -21,6 +21,7 @@ RELEU_VENTILATOR = 1
 RELEU_LUMINI = 2
 RELEU_PI = 3  # alimentarea Pi-ului: comanda e refuzată
 RELEU_VALVA = 4
+RELEU_BATERIE = 5  # comutatorul rețea -> baterie: îl comută doar Arduino
 RELEE_NEESENTIALE = (RELEU_LUMINI, RELEU_VALVA)  # oprite pe baterie
 
 # (temperatură, umiditate) de bază pe cameră
@@ -131,7 +132,7 @@ class Casa:
 
         self.timp = 0.0
         self.stare = self._functie(0.0)
-        self.relee = {n: False for n in range(1, 5)}
+        self.relee = {n: False for n in range(1, 6)}
         self.relee[RELEU_PI] = True
         self.lumini_clipesc = False
         self.lumina_intrare = False
@@ -273,6 +274,8 @@ class Casa:
             if not parti[1].isdigit() or int(parti[1]) not in self.relee:
                 return ack(False, "releu_inexistent")
             nr, stare = int(parti[1]), parti[2]
+            if nr == RELEU_BATERIE:
+                return ack(False, "automat")
             if nr == RELEU_PI:
                 return ack(False, "rezervat")
             if stare == "CLIPESTE" and nr != RELEU_LUMINI:

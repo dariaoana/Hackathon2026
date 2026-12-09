@@ -51,7 +51,7 @@ const char *textMotivReset(uint8_t m) {
 
 // ============================ NUME =================================
 const char NUME_CAMERA[NR_CAMERE][10] = {"hol", "living", "bucatarie", "baie", "dormitor"};
-const char *const NUME_RELEU[NR_FUNCTII] = {"ventilator", "lumini", "pi_display", "valva"};
+const char *const NUME_RELEU[NR_FUNCTII] = {"ventilator", "lumini", "pi_display", "valva", "baterie"};
 
 const char *numeTip(uint8_t t) {
   switch (t) {
@@ -130,6 +130,7 @@ bool sonerieBrut = HIGH, sonerieStabil = HIGH, sonerieDeTrimis = false, bipSoner
 unsigned long sonerieSchimbare = 0, ultimaSonerie = 0, bipSonerieStart = 0;
 
 bool luminaIntrare = false;
+bool luminaCamera[NR_CAMERE];   // cererea pentru lumina din fiecare camera
 unsigned long luminaIntrareStart = 0;
 
 bool usaDeschisa = false, detasareServo = false;
@@ -234,6 +235,13 @@ void jTrimiteDoarPi() {
 bool piOnline(unsigned long acum)  { return piVazut && (acum - ultimHeartbeat < HEARTBEAT_TIMEOUT_MS); }
 bool espOnline(unsigned long acum) { return espVazut && (acum - ultimPingEsp < ESP_TIMEOUT_MS); }
 bool alarmaActiva() { return alarmaGaz || alarmaCo || alarmaFlacara; }
+// lumina dintr-o camera e aprinsa doar cu curent de la retea si cu Pi-ul viu
+bool luminaAprinsa(uint8_t c) { return luminaCamera[c] && mod == MOD_NORMAL && !autonom; }
+// camera are macar o lumina montata?
+bool areLumina(uint8_t c) {
+  for (uint8_t i = 0; i < NR_LUMINI; i++) if (LUMINI[i].montat && LUMINI[i].camera == c) return true;
+  return false;
+}
 bool releuExista(uint8_t f) { return RELEE[f].montat && RELEE[f].pin != NIMIC; }
 
 bool incalzire() {
@@ -353,7 +361,7 @@ void initJurnal() {
     for (uint8_t k = 0; k < NR_SLOTURI; k++) EEPROM.put(adrSlot(k), gol);
   }
   watchdogPi = WATCHDOG_PI && (antet.steaguri & STEAG_WATCHDOG);
-  sursaActiva = SURSA_PI_MONTATA && DETECTIE_CURENT && (antet.steaguri & STEAG_SURSA);
+  sursaActiva = releuExista(R_BATERIE) && DETECTIE_CURENT && (antet.steaguri & STEAG_SURSA);
   for (uint8_t i = 0; i < NR_SENZORI; i++) {
     uint16_t b;
     if (SENZORI[i].montat && esteMq(SENZORI[i].tip) && citesteBaza(SENZORI[i].tip, SENZORI[i].pin, b) && b <= BAZA_MAX_VALIDA) {
@@ -544,6 +552,12 @@ void trimiteSistem(unsigned long acum) {
   jNr(F("baterie"), bateriePct);
   jText(F("mod"), textMod());
   jNr(F("autonom"), autonom ? 1 : 0);
+  {
+    char l[NR_CAMERE + 1];   // "01---": hol, living, bucatarie, baie, dormitor; '-' = nemontata
+    for (uint8_t c = 0; c < NR_CAMERE; c++) l[c] = areLumina(c) ? (luminaAprinsa(c) ? '1' : '0') : '-';
+    l[NR_CAMERE] = 0;
+    jText(F("lumini"), l);
+  }
   jNr(F("pi"), piOnline(acum) ? 1 : 0);
 #if ESP_INTEGRAT
   jNr(F("esp"), espOnline(acum) ? 1 : 0);
@@ -558,7 +572,7 @@ void trimiteSistem(unsigned long acum) {
   p = pragMinim(S_MQ7);         if (p >= 0) jNr(F("prag_co"), p);
   jText(F("relee"), r);
   if (LUMINA_INTRARE_MONTATA) jNr(F("lumina_intrare"), (luminaIntrare && mod == MOD_NORMAL) ? 1 : 0);
-  if (SURSA_PI_MONTATA) { jText(F("sursa_pi"), piPeBaterie ? "baterie" : "retea"); jNr(F("sursa_activa"), sursaActiva ? 1 : 0); }
+  if (releuExista(R_BATERIE)) { jText(F("sursa_pi"), piPeBaterie ? "baterie" : "retea"); jNr(F("sursa_activa"), sursaActiva ? 1 : 0); }
 #if WATCHDOG_PI
   jNr(F("watchdog_pi"), watchdogPi ? 1 : 0);
   jNr(F("restart_pi"), piRestarturi);
@@ -591,7 +605,7 @@ void trimiteConfig() {
   jNr(F("usa"), USA_MONTATA ? 1 : 0);
   jNr(F("lumina_intrare"), LUMINA_INTRARE_MONTATA ? 1 : 0);
   jNr(F("rfid"), RFID_MONTAT ? 1 : 0);
-  jNr(F("sursa_pi"), (SURSA_PI_MONTATA && DETECTIE_CURENT) ? 1 : 0);
+  jNr(F("sursa_pi"), (releuExista(R_BATERIE) && DETECTIE_CURENT) ? 1 : 0);
   jNr(F("watchdog_pi"), (WATCHDOG_PI && releuExista(R_PI_DISPLAY)) ? 1 : 0);
   jTrimite();
 }
@@ -644,6 +658,9 @@ void actualizeazaIesiri(unsigned long acum) {
   // lumina de la intrare: se stinge singură; pe baterie e neesențială
   if (luminaIntrare && acum - luminaIntrareStart >= LUMINA_INTRARE_MS) luminaIntrare = false;
   scrieLed(PIN_LUMINA_INTRARE, LUMINA_INTRARE_MONTATA, normal && !autonom && luminaIntrare);
+  for (uint8_t i = 0; i < NR_LUMINI; i++)
+    if (LUMINI[i].montat) digitalWrite(LUMINI[i].pin, luminaAprinsa(LUMINI[i].camera) ^ LUMINA_ACTIV_LOW ? HIGH : LOW);
+  // comutatorul retea -> baterie (RELEU:5): îl conduce verificaSursaPi(), la fiecare tură
 
   bool alarma = alarmaActiva();
   bool online = piOnline(acum);
@@ -737,6 +754,7 @@ void actualizeazaAutonom(unsigned long acum) {
   if (autonom) {
     // Pi-ul a murit: oprim tot ce ținea doar de el
     cerutReleu[R_LUMINI] = false; clipesteLumini = false;
+    for (uint8_t c = 0; c < NR_CAMERE; c++) luminaCamera[c] = false;
     luminaIntrare = false; bipSonerie = false; sonerieDeTrimis = false;
   } else {
     // senzorii opriți n-au fost citiți: să nu pară "înghețați" sau cu mișcare veche
@@ -749,24 +767,18 @@ void actualizeazaAutonom(unsigned long acum) {
 // doar câteva milisecunde de rezervă. O singură citire (~0,1 ms), fără medie.
 // Detecția „oficială” a penei (standby, jurnal, mesajul către Pi) rămâne în
 // verificaAlimentare(), cu confirmări: o pană scurtă mută doar sursa.
-void scrieSursaPi(bool baterie) {
-  // NO = baterie: releul e acționat doar cât Pi-ul stă pe baterie
-  digitalWrite(PIN_SURSA_PI, (baterie ^ RELEU_ACTIV_LOW) ? HIGH : LOW);
-}
-
 void verificaSursaPi(unsigned long acum) {
 #if DETECTIE_CURENT
-  if (!SURSA_PI_MONTATA) return;
+  if (!releuExista(R_BATERIE)) return;
   uint16_t mv = (uint16_t)((uint32_t)analogRead(PIN_CURENT) * VCC_MV * DIVIZOR_CURENT / 1023UL);
   bool reteaAcum = mv > (piPeBaterie ? PRAG_REVENIRE_MV : PRAG_CADERE_MV);   // histerezis
   if (!reteaAcum) reteaBunaDin = acum;
   bool reteaStabila = reteaAcum && curentPrezent && acum - reteaBunaDin >= SURSA_PI_REVENIRE_MS;
-  // Pi tăiat de releul 3 (după 45 s pe baterie): eliberăm releul, bobina nu mai consumă din baterie.
   // Neactivat de Pi: nu trecem pe baterie; dacă e deja pe baterie, rămâne până revine rețeaua.
-  bool baterie = !reteaStabila && !piTaiat && (sursaActiva || piPeBaterie);
+  bool baterie = !reteaStabila && (sursaActiva || piPeBaterie);
   if (baterie == piPeBaterie) return;
   piPeBaterie = baterie;
-  scrieSursaPi(baterie);
+  scrieReleu(R_BATERIE, baterie);   // NO = baterie: acționat doar cât stă pe baterie
   trimiteSistem(acum);
 #else
   (void)acum;
@@ -856,7 +868,7 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
       return;
     }
     if (!strcmp(cmd, "SURSA:ON") || !strcmp(cmd, "SURSA:OFF")) {
-      bool ok = SURSA_PI_MONTATA && DETECTIE_CURENT;
+      bool ok = releuExista(R_BATERIE) && DETECTIE_CURENT;
       if (ok) { sursaActiva = !strcmp(cmd + 6, "ON"); seteazaSteag(STEAG_SURSA, sursaActiva); }
       trimiteAck(cmd, ok, ok ? NULL : "fara_sursa", sursa);
       if (ok) trimiteSistem(acum);
@@ -881,6 +893,24 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
       trimiteAck(cmd, ok, !LUMINA_INTRARE_MONTATA ? "fara_lumina" : (ok ? NULL : "standby"), sursa);
       return;
     }
+    if (!strncmp(cmd, "LUMINA:", 7)) {   // LUMINA:<CAMERA>:ON|OFF (INTRARE e tratata mai sus)
+      char *p = cmd + 7, *dp = strchr(p, ':');
+      int8_t cam = -1;
+      if (dp) {
+        *dp = 0;
+        for (uint8_t c = 0; c < NR_CAMERE; c++) if (!strcasecmp(p, NUME_CAMERA[c])) cam = c;
+        *dp = ':';
+      }
+      bool on = dp && !strcmp(dp, ":ON"), off = dp && !strcmp(dp, ":OFF");
+      if (cam < 0 || (!on && !off)) { trimiteAck(cmd, false, "format", sursa); return; }
+      if (!areLumina(cam)) { trimiteAck(cmd, false, "fara_lumina", sursa); return; }
+      if (mod != MOD_NORMAL && on) { trimiteAck(cmd, false, "standby", sursa); return; }
+      luminaCamera[cam] = on;
+      actualizeazaIesiri(acum);
+      trimiteAck(cmd, true, NULL, sursa);
+      trimiteSistem(acum);   // interfata vede imediat starea noua
+      return;
+    }
     if (!strcmp(cmd, "LOG:CITESTE")) { incepeDump(); return; }
     if (!strcmp(cmd, "LOG:STERGE")) { antet.cap = 0; antet.nr = 0; salveazaAntet(); trimiteAck(cmd, true, NULL, sursa); return; }
     if (!strcmp(cmd, "CALIBREAZA")) {
@@ -900,6 +930,7 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
     uint8_t f = nr - 1;
     if (!releuExista(f)) { trimiteAck(cmd, false, "releu_inexistent", sursa); return; }
     if (f == R_PI_DISPLAY) { trimiteAck(cmd, false, "rezervat", sursa); return; }
+    if (f == R_BATERIE) { trimiteAck(cmd, false, "automat", sursa); return; }   // doar Arduino il comuta
     if (f == R_VALVA && on) {
       if (apa) { trimiteAck(cmd, false, "apa_detectata", sursa); return; }
       apaBlocata = false;
@@ -1104,6 +1135,9 @@ void intraStandby(unsigned long acum) {
   cntBaterieCritica = 0;
   scrieJurnal(EV_CADERE_CURENT);
   ultimPeriodicJurnal = acum;
+  // luminile se sting si raman stinse la revenirea curentului (nu se aprind singure noaptea)
+  for (uint8_t c = 0; c < NR_CAMERE; c++) luminaCamera[c] = false;
+  cerutReleu[R_LUMINI] = false; clipesteLumini = false; luminaIntrare = false;
   actualizeazaIesiri(acum);
   trimiteSistem(acum);   // Pi-ul află "curent":0 și se oprește controlat
 }
@@ -1112,7 +1146,7 @@ void iesiStandby(unsigned long acum) {
   mod = MOD_NORMAL;
   scrieJurnal(EV_REVENIRE_CURENT);
   if (TAIE_PI_LA_STANDBY && !piTaiat && !piOnline(acum)) { ciclarePi = true; ciclarePiStart = acum; }
-  if (piTaiat) {   // Pi-ul era oprit: pornește direct pe alimentator, fără să treacă prin baterie
+  if (piTaiat && releuExista(R_PI_DISPLAY)) {   // Pi-ul era oprit de releul 3: pornește direct pe rețea
     piPornitLa = acum; piRaspunsDupaPornire = false;
     reteaBunaDin = acum - SURSA_PI_REVENIRE_MS;
   }
@@ -1288,10 +1322,10 @@ void verificaConfig() {
   if (LED_VERDE_MONTAT) verificaPin(PIN_LED_VERDE, folosit, "led_verde");
   if (SONERIE_MONTATA) verificaPin(PIN_SONERIE, folosit, "sonerie");
   if (LUMINA_INTRARE_MONTATA) verificaPin(PIN_LUMINA_INTRARE, folosit, "lumina_intrare");
+  for (uint8_t i = 0; i < NR_LUMINI; i++) if (LUMINI[i].montat) verificaPin(LUMINI[i].pin, folosit, "lumina");
   if (USA_MONTATA) verificaPin(PIN_USA, folosit, "usa");
   if (DETECTIE_CURENT) verificaPin(PIN_CURENT, folosit, "curent");
   if (MASURARE_BATERIE) verificaPin(PIN_BATERIE, folosit, "baterie");
-  if (SURSA_PI_MONTATA) verificaPin(PIN_SURSA_PI, folosit, "sursa_pi");
 #if RFID_MONTAT
   verificaPin(RFID_SS_PIN, folosit, "rfid_ss");
   verificaPin(RFID_RST_PIN, folosit, "rfid_rst");
@@ -1307,17 +1341,16 @@ void setup() {
     scrieReleu(f, RELEE[f].initial);
     if (releuExista(f)) pinMode(RELEE[f].pin, OUTPUT);
   }
-  if (SURSA_PI_MONTATA) {   // tot întâi nivelul: Pi-ul pornește pe alimentator (NC), fără „clic”
-    scrieSursaPi(false);
-    pinMode(PIN_SURSA_PI, OUTPUT);
-    reteaBunaDin = millis() - SURSA_PI_REVENIRE_MS;   // la pornire alimentatorul e considerat stabil
-  }
+  reteaBunaDin = millis() - SURSA_PI_REVENIRE_MS;   // la pornire rețeaua e considerată stabilă (RELEU:5 pe NC)
   pinMode(PIN_LED_STATUS, OUTPUT);
   if (BUZZER_MONTAT) { digitalWrite(PIN_BUZZER, LOW); pinMode(PIN_BUZZER, OUTPUT); }
   if (LED_ROSU_MONTAT) pinMode(PIN_LED_ROSU, OUTPUT);
   if (LED_GALBEN_MONTAT) pinMode(PIN_LED_GALBEN, OUTPUT);
   if (LED_VERDE_MONTAT) pinMode(PIN_LED_VERDE, OUTPUT);
   if (LUMINA_INTRARE_MONTATA) { digitalWrite(PIN_LUMINA_INTRARE, LOW); pinMode(PIN_LUMINA_INTRARE, OUTPUT); }
+  for (uint8_t c = 0; c < NR_CAMERE; c++) luminaCamera[c] = false;
+  for (uint8_t i = 0; i < NR_LUMINI; i++)
+    if (LUMINI[i].montat) { digitalWrite(LUMINI[i].pin, LUMINA_ACTIV_LOW ? HIGH : LOW); pinMode(LUMINI[i].pin, OUTPUT); }
   if (SONERIE_MONTATA) pinMode(PIN_SONERIE, INPUT_PULLUP);
 
   SERIAL_PI.begin(BAUD);

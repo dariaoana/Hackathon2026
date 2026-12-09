@@ -39,7 +39,7 @@ NUME_EV_JURNAL = {
 CONFIG = {
     "tip": "config",
     "senzori": ",".join(f"{s}@{c}" for c in CAMERE for s in ("dht", "mq2", "mq7", "mq135", "pir", "flacara")),
-    "relee": "ventilator,lumini,pi_display,electrovalva",
+    "relee": "ventilator,lumini,pi_display,valva,baterie",
     "buzzer": 1, "sonerie": 1, "usa": 1, "lumina_intrare": 1, "rfid": 1, "sursa_pi": 1, "watchdog_pi": 1,
 }
 
@@ -96,7 +96,8 @@ class ArduinoFals:
             mod = "critic" if casa.baterie < 20 else "standby"
         else:
             mod = "normal"
-        relee = "".join("1" if casa.relee[n] else "0" for n in range(1, 5))
+        casa.relee[5] = bool(not casa.curent and casa.sursa_activa)  # releul 5: pe acumulator
+        relee = "".join("1" if casa.relee[n] else "0" for n in range(1, 6))
         return {
             "tip": "sistem", "curent": casa.curent, "baterie": int(casa.baterie), "mod": mod,
             "pi": int(not self.autonom), "esp": 1, "autonom": int(self.autonom),
