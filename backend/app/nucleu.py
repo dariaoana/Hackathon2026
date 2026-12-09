@@ -184,6 +184,15 @@ class Nucleu:
     def comanda_in_fundal(self, cmd: str) -> None:
         self.in_fundal(self.comanda(cmd))
 
+    def trimite_ordine_arduino(self) -> None:
+        """Master-slave: Arduino nu acționează singur releul Pi-ului până nu i-o cere Pi-ul.
+        Se trimit doar pentru funcțiile pe care placa le are (din mesajul config)."""
+        config = self.config_arduino or {}
+        if config.get("watchdog_pi"):
+            self.comanda_in_fundal("WATCHDOG:ON" if self.setari.watchdog_pi else "WATCHDOG:OFF")
+        if config.get("sursa_pi"):
+            self.comanda_in_fundal("SURSA:ON" if self.setari.sursa_pi else "SURSA:OFF")
+
     # ------------------------------------------------------------ mesaje de la Arduino
 
     async def proceseaza(self, mesaj: dict) -> None:
@@ -196,6 +205,7 @@ class Nucleu:
             self._ack(mesaj)
         elif tip == "config":
             self.config_arduino = {k: v for k, v in mesaj.items() if k != "seq"}
+            self.trimite_ordine_arduino()
             await self.difuzeaza(self.config_arduino)
             self.in_fundal(self.viziune.mesaj_arduino(self.config_arduino))
         elif tip == "log":
@@ -526,6 +536,7 @@ class Nucleu:
             "autonom": s.get("autonom", 0),
             "alarma": s.get("alarma", ""),
             "sursa_pi": s.get("sursa_pi"),
+            "sursa_activa": s.get("sursa_activa"),
             "watchdog_pi": s.get("watchdog_pi"),
             "rfid": s.get("rfid"),
             "arduino_conectat": self.cititor.conectat,

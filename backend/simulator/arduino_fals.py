@@ -102,7 +102,8 @@ class ArduinoFals:
             "pi": int(not self.autonom), "esp": 1, "autonom": int(self.autonom),
             "alarma": "gaz" if casa.alarma_gaz else "", "apa": 0, "apa_blocata": 0, "erori": "",
             "incalzire": 0, "calib_invalida": 0, "prag_gaz": PRAG_GAZ, "relee": relee,
-            "sursa_pi": "retea" if casa.curent else "baterie",
+            "sursa_pi": "retea" if casa.curent or not casa.sursa_activa else "baterie",
+            "sursa_activa": int(casa.sursa_activa),
             "watchdog_pi": int(casa.watchdog_pi), "restart_pi": 0, "rfid": 1,
             "crc_gresit": 0, "uptime_s": int(casa.timp),
         }

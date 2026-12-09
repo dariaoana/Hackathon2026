@@ -123,7 +123,8 @@ struct Antet {
   uint8_t rezervat;
   uint16_t cap;      // unde se scrie următoarea înregistrare
   uint16_t nr;       // câte înregistrări valide sunt
-  uint8_t rezervat2[8];
+  uint8_t steaguri;  // ordinele Pi-ului care trebuie să supraviețuiască unui reset (STEAG_*)
+  uint8_t rezervat2[7];
 } __attribute__((packed));
 
 // Valoarea de bază a unui senzor MQ, păstrată în EEPROM.

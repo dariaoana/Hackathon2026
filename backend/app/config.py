@@ -42,6 +42,8 @@ class Setari:
     oprire_la_pana: bool
     oprire_dupa_s: float
     oprire_comanda: str
+    watchdog_pi: bool
+    sursa_pi: bool
     jwt_expira_min: int
     login_max_incercari: int
     login_blocare_min: int
@@ -75,6 +77,9 @@ def incarca_setari() -> Setari:
         oprire_la_pana=os.getenv("OPRIRE_LA_PANA", "0").strip() == "1",
         oprire_dupa_s=float(os.getenv("OPRIRE_DUPA_S", "20")),
         oprire_comanda=os.getenv("OPRIRE_COMANDA", "sudo shutdown -h now"),
+        # Pi-ul e masterul: la conectare îi spune Arduino-ului ce să facă singur dacă Pi-ul cade
+        watchdog_pi=os.getenv("WATCHDOG_PI", "1").strip() == "1",
+        sursa_pi=os.getenv("SURSA_PI", "1").strip() == "1",
         jwt_expira_min=int(os.getenv("JWT_EXPIRA_MIN", "15")),
         login_max_incercari=int(os.getenv("LOGIN_MAX_INCERCARI", "5")),
         login_blocare_min=int(os.getenv("LOGIN_BLOCARE_MIN", "5")),

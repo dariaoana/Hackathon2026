@@ -41,12 +41,21 @@ pentru siguranță:
 - Firmware-ul nu a fost compilat în această sesiune (fără Arduino IDE): compilați și
   rulați testul „Pi deconectat” de mai jos.
 
+## Master–slave
+
+Pi-ul e masterul: Arduino execută comenzile și le confirmă. Singur face doar alarma locală
+(gaz/CO/flacără) și modul autonom. **Releul Pi-ului îl atinge doar la ordinul Pi-ului:**
+watchdog-ul și comutarea pe baterie sunt oprite până când Pi-ul trimite `WATCHDOG:ON` și
+`SURSA:ON` (backend-ul le trimite la fiecare conectare). Ordinul rămâne în EEPROM.
+Pe o placă nouă sau după ștergerea EEPROM-ului, ambele sunt oprite.
+
 ## Releul de sursă: Pi-ul pe baterie
 
 Un releu separat (D28) mută Pi-ul de pe alimentator pe baterie când cade curentul și înapoi
 după 3 s de tensiune stabilă. Se pune înaintea releului 3, care îl taie după 45 s pe baterie.
 Cablajul e în `docs/pini.txt`. Se activează cu `DETECTIE_CURENT 1` (după montarea divizorului
-pe alimentator) și `SURSA_PI_MONTATA = true`. `sistem` arată `"sursa_pi":"retea"|"baterie"`.
+pe alimentator) și `SURSA_PI_MONTATA = true`, apoi pornește la `SURSA:ON` de la Pi.
+`sistem` arată `"sursa_pi":"retea"|"baterie"` și `"sursa_activa"`.
 
 Limită: comutarea durează 10–100 ms. Fără un supercondensator pe 5V-ul Pi-ului, Pi 4 poate
 reporni o dată la o pană; backend-ul pornește singur și citește jurnalul.
@@ -56,11 +65,11 @@ reporni o dată la o pană; backend-ul pornește singur și citește jurnalul.
 Dacă Pi-ul nu mai trimite HEARTBEAT 2 minute (4 minute după pornire), Arduino îi taie
 curentul 10 s prin releul 3 și îl repornește. După 3 încercări fără succes renunță și
 rămâne în modul autonom. Repornirile se scriu în jurnalul EEPROM (`restart_pi`).
-Se oprește cu `#define WATCHDOG_PI 0` în `config.h` sau, temporar, cu comanda `WATCHDOG:OFF`.
+Pornește doar la `WATCHDOG:ON` de la Pi; se scoate complet cu `#define WATCHDOG_PI 0`.
 
-**Atenție la testele pe laptop:** fără backend, nimeni nu trimite HEARTBEAT, deci după 4
-minute releul 3 face „clic” (de cel mult 3 ori). E normal. Ca să nu se întâmple, scrie
-`HEARTBEAT` în Serial Monitor sau pune `WATCHDOG_PI 0` cât testezi.
+**Testele pe laptop:** pe o placă pe care Pi-ul nu a pornit încă watchdog-ul, releul nu face
+nimic. Dacă placa a fost legată la Pi înainte (ordinul e în EEPROM), scrie `WATCHDOG:OFF`
+în Serial Monitor cât testezi.
 
 ## Cititorul de cartele (RFID)
 
