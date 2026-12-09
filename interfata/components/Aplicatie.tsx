@@ -9,7 +9,6 @@ import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { TemaProvider } from '@/lib/tema';
 import { Antet, Dock, PAGINI, indexPagina } from './Navigare';
 import Pornire from './Pornire';
-import Taskbar from './Taskbar';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import { Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
