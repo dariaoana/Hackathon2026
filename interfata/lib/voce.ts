@@ -1,4 +1,4 @@
-// Citirea cu voce: Web Speech API, cu vocea instalată pe dispozitiv (merge offline).
+// Citirea cu voce: Web Speech API, cu vocea instalata pe dispozitiv (merge offline).
 let activa = true;
 
 export function setVoce(on: boolean) {

@@ -1,13 +1,13 @@
-// Ce trebuie să facă oamenii, în funcție de pericol (ecranul de urgență).
+// Ce trebuie sa faca oamenii, in functie de pericol (ecranul de urgenta).
 const INSTRUCTIUNI: Record<string, string[]> = {
-  gaz: ['Nu aprindeți lumina și nu folosiți foc.', 'Deschideți geamurile.', 'Ieșiți din casă și sunați la 112.'],
-  co: ['Deschideți geamurile.', 'Ieșiți imediat din cameră.', 'Sunați la 112 dacă aveți amețeli sau dureri de cap.'],
-  flacara: ['Ieșiți din casă.', 'Nu folosiți apă pe aparate electrice.', 'Sunați la 112.'],
-  incendiu: ['Ieșiți din casă, aplecat, sub fum.', 'Închideți ușile în urma voastră.', 'Sunați la 112.'],
-  apa: ['Închideți robinetul principal.', 'Nu atingeți prizele din zona udată.', 'Anunțați administratorul.'],
-  cadere: ['Verificați persoana din cameră.', 'Nu o ridicați dacă acuză dureri.', 'Sunați la 112 dacă nu răspunde.'],
-  ajutor: ['Persoana de contact a fost anunțată.', 'Rămâneți pe loc dacă puteți.', 'Sunați la 112 pentru urgențe medicale.'],
-  senzor: ['Casa nu e monitorizată complet în această cameră.', 'Verificați cablul senzorului.', 'Anunțați administratorul.'],
+  gaz: ['Nu aprindeti lumina si nu folositi foc.', 'Deschideti geamurile.', 'Iesiti din casa si sunati la 112.'],
+  co: ['Deschideti geamurile.', 'Iesiti imediat din camera.', 'Sunati la 112 daca aveti ameteli sau dureri de cap.'],
+  flacara: ['Iesiti din casa.', 'Nu folositi apa pe aparate electrice.', 'Sunati la 112.'],
+  incendiu: ['Iesiti din casa, aplecat, sub fum.', 'Inchideti usile in urma voastra.', 'Sunati la 112.'],
+  apa: ['Inchideti robinetul principal.', 'Nu atingeti prizele din zona udata.', 'Anuntati administratorul.'],
+  cadere: ['Verificati persoana din camera.', 'Nu o ridicati daca acuza dureri.', 'Sunati la 112 daca nu raspunde.'],
+  ajutor: ['Persoana de contact a fost anuntata.', 'Ramaneti pe loc daca puteti.', 'Sunati la 112 pentru urgente medicale.'],
+  senzor: ['Casa nu e monitorizata complet in aceasta camera.', 'Verificati cablul senzorului.', 'Anuntati administratorul.'],
 };
 
 const ALIAS: Record<string, string> = {
@@ -16,13 +16,15 @@ const ALIAS: Record<string, string> = {
 };
 
 export function instructiuni(regula: string): string[] {
-  return INSTRUCTIUNI[ALIAS[regula] ?? regula] ?? ['Verificați camera semnalată.', 'Sunați la 112 dacă e nevoie.'];
+  return INSTRUCTIUNI[ALIAS[regula] ?? regula] ?? ['Verificati camera semnalata.', 'Sunati la 112 daca e nevoie.'];
 }
 
 export const TITLU: Record<string, string> = {
-  gaz: 'Gaz detectat', co: 'Monoxid de carbon', flacara: 'Flacără detectată', incendiu: 'Incendiu',
-  apa: 'Apă pe podea', inactivitate_baie: 'Posibilă cădere', inactivitate: 'Fără mișcare',
-  pat_gol_noapte: 'Pat gol noaptea', ajutor: 'Cerere de ajutor', senzori_offline: 'Senzori offline',
-  senzor_defect: 'Senzor defect', pana_curent: 'Pană de curent', usa_fara_adult: 'Ușă deschisă',
-  iesire_noapte: 'Ieșire din casă noaptea', copil_singur_bucatarie: 'Copil singur în bucătărie',
+  gaz: 'Gaz detectat', co: 'Monoxid de carbon', flacara: 'Flacara detectata', incendiu: 'Incendiu',
+  apa: 'Apa pe podea', inactivitate_baie: 'Posibila cadere', inactivitate: 'Fara miscare',
+  pat_gol_noapte: 'Pat gol noaptea', pat_fara_miscare: 'Fara miscare in pat', ajutor: 'Cerere de ajutor',
+  senzori_offline: 'Senzori offline', senzor_defect: 'Senzor defect', camera_offline: 'Camera nu raporteaza',
+  pana_curent: 'Pana de curent', baterie_critica: 'Baterie critica', usa_fara_adult: 'Usa deschisa',
+  usa_deschisa: 'Usa deschisa', iesire_noapte: 'Iesire din casa noaptea', copil_singur_bucatarie: 'Copil singur in bucatarie',
+  temperatura: 'Temperatura', umiditate: 'Umiditate', aer: 'Calitatea aerului', rutina: 'Abatere de la rutina',
 };
