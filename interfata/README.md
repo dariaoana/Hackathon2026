@@ -1,39 +1,68 @@
 # Interfata – Casa Sigura (Persoana 5)
 
-Display-ul de 7" din casa (800×480, kiosk) si telefonul locatarilor. Next.js 15 + Tailwind 4,
-stilul din template-ul "Casa" (paleta inchisa `#222831` / `#393E46` / `#FFD369`).
+Display-ul de 7" din casa (800x480, kiosk) si telefonul locatarilor.
+Next.js 15 + Tailwind 4, exportat **static**: pe Raspberry Pi ajunge doar folderul `out/`
+(~1,3 MB de HTML/JS/CSS). Pe Pi **nu** ruleaza Node.js si nu exista `node_modules`.
+
+```
+laptop:  npm install (o data, ~400 MB de unelte)  ->  npm run build  ->  out/ (1,3 MB)
+Pi:      backend-ul (FastAPI) serveste out/ + /api + /ws pe aceeasi adresa
+```
+
+## Pe laptop (dezvoltare)
 
 ```bash
 cd interfata
 npm install
-npm run dev            # http://localhost:3000, porneste cu SIMULATORUL incorporat
-npm run build && npm start   # pe Pi (asculta pe 0.0.0.0:3000)
+npm run dev        # http://localhost:3000, cu SIMULATORUL incorporat (fara Arduino, fara Pi)
+npm run build      # -> out/ (varianta pentru Pi)
+npm run preview    # verifica out/ local: http://localhost:3000 (fara backend apare
+                   #   "Conexiunea s-a pierdut"; adauga ?simulator in adresa pentru demo)
 ```
 
-Fara `.env.local`, interfata merge singura cu simulatorul (fara Arduino, fara Pi).
-Butonul **Test** (dreapta jos) ruleaza scenariile: sonerie, cadere in baie, gaz,
-senzor defect, pana de curent, scenariul complet. PIN-uri in simulator:
-`123456` Ion (locatar), `000000` administrator, `111111` vizitator.
+Simulator: butonul **Test** (dreapta jos) ruleaza scenariile (sonerie, cadere, gaz, senzor
+defect, pana de curent, reminder, scenariul complet). PIN-uri: `123456` Ion (locatar),
+`000000` Maria (admin), `111111` vizitator.
 
-**Planul B:** apasare lunga (3 s) pe logo → trece pe simulator si porneste scenariul complet,
-chiar daca sistemul real nu merge.
+**Planul B:** apasare lunga (3 s) pe logo, sau `?simulator` in adresa -> simulatorul si
+scenariul complet, chiar daca sistemul real nu merge.
 
-## Legatura cu backend-ul (Persoana 2)
+## Pe Raspberry Pi (varianta finala)
 
-`.env.local` (vezi `.env.example`):
+1. Pe laptop: `npm run build`. Copiaza folderul `out/` pe Pi, in `~/casa/interfata/out/`
+   (stick, `scp -r out casa@casa.local:~/casa/interfata/`). Sau ruleaza o data pe Pi
+   `npm ci && npm run build`, apoi poti sterge `node_modules`.
+2. Backend-ul (Persoana 2) serveste interfata. Ordinea conteaza: rutele `/api` si `/ws`
+   inainte, `mount` ULTIMUL:
 
-| Variabila | Ce e |
-|---|---|
-| `NEXT_PUBLIC_WS_URL` | WebSocket-ul backend-ului, ex. `wss://casa.local:8443/ws` |
-| `PI_API_URL` | API-ul backend-ului; folosit doar de serverul Next (proxy in `app/api/[...cale]`) |
+   ```python
+   from fastapi import FastAPI, WebSocket
+   from fastapi.staticfiles import StaticFiles
 
-### Ce trebuie sa trimita backend-ul pe WebSocket
+   app = FastAPI()
+   # ... rutele API, toate sub /api (ex. @app.post("/api/comenzi")) ...
+   # ... @app.websocket("/ws") ...
+   app.mount("/", StaticFiles(directory="/home/casa/casa/interfata/out", html=True), name="interfata")
+   ```
+
+   Am verificat exact acest montaj: pagina, link-urile directe (`/remindere/`), WebSocket-ul,
+   deblocarea cu PIN si comenzile merg pe aceeasi adresa, fara CORS si fara proxy.
+3. Display-ul: Chromium in kiosk, pornit automat la login. Pe Raspberry Pi OS cu labwc
+   (Bookworm/Trixie), in `~/.config/labwc/autostart` (de verificat pe placa voastra):
+
+   ```bash
+   chromium --kiosk --noerrdialogs --disable-infobars --check-for-update-interval=31536000 http://localhost:8000/ &
+   ```
+
+## Contractul cu backend-ul (Persoana 2)
+
+### WebSocket `/ws`: ce trimite backend-ul
 
 Un obiect JSON (sau o lista) pe mesaj, **exact** formatele existente:
 
 | Mesaj | Sursa | Efect |
 |---|---|---|
-| `{"camera":"baie","t":23.4,"pir":1,...}` (fara `tip`) | Arduino, dupa CRC | valorile camerei; fara date 10 s → gri |
+| `{"camera":"baie","t":23.4,"pir":1,...}` (fara `tip`) | Arduino, dupa CRC | valorile camerei; fara date 10 s -> gri |
 | `{"tip":"sistem","curent":0,"baterie":78,"relee":"0-1-",...}` | Arduino | bannerul de baterie, starea releelor |
 | `alerta`, `alerta_rezolvata`, `alerta_confirmata`, `stare_camera` | motorul (algoritm/) | culori, ecranul de urgenta, lista de alerte |
 | `{"tip":"persoana","id":3,"nume":"Ion","camera":"baie"}` | viziune | eticheta persoanei se muta pe plan |
@@ -42,16 +71,22 @@ Un obiect JSON (sau o lista) pe mesaj, **exact** formatele existente:
 
 La conectare, backend-ul trimite starea completa (`motor.stare_camere()` + alertele active).
 
-### Ce cere interfata (POST, prin proxy-ul `/api/...`)
+### API `/api/...`: ce cere interfata
 
-| Ruta backend | Corp | Cand |
+| Ruta | Corp / raspuns | Cand |
 |---|---|---|
-| `/auth/pin` | `{"pin":"123456"}` → `{"token","rol","nume"}` | deblocare |
-| `/comenzi` | `{"comanda":"RELEU:2:ON"}` | comutatoare (backend-ul verifica rolul si trimite la Arduino) |
-| `/alerte/{id}/confirma` | – | "Sunt bine" → `motor.confirma(id)` |
-| `/ajutor` | – | SOS / "Cheama ajutor" → `motor.cere_ajutor()`; **fara PIN** |
+| `POST /api/auth/pin` | `{"pin":"123456"}` -> `{"token","rol","nume","id"}` | deblocare |
+| `POST /api/comenzi` | `{"comanda":"RELEU:2:ON"}` | comutatoare (backend-ul verifica rolul, trimite la Arduino) |
+| `POST /api/alerte/{id}/confirma` | – | "Sunt bine" -> `motor.confirma(id)` |
+| `POST /api/ajutor` | – | SOS / "Cheama ajutor" -> `motor.cere_ajutor()`; **fara PIN** |
+| `GET/POST /api/remindere` | lista de remindere | pagina Remindere |
+| `GET/POST /api/locatari`, `POST /api/locatari/{id}/sterge` | profiluri | pagina Persoane |
+| `GET /api/jurnal` | `[{id,timp,cine,ce,rezultat,prev,hash}]` | pagina Jurnal (admin) |
 
-Token-ul sta doar in memoria paginii (nu in `localStorage`) si se pierde la blocare.
+Token-ul (antet `Authorization: Bearer ...`) sta doar in memoria paginii si se pierde la blocare.
+
+Alte adrese (doar pentru dezvoltare): `.env.local` cu `NEXT_PUBLIC_WS_URL` /
+`NEXT_PUBLIC_API_URL` (vezi `.env.example`).
 
 ## Paginile (taskbar-ul de sus)
 
@@ -74,18 +109,7 @@ fara umbre animate), iar `prefers-reduced-motion` le opreste complet.
 `#eb5e28` alerta / SOS; salvie `#a4ac86` = in regula, tan `#a68a64` = atentie
 (vezi `app/globals.css`). Textele sunt fara diacritice.
 
-## Ce e implementat
-
-- planul cu cele 5 camere, culori verde / ocru / rosu / gri, persoanele care "aluneca";
-- detaliile camerei: valori, grafic pe ultima ora, ultima miscare, lumini, ventilator, usa;
-- alerte: ecran rosu cu instructiuni si "Sunt bine" / "Cheama ajutor", citire cu voce
-  repetata la 20 s, clipire pentru deficiente de auz, mesaj scurt pentru "atentie", pe rand;
-- SOS cu numaratoare de 5 s; sonerie cu identificare si "Deschide usa";
-- PIN de 6 cifre cu tastatura amestecata, roluri, blocare automata la 2 minute;
-- banner de pana de curent + raport la revenire; banner "Conexiunea s-a pierdut" cu reconectare.
-
 ## Inca de facut
 
 Modul simplu, ecranul de veghe, tema luminoasa, camera live si deblocarea cu fata.
-Remindere, persoane si jurnal merg in simulator; live au nevoie de rutele backend-ului
-`GET/POST /remindere`, `GET/POST /locatari`, `POST /locatari/{id}/sterge`, `GET /jurnal`.
+Remindere, persoane si jurnal merg in simulator; live au nevoie de rutele `/api` de mai sus.
