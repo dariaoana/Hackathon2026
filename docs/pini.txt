@@ -76,6 +76,19 @@ CITITOR RFID (MFRC522 / RC522) - cartela de la intrare
  Dacă modulul nu răspunde, "sistem" are "rfid":0.
 
 --------------------------------------------------------------------
+RELEUL DE SURSĂ PENTRU PI (alimentator / baterie) - opțional
+--------------------------------------------------------------------
+ D28 -> un canal de releu SEPARAT (nu canalul releului 3).
+   alimentator 5V -> NC ┐
+                        ├ COM -> releul 3 (NC) -> Pi
+   baterie 5V     -> NO ┘
+ Divizorul 10k/10k de pe A5 se pune pe ALIMENTATOR (înainte de releu).
+ În config.h: DETECTIE_CURENT 1 și SURSA_PI_MONTATA = true.
+ Recomandat: un condensator mare (supercondensator ~0.5 F, 5.5V) între
+ COM și GND, ca Pi 4 să nu repornească în cele ~10-100 ms de comutare.
+ Doar 5V! Nu treceți 230V prin modulul de relee.
+
+--------------------------------------------------------------------
 WATCHDOG PENTRU PI (releul 3, canalul 2 pe NC)
 --------------------------------------------------------------------
  Fără HEARTBEAT 2 min (4 min după pornire) -> Arduino ține releul 3

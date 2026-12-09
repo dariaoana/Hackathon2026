@@ -41,6 +41,16 @@ pentru siguranță:
 - Firmware-ul nu a fost compilat în această sesiune (fără Arduino IDE): compilați și
   rulați testul „Pi deconectat” de mai jos.
 
+## Releul de sursă: Pi-ul pe baterie
+
+Un releu separat (D28) mută Pi-ul de pe alimentator pe baterie când cade curentul și înapoi
+după 3 s de tensiune stabilă. Se pune înaintea releului 3, care îl taie după 45 s pe baterie.
+Cablajul e în `docs/pini.txt`. Se activează cu `DETECTIE_CURENT 1` (după montarea divizorului
+pe alimentator) și `SURSA_PI_MONTATA = true`. `sistem` arată `"sursa_pi":"retea"|"baterie"`.
+
+Limită: comutarea durează 10–100 ms. Fără un supercondensator pe 5V-ul Pi-ului, Pi 4 poate
+reporni o dată la o pană; backend-ul pornește singur și citește jurnalul.
+
 ## Watchdog pentru Pi
 
 Dacă Pi-ul nu mai trimite HEARTBEAT 2 minute (4 minute după pornire), Arduino îi taie
@@ -78,7 +88,7 @@ Test rapid: Serial Monitor (115200), scrie `HEARTBEAT`, apropie o cartelă → a
 4. Serial Monitor (115200, „Newline”) pe Mega: vezi mesajele și poți scrie comenzi
    (`STARE`, `RELEU:1:ON`).
 
-Compilat și verificat: Mega 10% flash / 37% RAM (cu RFID și watchdog), ESP 28% flash / 38% RAM.
+Compilat și verificat: Mega 10% flash / 37% RAM (cu RFID și watchdog; 11% cu releul de sursă), ESP 28% flash / 38% RAM.
 
 ## Primul lucru de verificat pe placa voastră
 

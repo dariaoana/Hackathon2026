@@ -134,6 +134,22 @@ const bool          TAIE_PI_LA_STANDBY = true;
 const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
 
 // ---------------------------------------------------------------------
+// MUTAREA PI-ULUI PE BATERIE (un releu SEPARAT, înaintea releului 3)
+// ---------------------------------------------------------------------
+//   alimentator 5V -> NC ┐
+//                        ├ COM -> releul 3 (NC) -> Pi
+//   baterie 5V     -> NO ┘
+// Cere DETECTIE_CURENT 1 (divizorul de pe A5 măsoară ALIMENTATORUL, nu bateria).
+// La prima citire sub PRAG_CADERE_MV, Pi-ul trece pe baterie; înapoi pe
+// alimentator după SURSA_PI_REVENIRE_MS de tensiune stabilă.
+// Comutarea durează ~10-30 ms: fără un condensator mare pe 5V-ul Pi-ului
+// (supercondensator ~0.5 F), Pi 4 poate reporni o dată. Sistemul își revine singur.
+// Releul se comandă doar de aici, nu prin RELEU:<n>.
+const bool   SURSA_PI_MONTATA = false;
+const int8_t PIN_SURSA_PI     = 28;
+const unsigned long SURSA_PI_REVENIRE_MS = 3000;
+
+// ---------------------------------------------------------------------
 // WATCHDOG PENTRU RASPBERRY PI (prin releul 3, care alimentează Pi-ul)
 // ---------------------------------------------------------------------
 // Dacă Pi-ul nu mai trimite HEARTBEAT (s-a blocat sau backend-ul a murit),

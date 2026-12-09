@@ -225,7 +225,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**). Când token-ul expir�
 {"tip": "alerta_confirmata", "id": 17, "utilizator": "Maria", "timp": 1765289540.1}
 {"tip": "alerta_rezolvata", "id": 17, "timp": 1765289600.0}
 {"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "",
- "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
+ "sursa_pi": "baterie", "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
 {"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "..."}
 {"tip": "raport_curent", "durata_min": 3, "incidente": 0, "incompleta": false,
  "mesaj": "În timpul pauzei de curent: 3 minute, fără incidente.", "intrari": [...]}
@@ -241,7 +241,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**). Când token-ul expir�
 | `persoana` | `camera: null` = afară sau necunoscut |
 | `alerta` | `nivel`: `info`/`atentie`/`urgenta`. `vizual: true` = clipește ecranul (pentru deficiențe de auz) |
 | `alerta_confirmata`, `alerta_rezolvata` | scoți alerta de pe ecran |
-| `sistem` | `mod`: `normal`, `standby` (pe baterie), `critic`. `baterie: null` = necunoscut. `alarma`: `"gaz"`, `"co"`, `"flacara"` sau `""`. `autonom: 1` = Arduino nu mai primește semnal de la Pi |
+| `sistem` | `mod`: `normal`, `standby` (pe baterie), `critic`. `baterie: null` = necunoscut. `alarma`: `"gaz"`, `"co"`, `"flacara"` sau `""`. `autonom: 1` = Arduino nu mai primește semnal de la Pi. `sursa_pi`: `retea` / `baterie` / `null` (releul nu e montat) |
 | `config` | ce senzori sunt montați și unde |
 | `raport_curent` | după o pană: arată `mesaj` pe display |
 | `restart_pi` | Pi-ul s-a blocat și Arduino l-a repornit: arată `mesaj` pe display |
