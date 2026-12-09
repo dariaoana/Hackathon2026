@@ -59,7 +59,8 @@ export function Sos() {
 export function Deblocare() {
   const { deblocheaza, stare, deschide } = useCasa();
   const [pin, setPin] = useState('');
-  const [eroare, setEroare] = useState(false);
+  const [eroare, setEroare] = useState<string | null>(null);
+  const [verific, setVerific] = useState(false);
   const inchide = () => deschide(null);
   // cifrele isi schimba locul la fiecare afisare: urmele de deget nu tradeaza PIN-ul
   const taste = useMemo(() => {
@@ -70,15 +71,26 @@ export function Deblocare() {
     return c;
   }, []);
 
-  const apasa = async (d: string) => {
-    if (pin.length >= 6) return;
+  // PIN de 4-6 cifre: la 6 se verifica singur, mai scurt -> butonul OK
+  const verifica = async (p: string) => {
+    if (p.length < 4 || verific) return;
+    setVerific(true);
+    const r = await deblocheaza(p);
+    setVerific(false);
+    if (r === 'ok') { inchide(); return; }
+    setPin('');
+    setEroare({
+      gresit: 'PIN gresit',
+      blocat: 'Prea multe incercari. Asteptati cateva minute.',
+      indisponibil: 'Sistemul nu raspunde. Verificati backend-ul sau folositi ?simulator.',
+    }[r]);
+  };
+  const apasa = (d: string) => {
+    if (pin.length >= 6 || verific) return;
     const nou = pin + d;
     setPin(nou);
-    setEroare(false);
-    if (nou.length === 6) {
-      if (await deblocheaza(nou)) inchide();
-      else { setEroare(true); setPin(''); }
-    }
+    setEroare(null);
+    if (nou.length === 6) void verifica(nou);
   };
 
   const tasta = 'min-h-14 rounded-xl bg-fond/80 text-xl font-semibold transition-colors active:bg-salvie active:text-fond';
@@ -89,19 +101,22 @@ export function Deblocare() {
           <h2 className="text-lg font-semibold">Introduceti PIN-ul</h2>
           <BtnInchide onClick={inchide} />
         </div>
-        <div className="my-5 flex justify-center gap-3" aria-label={`${pin.length} din 6 cifre`}>
+        <div className="my-5 flex justify-center gap-3" aria-label={`${pin.length} cifre introduse`}>
           {Array.from({ length: 6 }, (_, i) => (
             <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < pin.length ? 'bg-salvie' : 'bg-crem/15'}`} />
           ))}
         </div>
-        {eroare && <p role="alert" className="mb-3 text-center text-sm text-accent">PIN gresit</p>}
+        {eroare && <p role="alert" className="mb-3 text-center text-sm text-accent">{eroare}</p>}
         <div className="grid grid-cols-3 gap-2">
           {taste.slice(0, 9).map((d) => (
             <button key={d} type="button" onClick={() => apasa(d)} className={tasta}>{d}</button>
           ))}
           <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-xl text-sm text-piatra/70">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
-          <span />
+          <button type="button" onClick={() => void verifica(pin)} disabled={pin.length < 4 || verific}
+            className="min-h-14 rounded-xl bg-salvie-deschis text-sm font-semibold text-padure disabled:opacity-30">
+            {verific ? '...' : 'OK'}
+          </button>
         </div>
         {stare.sursa === 'simulator' && (
           <p className="mt-4 text-center text-[11px] text-piatra/50">Simulator: 123456 Ion · 000000 Maria (admin) · 111111 vizitator</p>

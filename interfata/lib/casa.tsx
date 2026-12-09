@@ -14,7 +14,9 @@ import type { Fereastra, IntrareJurnal, Locatar, Reminder, Sesiune, StareCasa } 
 //   "simulator" -> mereu simulatorul (demo fara Arduino si fara Pi)
 //   "wss://..." -> alt backend
 // La rulare: ?simulator in adresa sau apasare lunga pe logo (planul B) -> simulator.
-const WS_CONFIG = process.env.NEXT_PUBLIC_WS_URL || (process.env.NODE_ENV === 'production' ? 'auto' : 'simulator');
+// PANA LA LEGAREA DE BACKEND (plan 5.1): implicit simulatorul, si in build-ul pentru Pi.
+// Dupa integrare: build cu NEXT_PUBLIC_WS_URL=auto (WebSocket /ws pe aceeasi adresa).
+const WS_CONFIG = process.env.NEXT_PUBLIC_WS_URL || 'simulator';
 const SIMULATOR = WS_CONFIG === 'simulator';
 // API-ul backend-ului: aceeasi adresa, sub /api (backend-ul serveste si interfata, deci fara CORS)
 const API = process.env.NEXT_PUBLIC_API_URL ?? '/api';
@@ -26,13 +28,15 @@ function adresaWs(): string {
 }
 const BLOCARE_MS = 2 * 60_000;
 
+export type RezultatPin = 'ok' | 'gresit' | 'blocat' | 'indisponibil';
+
 interface Context {
   stare: StareCasa;
   acum: number;
   sesiune: Sesiune | null;
   fereastra: Fereastra;
   deschide: (f: Fereastra) => void;
-  deblocheaza: (pin: string) => Promise<boolean>;
+  deblocheaza: (pin: string) => Promise<RezultatPin>;
   blocheaza: () => void;
   comanda: (cmd: string) => Promise<boolean>;
   confirma: (id: number) => void;
@@ -213,11 +217,22 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       const s = CONTURI_DEMO[pin] ?? null;
       setSesiune(s);
       scrieJurnal('Deblocare cu PIN', s ? 'permis' : 'refuzat', s?.nume ?? 'necunoscut');
-      return Boolean(s);
+      return s ? 'ok' : 'gresit';
     }
-    const r = await cerere('POST', 'auth/pin', { pin });
-    if (r?.token) { setSesiune({ rol: r.rol, nume: r.nume, id: r.id, token: r.token }); return true; }
-    return false;
+    try {
+      const r = await fetch(`${API}/auth/pin`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
+      });
+      if (r.status === 401) return 'gresit';
+      if (r.status === 423 || r.status === 429) return 'blocat';
+      if (!r.ok) return 'indisponibil';          // ex. 404: backend-ul nu are inca ruta
+      const d = await r.json();
+      if (!d?.token) return 'indisponibil';
+      setSesiune({ rol: d.rol, nume: d.nume, id: d.id, token: d.token });
+      return 'ok';
+    } catch {
+      return 'indisponibil';                     // backend-ul nu raspunde
+    }
   }, [scrieJurnal]);
 
   const comanda = useCallback(async (cmd: string) => {

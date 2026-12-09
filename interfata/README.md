@@ -15,14 +15,16 @@ Pi:      backend-ul (FastAPI) serveste out/ + /api + /ws pe aceeasi adresa
 cd interfata
 npm install
 npm run dev        # http://localhost:3000, cu SIMULATORUL incorporat (fara Arduino, fara Pi)
-npm run build      # -> out/ (varianta pentru Pi)
+npm run build      # -> out/ (varianta pentru Pi). Implicit tot cu simulatorul, pana la
+                   #    legarea de backend; apoi: NEXT_PUBLIC_WS_URL=auto in .env.local
 npm run preview    # verifica out/ local: http://localhost:3000 (fara backend apare
                    #   "Conexiunea s-a pierdut"; adauga ?simulator in adresa pentru demo)
 ```
 
 Simulator: butonul **Test** (dreapta jos) ruleaza scenariile (sonerie, cadere, gaz, senzor
 defect, pana de curent, reminder, scenariul complet). PIN-uri: `123456` Ion (locatar),
-`000000` Maria (admin), `111111` vizitator.
+`000000` Maria (admin), `111111` vizitator. PIN-ul are 4-6 cifre: la 6 se verifica singur,
+mai scurt se confirma cu OK (PIN-urile demo din backend au 4 cifre: 1111, 2222).
 
 **Planul B:** apasare lunga (3 s) pe logo, sau `?simulator` in adresa -> simulatorul si
 scenariul complet, chiar daca sistemul real nu merge.
