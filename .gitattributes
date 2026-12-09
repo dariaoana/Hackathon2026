@@ -1,0 +1,15 @@
+# Git normalizează automat terminațiile de linie
+* text=auto
+
+# Fișiere care rulează pe Raspberry Pi / Linux: mereu LF
+*.sh      text eol=lf
+*.service text eol=lf
+*.py      text eol=lf
+*.ino     text eol=lf
+*.cpp     text eol=lf
+*.h       text eol=lf
+
+# Binare
+*.png binary
+*.jpg binary
+*.onnx binary
