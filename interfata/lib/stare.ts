@@ -27,7 +27,7 @@ export function stareInitiala(): StareCasa {
     alerte: [],
     istoric: [],
     persoane: {},
-    sistem: { curent: true, baterie: -1, mod: 'normal', relee: '----', lumini: '-----', alarma: '' },
+    sistem: { curent: true, baterie: -1, mod: 'normal', relee: '-----', lumini: '-----', alarma: '' },
     conectat: false,
     sursa: 'simulator',
     sonerie: null,

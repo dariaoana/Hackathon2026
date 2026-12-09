@@ -68,6 +68,15 @@ export default function Dispozitive() {
               <Toggle pornit={apa} label="Apa" dezactivat={!curent} onClick={() => comuta(RELEU.valva)} />
             </Dispozitiv>
           )}
+          {(releuMontat(relee, RELEU.baterie) || stare.sursa === 'simulator') && (
+            <Dispozitiv
+              nume="Alimentare" pornit={releuPornit(relee, RELEU.baterie)}
+              detaliu={releuPornit(relee, RELEU.baterie) ? 'pe acumulator (releul a comutat singur)' : 'de la retea'}
+              icon={<Ic d={<><rect x="3" y="7" width="16" height="10" rx="2" /><path d="M21 11v2M7 10v4M11 10v4" /></>} />}
+            >
+              <Pill ton={releuPornit(relee, RELEU.baterie) ? 'atentie' : 'ok'}>{releuPornit(relee, RELEU.baterie) ? 'BATERIE' : 'RETEA'}</Pill>
+            </Dispozitiv>
+          )}
           <Dispozitiv nume="Usa de la intrare" detaliu="se inchide singura dupa 5 s" icon={<Ic d={<><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17" /><path d="M3 21h18M15 12h.01" /></>} />}>
             {sesiune.rol !== 'vizitator'
               ? <button type="button" className={btnPrimar} onClick={() => comanda('USA:DESCHIDE')}>Deschide</button>

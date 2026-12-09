@@ -59,7 +59,7 @@ export interface Sistem {
   curent: boolean;
   baterie: number;          // -1 = necunoscut
   mod: 'normal' | 'standby' | 'critic';
-  relee: string;            // "0-1-": 1 ventilator, 2 lumini (toata casa), 3 Pi, 4 valva
+  relee: string;            // "0-1-0": 1 ventilator, 2 lumini (toata casa), 3 Pi, 4 valva, 5 retea->baterie
   lumini: string;           // pe camere, in ordinea CAMERE: "01---" ('-' = lumina nemontata)
   alarma: string;
 }
@@ -81,7 +81,8 @@ export interface StareCasa {
 }
 
 // Releele de pe Arduino (arduino/casa_arduino/config.h)
-export const RELEU = { ventilator: 1, lumini: 2, valva: 4 } as const;
+// 5 = comutatorul retea -> baterie: il comanda doar Arduino, interfata doar il afiseaza
+export const RELEU = { ventilator: 1, lumini: 2, valva: 4, baterie: 5 } as const;
 
 // ------------------------------------------------------------ remindere / to-do
 export type Repetare = 'o_data' | 'zilnic';
