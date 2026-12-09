@@ -71,6 +71,9 @@ export interface Sonerie { la: number; identificat: string | null; necunoscut: b
 // Serviciul de viziune de pe Pi (camera de la usa), vazut prin puntea serverului interfetei
 export interface Viziune { disponibil: boolean; model?: string; functioneaza?: boolean; ids: number[] }
 
+// Cartela RFID citita la usa (mesajul backend-ului {"tip":"cartela"}): permis = usa s-a deschis
+export interface Cartela { la: number; rezultat: 'permis' | 'refuzat' | 'blocat' | 'esuat'; nume: string | null }
+
 export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string }
 
 export interface StareCasa {
@@ -84,6 +87,7 @@ export interface StareCasa {
   sonerie: Sonerie | null;
   viziune: Viziune;
   raportCurent: string | null;
+  cartela: Cartela | null;
 }
 
 // Releele de pe Arduino (arduino/casa_arduino/config.h)
