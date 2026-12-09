@@ -9,7 +9,21 @@ import { adaugaIntrare } from './jurnal';
 import { deSunat, zi } from './remindere';
 import type { Fereastra, IntrareJurnal, Locatar, Reminder, Sesiune, StareCasa } from './tipuri';
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? '';
+// Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
+//   nesetat     -> `npm run dev`: simulator | `npm run build` (pe Pi): WebSocket-ul backend-ului, /ws pe aceeasi adresa
+//   "simulator" -> mereu simulatorul (demo fara Arduino si fara Pi)
+//   "wss://..." -> alt backend
+// La rulare: ?simulator in adresa sau apasare lunga pe logo (planul B) -> simulator.
+const WS_CONFIG = process.env.NEXT_PUBLIC_WS_URL || (process.env.NODE_ENV === 'production' ? 'auto' : 'simulator');
+const SIMULATOR = WS_CONFIG === 'simulator';
+// API-ul backend-ului: aceeasi adresa, sub /api (backend-ul serveste si interfata, deci fara CORS)
+const API = process.env.NEXT_PUBLIC_API_URL ?? '/api';
+
+function adresaWs(): string {
+  if (WS_CONFIG !== 'auto') return WS_CONFIG;
+  const { protocol, host } = window.location;
+  return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
+}
 const BLOCARE_MS = 2 * 60_000;
 
 interface Context {
@@ -51,7 +65,7 @@ export function useCasa() {
 
 async function cerere(metoda: 'GET' | 'POST', cale: string, corp?: unknown, token?: string) {
   try {
-    const r = await fetch(`/api/${cale}`, {
+    const r = await fetch(`${API}/${cale}`, {
       method: metoda,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: metoda === 'POST' ? JSON.stringify(corp ?? {}) : undefined,
@@ -92,9 +106,9 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const [acum, setAcum] = useState(() => Date.now());
   const [sesiune, setSesiune] = useState<Sesiune | null>(null); // DOAR in memorie
   const [fereastra, deschide] = useState<Fereastra>(null);
-  const [simulat, setSimulat] = useState(!WS_URL);
-  const [remindere, setRemindere] = useState<Reminder[]>(() => (WS_URL ? [] : remindereDemo()));
-  const [locatari, setLocatari] = useState<Locatar[]>(() => (WS_URL ? [] : LOCATARI_DEMO));
+  const [simulat, setSimulat] = useState(SIMULATOR);
+  const [remindere, setRemindere] = useState<Reminder[]>(() => (SIMULATOR ? remindereDemo() : []));
+  const [locatari, setLocatari] = useState<Locatar[]>(() => (SIMULATOR ? LOCATARI_DEMO : []));
   const [jurnal, setJurnal] = useState<IntrareJurnal[]>([]);
   const sim = useRef<Simulator | null>(null);
   const sesRef = useRef(sesiune);
@@ -117,6 +131,11 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // ?simulator in adresa: demo chiar si pe build-ul pentru Pi
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('simulator')) setSimulat(true);
+  }, []);
+
   useEffect(() => {
     const t = setInterval(() => setAcum(Date.now()), 1000);
     return () => clearInterval(t);
@@ -127,6 +146,9 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (simulat) {
       const s = new Simulator(primeste);
       sim.current = s;
+      // trecut pe simulator la rulare (planul B): datele demo, daca nu exista altele
+      setLocatari((l) => (l.length ? l : LOCATARI_DEMO));
+      setRemindere((r) => (r.length ? r : remindereDemo()));
       dispatch({ tip: 'conectat', conectat: true, sursa: 'simulator' });
       s.porneste();
       const test = new URLSearchParams(window.location.search).get('test');
@@ -138,7 +160,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     let pauza = 500;
     let timer: ReturnType<typeof setTimeout>;
     const conecteaza = () => {
-      ws = new WebSocket(WS_URL);
+      ws = new WebSocket(adresaWs());
       ws.onopen = () => { pauza = 500; dispatch({ tip: 'conectat', conectat: true, sursa: 'live' }); };
       ws.onmessage = (e) => {
         try {
