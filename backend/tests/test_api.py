@@ -690,3 +690,12 @@ def test_backendul_serveste_interfata(tmp_path):
         assert "'unsafe-inline'" in r.headers["content-security-policy"]   # scripturile inline ale Next.js
         assert "'unsafe-inline'" not in c.get("/health").headers["content-security-policy"]
         assert c.get("/api/health").json()["status"] == "ok"               # API-ul are prioritate
+
+
+def test_cors_doar_pentru_adresele_din_env():
+    m = Mediu(cors_origini=("http://localhost:3000",))
+    with m.client() as c:
+        ok = c.options("/api/auth/pin", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "POST"})
+        assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
+        rau = c.options("/api/auth/pin", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "POST"})
+        assert rau.headers.get("access-control-allow-origin") is None
