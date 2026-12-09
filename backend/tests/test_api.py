@@ -76,7 +76,8 @@ class ViziuneFalsa:
 
 class Mediu:
     def __init__(self, **setari):
-        self.setari = dataclasses.replace(incarca_setari(), **setari)
+        # setările de demo din .env-ul Pi-ului (camere simulate / mutate) nu intră în teste
+        self.setari = dataclasses.replace(incarca_setari(), **{"camere_simulate": (), "muta_camere": {}, **setari})
         self.db = BazaDate(":memory:", Criptor(Fernet.generate_key()), secret_pin="test")
         self.ion = self.db.adauga_locatar("Ion", "locatar", pin="1111", categorii=["varstnic"], varsta=78,
                                           date_medicale={"afectiuni": ["diabet"]})
@@ -610,6 +611,52 @@ def test_camerele_simulate_completeaza_placa_reala(monkeypatch):
         assert "bucatarie" not in m.nucleu.ultimele  # bucătăria nu e simulată
         # viziunea primește doar mesajele plăcii, nu pe cele simulate
         assert all(x.get("camera") != "living" for x in m.viziune.mesaje_arduino)
+
+
+def test_muta_camere_senzorii_placii_in_living_usa_ramane_in_hol(monkeypatch):
+    """MUTA_CAMERE: ce raportează placa din bucătărie și hol apare în living; ușa rămâne în hol."""
+    monkeypatch.setattr("app.nucleu.SIMULARE_PAS_S", 0.05)
+    m = Mediu(camere_simulate=("hol", "bucatarie", "baie", "dormitor"),
+              muta_camere={"bucatarie": "living", "hol": "living"})
+    with m.client() as c:
+        m.injecteaza(c, {"tip": "config", "senzori": "dht@bucatarie,mq2@bucatarie,pir@hol", "relee": ""},
+                     {"camera": "bucatarie", "t": 23.5, "h": 40, "gaz": 120, "curent": 1},
+                     {"camera": "hol", "pir": 1, "usa": 1})
+        assert asteapta(lambda: m.nucleu.ultimele.get("living", {}).get("pir") == 1
+                        and "t" in m.nucleu.ultimele.get("bucatarie", {}))
+        living = m.nucleu.ultimele["living"]
+        assert (living["t"], living["gaz"]) == (23.5, 120)          # valorile reale ale plăcii
+        assert m.nucleu.config_arduino["senzori"] == "dht@living,mq2@living,pir@living"
+        assert m.nucleu.ultimele["hol"]["usa"] == 1                  # ușa e tot la intrare
+        assert m.nucleu.ultimele["bucatarie"]["t"] != 23.5           # bucătăria e acum simulată
+        assert all(x.get("camera") != "bucatarie" for x in m.viziune.mesaje_arduino)
+
+
+def test_scenariu_demo_pe_camerele_simulate(monkeypatch):
+    monkeypatch.setattr("app.nucleu.SIMULARE_PAS_S", 0.05)
+    m = Mediu(camere_simulate=("bucatarie", "dormitor"))
+    with m.client(LOCAL) as c:
+        assert c.post("/api/demo/scenariu", json={"nume": "senzor"}).json()["durata_s"] == 30
+        assert asteapta(lambda: m.nucleu.ultimele.get("dormitor", {}).get("eroare") == "dht")
+        assert c.post("/api/demo/scenariu", json={"nume": "inexistent"}).status_code == 422
+        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers={"X-Forwarded-For": "100.64.0.7"}).status_code == 401
+    with m.client(TELEFON) as c:                                     # de pe telefon: doar adminul
+        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers=m.antet(c, "1111")).status_code == 403
+        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers=m.antet(c, "2222")).status_code == 200
+
+
+def test_scenariu_cadere_duce_locatarul_in_baie_si_il_aduce_inapoi(monkeypatch):
+    import app.nucleu as nucleu_mod
+    monkeypatch.setattr("app.nucleu.SIMULARE_PAS_S", 0.05)
+    monkeypatch.setitem(nucleu_mod.DURATA_SCENARIU_S, "cadere", 1.0)
+    m = Mediu(camere_simulate=("baie", "dormitor"))
+    with m.client(LOCAL) as c:
+        assert c.post("/api/demo/scenariu", json={"nume": "cadere"}).status_code == 200
+        assert asteapta(lambda: m.nucleu.motor.pozitii().get(m.ion) == "baie")
+        m.injecteaza(c, {"camera": "living", "pir": 1, "t": 22.0})       # cineva în fața plăcii reale
+        assert asteapta(lambda: m.nucleu.ultimele.get("living", {}).get("t") == 22.0)
+        assert "pir" not in m.nucleu.ultimele["living"]                  # PIR-ul real e ignorat în demo
+        assert asteapta(lambda: m.ion not in m.nucleu.motor.pozitii(), timeout=4)  # la final revine (era afară)
 
 
 # ---------------------------------------------------------------- forma interfeței (interfata/, /api/...)

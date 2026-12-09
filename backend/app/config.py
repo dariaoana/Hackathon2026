@@ -49,6 +49,7 @@ class Setari:
     login_blocare_min: int
     camere: tuple[str, ...]
     camere_simulate: tuple[str, ...]
+    muta_camere: dict[str, str]
     interfata_dir: Path
     cors_origini: tuple[str, ...]
     telegram_bot_token: str
@@ -100,6 +101,13 @@ def incarca_setari() -> Setari:
         # Câmpurile pe care placa le măsoară deja în camera respectivă rămân cele reale.
         camere_simulate=tuple(
             c.strip() for c in os.getenv("CAMERE_SIMULATE", "").split(",") if c.strip()
+        ),
+        # Senzorii plăcii mutați în altă cameră, fără firmware nou: "bucatarie:living,hol:living"
+        # = ce raportează placa din bucătărie și hol apare în living (living = camera reală la demo).
+        muta_camere=dict(
+            (a.strip(), b.strip())
+            for a, _, b in (p.partition(":") for p in os.getenv("MUTA_CAMERE", "").split(","))
+            if a.strip() and b.strip()
         ),
         # Interfața Anei, construită (npm run build -> out/). Backend-ul o servește la "/".
         interfata_dir=_cale(os.getenv("INTERFATA_DIR", "../interfata/out")),

@@ -124,6 +124,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):   # fara token-uri in jurnal
         sys.stderr.write("%s %s\n" % (self.client_address[0], fmt % args))
 
+    # Cache: fara antet, Chromium tinea paginile vechi si dupa o actualizare. Paginile si datele
+    # Next.js (index.txt) amestecate din doua versiuni -> Next reincarca pagina -> PIN-ul se pierdea.
+    # Paginile se verifica la fiecare cerere (304 daca nu s-au schimbat); /_next/static are hash in nume.
+    def send_header(self, cheie, valoare):
+        if cheie.lower() == "cache-control":
+            self._cache_setat = True
+        super().send_header(cheie, valoare)
+
+    def end_headers(self):
+        if not getattr(self, "_cache_setat", False):
+            static = self.path.split("?", 1)[0].startswith("/_next/static/")
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable" if static else "no-cache")
+        self._cache_setat = False
+        super().end_headers()
+
     def _prin_proxy(self) -> bool:
         """Cererile prin Tailscale (https) vin si ele de la 127.0.0.1, dar cu antete de proxy:
         sunt telefoane, NU ecranul casei."""
