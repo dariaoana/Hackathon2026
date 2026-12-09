@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
-import { Card, Ecran, btnPericol, btnPrimar, btnSecundar } from './ui';
+import { Ecran } from './Ecran';
+import { Card, btnPericol, btnPrimar, btnSecundar } from './ui';
 
 const BtnInchide = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-piatra/60 hover:bg-crem/[.05]">✕</button>
@@ -126,34 +127,58 @@ export function Deblocare() {
   );
 }
 
+const TITLU_CAMERA = { sonerie: 'Suna la usa', prezenta: 'Cineva la usa', manual: 'Camera de la usa' } as const;
+
+/** Camera de la usa: imaginea live de la camera Pi-ului, cu recunoastere faciala (ArcFace).
+ *  Se deschide la sonerie, la senzorul de prezenta de afara sau din harta / hol. */
 export function SonerieEcran() {
-  const { stare, sesiune, comanda, inchideSonerie } = useCasa();
+  const { stare, sesiune, comanda, inchideSonerie, deschide } = useCasa();
   const s = stare.sonerie;
   const [deschisa, setDeschisa] = useState(false);
 
   useEffect(() => {
     if (!s) return;
-    spune(s.identificat ? `Suna la usa. Este ${s.identificat}.` : 'Suna la usa.');
+    if (s.motiv !== 'manual') spune(s.identificat ? `${TITLU_CAMERA[s.motiv]}. Este ${s.identificat}.` : `${TITLU_CAMERA[s.motiv]}.`);
     setDeschisa(false);
-    const t = setTimeout(inchideSonerie, 30_000);
+    if (s.motiv === 'manual') return;              // deschisa de mana: ramane pana o inchideti
+    const t = setTimeout(inchideSonerie, 60_000);
     return () => clearTimeout(t);
   }, [s?.la, s?.identificat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!s) return null;
-  const poateDeschide = sesiune && sesiune.rol !== 'vizitator';
+  const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');   // vizitatorul nu vede camera
+  const imagine = stare.viziune.disponibil && poateVedea;
+  const [stareText, ton] = s.identificat
+    ? [`${s.identificat} - recunoscut`, 'text-salvie-deschis']
+    : s.necunoscut ? ['Persoana necunoscuta', 'text-accent']
+      : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-crem'];
+
   return (
-    <Ecran eticheta="Sonerie">
-      <Card className="w-full max-w-lg p-6">
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tan">Sonerie · Hol</span>
-        <div className="mt-3 grid aspect-video place-items-center rounded-xl bg-fond text-sm text-piatra/50">
-          {sesiune ? (stare.sursa === 'live' ? 'Imaginea de la usa (prin backend)' : 'Imaginea de la usa (simulator)') : 'Deblocati ca sa vedeti imaginea'}
+    <Ecran eticheta="Camera de la usa">
+      <Card className="w-full max-w-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between">
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tan">{TITLU_CAMERA[s.motiv]} · Hol</span>
+          {stare.viziune.model && <span className="font-mono text-[10px] text-piatra/50">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
         </div>
-        <h2 className={`mt-4 text-2xl font-semibold ${s.necunoscut ? 'text-accent' : ''}`}>
-          {s.identificat ?? (s.necunoscut ? 'Persoana necunoscuta' : 'Se verifica...')}
-        </h2>
+        {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}
+        <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[44vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-piatra/55">
+          {imagine ? (
+            // fluxul MJPEG: chenarul si numele sunt desenate de serviciul de viziune
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/viziune/video?t=${s.la}`} alt="Camera de la usa, imagine live" className="h-full w-full object-contain" />
+          ) : !stare.viziune.disponibil ? (
+            <span className="px-6">Camera de la usa nu e disponibila aici (imaginea se vede doar pe ecranul casei).</span>
+          ) : (
+            <span className="flex flex-col items-center gap-3 px-6">
+              Deblocati (locatar sau administrator) ca sa vedeti imaginea.
+              <button type="button" className={btnSecundar} onClick={() => deschide('pin')}>Deblocheaza</button>
+            </span>
+          )}
+        </div>
+        <h2 className={`mt-2 text-xl font-semibold sm:text-2xl ${ton}`}>{stareText}</h2>
         {s.mesaj && !s.identificat && <p className="mt-1 text-sm text-piatra/75">{s.mesaj}</p>}
-        <div className="mt-5 grid grid-cols-2 gap-3">
-          {poateDeschide ? (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {poateVedea ? (
             <button type="button" disabled={deschisa} className={btnPrimar} onClick={() => { comanda('USA:DESCHIDE'); setDeschisa(true); }}>
               {deschisa ? 'Usa se deschide (5 s)' : 'Deschide usa'}
             </button>

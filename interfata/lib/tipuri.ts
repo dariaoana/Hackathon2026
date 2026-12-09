@@ -64,7 +64,12 @@ export interface Sistem {
   alarma: string;
 }
 
-export interface Sonerie { la: number; identificat: string | null; necunoscut: boolean; mesaj?: string }
+// Fereastra camerei de la usa: deschisa de sonerie, de senzorul de prezenta de afara sau manual
+export type MotivCamera = 'sonerie' | 'prezenta' | 'manual';
+export interface Sonerie { la: number; identificat: string | null; necunoscut: boolean; mesaj?: string; motiv: MotivCamera }
+
+// Serviciul de viziune de pe Pi (camera de la usa), vazut prin puntea serverului interfetei
+export interface Viziune { disponibil: boolean; model?: string; functioneaza?: boolean; ids: number[] }
 
 export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string }
 
@@ -77,6 +82,7 @@ export interface StareCasa {
   conectat: boolean;
   sursa: 'live' | 'simulator';
   sonerie: Sonerie | null;
+  viziune: Viziune;
   raportCurent: string | null;
 }
 

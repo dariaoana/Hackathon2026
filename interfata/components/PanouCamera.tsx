@@ -24,7 +24,7 @@ function Valoare({ eticheta, valoare, unitate }: { eticheta: string; valoare?: n
 }
 
 export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide: () => void }) {
-  const { stare, acum, sesiune, comanda } = useCasa();
+  const { stare, acum, sesiune, comanda, deschideCameraUsa } = useCasa();
   const c = stare.camere[id];
   const { relee, curent } = stare.sistem;
   const culoare = culoareCamera(c, acum);
@@ -97,7 +97,10 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
           </ul>
 
           {id === 'hol' && sesiune.rol !== 'vizitator' && (
-            <button type="button" className={`${btnSecundar} mt-3`} onClick={() => comanda('USA:DESCHIDE')}>Deschide usa</button>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button type="button" className={btnSecundar} onClick={deschideCameraUsa}>Camera usa</button>
+              <button type="button" className={btnSecundar} onClick={() => comanda('USA:DESCHIDE')}>Deschide usa</button>
+            </div>
           )}
         </>
       )}

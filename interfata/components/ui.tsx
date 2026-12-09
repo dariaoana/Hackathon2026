@@ -74,15 +74,6 @@ export function Toggle({ pornit, onClick, label, dezactivat }: { pornit: boolean
   );
 }
 
-/** Fereastra peste tot ecranul (urgenta, sonerie, PIN, SOS). Fara blur: ieftin pe Pi. */
-export function Ecran({ children, className = 'bg-fond/95', eticheta }: { children: ReactNode; className?: string; eticheta: string }) {
-  return (
-    <div role="dialog" aria-modal="true" aria-label={eticheta} className={`aparitie fixed inset-0 z-50 flex items-center justify-center p-4 ${className}`}>
-      {children}
-    </div>
-  );
-}
-
 export function Sparkline({ valori, culoare, inaltime = 36 }: { valori: number[]; culoare: string; inaltime?: number }) {
   if (valori.length < 2) return <div style={{ height: inaltime }} className="text-[10px] text-piatra/40">Se aduna date...</div>;
   const min = Math.min(...valori), max = Math.max(...valori), d = max - min || 1;

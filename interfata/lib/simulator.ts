@@ -4,10 +4,11 @@
 import { CAMERE, NUME_CAMERA, type CameraId } from './tipuri';
 import type { Mesaj } from './stare';
 
-export type Scenariu = 'sonerie' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
+export type Scenariu = 'sonerie' | 'usa' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
 
 export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'sonerie', nume: 'Sonerie' },
+  { id: 'usa', nume: 'Cineva la usa' },
   { id: 'cadere', nume: 'Cadere in baie' },
   { id: 'gaz', nume: 'Gaz in bucatarie' },
   { id: 'senzor', nume: 'Senzor defect' },
@@ -159,6 +160,11 @@ export class Simulator {
           this.emite({ tip: 'persoana', ...ION, camera: 'hol' });
           this.camera = 'hol';
         });
+        break;
+      case 'usa':   // senzorul de prezenta de afara (placeholder pe Arduino): fara camera reala
+        this.emite({ tip: 'prezenta_usa', camera: 'hol', stream: '/video/usa', identificat: null });
+        this.dupa(1500, () => this.emite({ tip: 'cere_miscare_cap', mesaj: 'Intoarceti usor capul spre stanga.' }));
+        this.dupa(4000, () => this.emite({ tip: 'prezenta_usa', camera: 'hol', identificat: ION.nume, id: ION.id }));
         break;
       case 'cadere':
         this.camera = 'baie';

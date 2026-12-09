@@ -1,5 +1,5 @@
 // Reducer-ul starii casei: transforma fiecare mesaj de pe WebSocket in starea afisata.
-import { CAMERE, type Alerta, type CameraId, type Culoare, type StareCamera, type StareCasa } from './tipuri';
+import { CAMERE, type Alerta, type CameraId, type Culoare, type StareCamera, type StareCasa, type Viziune } from './tipuri';
 
 export const FARA_DATE_MS = 10_000;     // o camera fara date 10 s devine gri
 const ISTORIC_MS = 60 * 60_000;         // graficul: ultima ora
@@ -11,6 +11,8 @@ export type Actiune =
   | { tip: 'mesaj'; m: Mesaj; acum: number }
   | { tip: 'conectat'; conectat: boolean; sursa: 'live' | 'simulator' }
   | { tip: 'inchide_sonerie' }
+  | { tip: 'camera_usa'; acum: number }
+  | { tip: 'viziune'; v: Viziune }
   | { tip: 'inchide_raport' };
 
 const esteCamera = (c: unknown): c is CameraId => typeof c === 'string' && (CAMERE as readonly string[]).includes(c);
@@ -31,6 +33,7 @@ export function stareInitiala(): StareCasa {
     conectat: false,
     sursa: 'simulator',
     sonerie: null,
+    viziune: { disponibil: false, ids: [] },
     raportCurent: null,
   };
 }
@@ -89,6 +92,10 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       return { ...s, conectat: a.conectat, sursa: a.sursa };
     case 'inchide_sonerie':
       return { ...s, sonerie: null };
+    case 'camera_usa':   // deschisa manual (harta / hol)
+      return { ...s, sonerie: s.sonerie ?? { la: a.acum, identificat: null, necunoscut: false, motiv: 'manual' } };
+    case 'viziune':
+      return { ...s, viziune: a.v };
     case 'inchide_raport':
       return { ...s, raportCurent: null };
     case 'mesaj':
@@ -140,12 +147,22 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
         const { [id]: _, ...rest } = s.persoane;
         return { ...s, persoane: rest };
       }
-      return { ...s, persoane: { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum } } };
+      const persoane = { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum } };
+      // recunoscut la usa cat timp fereastra camerei e deschisa
+      const sonerie = m.tip === 'identificare' && s.sonerie && !s.sonerie.identificat
+        ? { ...s.sonerie, identificat: String(m.nume ?? ''), necunoscut: false } : s.sonerie;
+      return { ...s, persoane, sonerie };
     }
     case 'sonerie':
-      return { ...s, sonerie: { la: acum, identificat: (m.identificat as string) ?? null, necunoscut: false } };
+    case 'prezenta_usa': {
+      const motiv = m.tip === 'sonerie' ? 'sonerie' : 'prezenta';
+      const identificat = (m.identificat as string) ?? s.sonerie?.identificat ?? null;
+      // al doilea mesaj (cu numele recunoscut) actualizeaza aceeasi fereastra
+      return { ...s, sonerie: { la: s.sonerie?.la ?? acum, identificat, necunoscut: false, motiv: s.sonerie?.motiv === 'sonerie' ? 'sonerie' : motiv } };
+    }
     case 'necunoscut':
-      return m.la_sonerie ? { ...s, sonerie: { la: s.sonerie?.la ?? acum, identificat: null, necunoscut: true } } : s;
+      return m.la_sonerie || s.sonerie
+        ? { ...s, sonerie: { la: s.sonerie?.la ?? acum, identificat: null, necunoscut: true, motiv: s.sonerie?.motiv ?? 'sonerie' } } : s;
     case 'cere_miscare_cap':
       return s.sonerie ? { ...s, sonerie: { ...s.sonerie, mesaj: String(m.mesaj ?? '') } } : s;
     case 'raport_curent':

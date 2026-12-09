@@ -27,9 +27,10 @@ interface Props {
   onSelect?: (id: CameraId) => void;
   arataValori: boolean;
   lumini: Partial<Record<CameraId, boolean>>;   // lumina aprinsa, pe fiecare camera
+  onCameraUsa?: () => void;                     // iconita camerei de la intrare
 }
 
-export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini }: Props) {
+export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini, onCameraUsa }: Props) {
   return (
     <svg viewBox="0 0 600 400" className="h-full w-full select-none" role="group" aria-label="Planul casei">
       <defs>
@@ -128,6 +129,20 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
           INTRARE
         </text>
       </g>
+
+      {/* camera de la usa (sonerie): o atingere deschide imaginea live cu recunoasterea faciala */}
+      {onCameraUsa && (
+        <g
+          role="button" tabIndex={0} aria-label="Camera de la usa" className="cursor-pointer outline-none"
+          onClick={(e) => { e.stopPropagation(); onCameraUsa(); }}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onCameraUsa()}
+          transform="translate(549, 166)"
+        >
+          <circle r="17" fill="#252422" stroke="#eb5e28" strokeWidth="2" />
+          <rect x="-9" y="-6" width="13" height="12" rx="2" fill="none" stroke="#fffcf2" strokeWidth="2" />
+          <path d="M4 -2 L10 -6 V6 L4 2 Z" fill="#fffcf2" />
+        </g>
+      )}
 
       {/* persoanele: eticheta aluneca dintr-o camera in alta */}
       {persoane.filter((x) => x.camera).map((x, _i, toate) => {
