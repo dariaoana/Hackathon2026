@@ -182,6 +182,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if self._local():
                 self._evenimente()
             return
+        if self.path.startswith("/acces/adresa"):   # ecranul casei: adresa https pentru QR-ul de pe pagina /usa
+            if self._local():
+                self._json(200, {"url": acces.adresa_tailscale()})
+            return
         if self.path.startswith("/acces/chei"):
             if self._local():
                 from urllib.parse import parse_qs, urlparse

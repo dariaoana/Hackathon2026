@@ -47,9 +47,16 @@ locala); amprenta obligatorie; 5 esecuri -> blocat 2 minute; jurnalul de acces a
 2. In https://login.tailscale.com/admin/dns : MagicDNS si "HTTPS Certificates" -> Enable.
 3. Pe Pi (fara sudo, datorita --operator):
    ```bash
-   tailscale serve --bg 3000                  # https://raspberrypi4.<tailnet>.ts.net -> interfata
+   tailscale serve --bg 3000                  # https://casa-sigura.<tailnet>.ts.net -> interfata
+   # aplicatia intreaga si pe telefon: API-ul si WebSocket-ul ajung la backend
+   tailscale serve --bg --set-path /api http://127.0.0.1:8000/api
+   tailscale serve --bg --set-path /ws  http://127.0.0.1:8000/ws
    tailscale serve status
    ```
+   Pe telefon, datele casei apar dupa PIN (backend-ul cere token; ecranul Pi-ului nu).
+   Interfata pentru Pi se compileaza cu:
+   `NEXT_PUBLIC_API_URL=http://localhost:8000/api NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws npx next build`
+   (pe telefon, adresele localhost sunt inlocuite singure cu adresa https a casei).
 4. Pe telefon: aplicatia Tailscale, acelasi cont.
 5. Ecranul casei: Persoane -> persoana -> "Amprenta pe telefon" -> se scaneaza QR-ul cu telefonul
    -> "Inregistreaza" -> amprenta. Apoi, pe telefon: https://raspberrypi4.<tailnet>.ts.net/usa/
