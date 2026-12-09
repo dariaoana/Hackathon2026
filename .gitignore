@@ -1,0 +1,36 @@
+# --- Secrete și date personale (NU ajung niciodată pe GitHub) ---
+.env
+*.env
+!.env.example
+*.key
+*.pem
+*.crt
+fete/
+poze/
+
+# --- Baze de date (date medicale, jurnale) ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+backend/data/*
+!backend/data/.gitkeep
+backup/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# --- Editor / sistem ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Arduino ---
+arduino/**/build/

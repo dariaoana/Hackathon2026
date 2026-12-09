@@ -1,0 +1,22 @@
+# Versiuni fixate: laptop, Pi și colegi instalează exact aceleași pachete.
+# Python țintă: 3.13 (Raspberry Pi OS Trixie)
+
+# --- Server web / API ---
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+
+# --- Configurare (.env) ---
+python-dotenv==1.2.4
+
+# --- Comunicarea cu Arduino ---
+pyserial==3.5
+
+# --- Securitate ---
+cryptography==51.0.1        # Fernet (AES) pentru câmpurile sensibile
+argon2-cffi==25.1.0         # hash pentru PIN-uri
+python-jose[cryptography]==3.5.0   # token-uri JWT
+slowapi==0.1.10             # limitarea încercărilor de login
+
+# --- Teste ---
+httpx==0.29.0
+pytest==9.2.0
