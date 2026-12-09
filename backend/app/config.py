@@ -37,6 +37,8 @@ class Setari:
     db_path: Path
     fernet_key: str
     jwt_secret: str
+    intern_token: str
+    viziune_url: str
     jwt_expira_min: int
     login_max_incercari: int
     login_blocare_min: int
@@ -51,7 +53,7 @@ def incarca_setari() -> Setari:
         raise EroareConfig("SURSA_DATE trebuie să fie 'simulator' sau 'serial'")
 
     db_path = Path(os.getenv("DB_PATH", "data/casa.db"))
-    if not db_path.is_absolute():
+    if str(db_path) != ":memory:" and not db_path.is_absolute():
         db_path = BACKEND_DIR / db_path
 
     return Setari(
@@ -63,6 +65,8 @@ def incarca_setari() -> Setari:
         db_path=db_path,
         fernet_key=_obligatoriu("FERNET_KEY"),
         jwt_secret=_obligatoriu("JWT_SECRET"),
+        intern_token=os.getenv("INTERN_TOKEN", "").strip(),  # gol = rutele /intern/* dezactivate
+        viziune_url=os.getenv("VIZIUNE_URL", "http://127.0.0.1:8100").rstrip("/"),
         jwt_expira_min=int(os.getenv("JWT_EXPIRA_MIN", "15")),
         login_max_incercari=int(os.getenv("LOGIN_MAX_INCERCARI", "5")),
         login_blocare_min=int(os.getenv("LOGIN_BLOCARE_MIN", "5")),
