@@ -49,7 +49,7 @@ class Viziune:
         self.avatare = {}                 # id -> JPEG 96x96, DOAR în memorie (pas 4.8)
         self.sonerie_pana = 0.0
         self.sonerie_identificat = False
-        self.motiv_activare = "sonerie"   # sonerie | prezenta (senzorul de la usa)
+        self.sonerie_tip = "sonerie"      # "sonerie" (buton) sau "prezenta_usa" (PIR / senzorul de la intrare)
         self.ultima_fata = None           # pentru chenarele din fluxul video: {t, box, nume, scor, viu}
         self.inrolare_activa = threading.Event()
         self._ultim = {}                  # anti-repetare evenimente
@@ -92,31 +92,30 @@ class Viziune:
             self.la_prezenta()
         if msg.get("pir") == 1:
             self.urmarire.prezenta(camera)
-            if camera == config.LOCATIE_CAMERA and self.intuneric:
-                self.cere_lumina("mișcare la intrare, e întuneric")
+            if camera == config.LOCATIE_CAMERA:
+                # mișcare la ușa de la intrare -> flux video + identificare 20 s, ca la sonerie
+                # (o dată la SONERIE_ACTIVA_S, cât timp PIR-ul tot vede mișcare)
+                if time.time() >= self.sonerie_pana and not self._repetat("pir_usa", config.SONERIE_ACTIVA_S):
+                    self.la_sonerie("prezenta_usa")
+                elif self.intuneric:
+                    self.cere_lumina("mișcare la intrare, e întuneric")
 
     def la_prezenta(self) -> None:
         """Senzorul de prezență de afară (Arduino S_PREZENTA): cineva stă în fața ușii.
         Pornește singur camera și recunoașterea, ca la sonerie, fără să sune."""
-        if self._repetat("prezenta", 10):
+        if time.time() < self.sonerie_pana or self._repetat("prezenta", 10):
             return
-        self.sonerie_pana = time.time() + config.SONERIE_ACTIVA_S
-        self.sonerie_identificat = False
-        self.motiv_activare = "prezenta"
-        self.viv.reset()
-        self.publica({"tip": "prezenta_usa", "camera": config.LOCATIE_CAMERA, "stream": "/video/usa", "identificat": None})
-        if self.intuneric:
-            self.cere_lumina("cineva la ușă, e întuneric")
+        self.la_sonerie("prezenta_usa")
 
-    def la_sonerie(self) -> None:
-        """Pas 4.10: soneria pornește fluxul video și identificarea automată."""
+    def la_sonerie(self, tip: str = "sonerie") -> None:
+        """Pas 4.10: soneria (sau mișcarea la intrare) pornește fluxul video și identificarea automată."""
         self.sonerie_pana = time.time() + config.SONERIE_ACTIVA_S
         self.sonerie_identificat = False
-        self.motiv_activare = "sonerie"
+        self.sonerie_tip = tip
         self.viv.reset()
-        self.publica({"tip": "sonerie", "stream": "/video/usa", "identificat": None})
+        self.publica({"tip": tip, "camera": config.LOCATIE_CAMERA, "stream": "/video/usa", "identificat": None})
         if self.intuneric:
-            self.cere_lumina("sonerie")
+            self.cere_lumina(tip)
 
     # ----------------------------- bucla -----------------------------
     def _bucla(self) -> None:
@@ -194,8 +193,8 @@ class Viziune:
         self.urmarire.identificat(pid, nume, config.LOCATIE_CAMERA)
         if prima_la_sonerie:
             self.sonerie_identificat = True
-            tip = "prezenta_usa" if self.motiv_activare == "prezenta" else "sonerie"
-            self.publica({"tip": tip, "stream": "/video/usa", "identificat": nume, "id": pid})
+            self.publica({"tip": self.sonerie_tip, "camera": config.LOCATIE_CAMERA, "stream": "/video/usa",
+                          "identificat": nume, "id": pid})
         # Final: backend-ul decide deschiderea ușii (roluri + jurnal de acces).
         # În dezvoltare (serial/simulator) o deschidem noi, ca să testăm tot lanțul.
         if config.SURSA_ARDUINO != "backend" and config.USA_AUTOMAT_DEV:

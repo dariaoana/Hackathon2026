@@ -1,0 +1,293 @@
+# Contractul API: backend ↔ interfață
+
+> **Pentru:** Ana (display și telefon). **Scris de:** Daria.
+> Descrie ce face backend-ul de pe `develop`. Orice schimbare se face prin Pull Request și se anunță pe grupul echipei.
+
+## Pe scurt
+
+| | Dezvoltare (laptop) | Pe Pi |
+|---|---|---|
+| Simulator (doar WebSocket) | `ws://localhost:8001/ws` | - |
+| Backend REST | `http://localhost:8000` | `https://<pi>:8000` (după pasul 8) |
+| Backend WebSocket | `ws://localhost:8000/ws?token=...` | `wss://<pi>:8000/ws?token=...` |
+
+Atenție: pe Pi, portul 8001 e al viziunii (doar 127.0.0.1). Simulatorul WebSocket se folosește doar pe laptop.
+
+Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca trecerea simulator → backend → Pi să însemne schimbarea unei singure linii. Interfața va fi servită de backend, deci nu există CORS (backend-ul nu trimite antete CORS, intenționat).
+
+**Interfața servită de backend:** `npm run build` cu `NEXT_PUBLIC_WS_URL=auto` (în `interfata/`) → `out/`. Backend-ul servește `out/` la `http://<pi>:8000/` (setarea `INTERFATA_DIR`, implicit `../interfata/out`); rutele API și `/ws` au prioritate. Paginile HTML au un CSP care permite scripturile inline ale Next.js; API-ul rămâne cu CSP-ul strict.
+
+**Prefixul `/api`:** orice rută de mai jos merge și cu `/api` în față (`/api/auth/pin` = `/auth/pin`). Interfața folosește `/api/...`.
+
+**Display-ul de pe Pi fără token:** de pe 127.0.0.1, fără `X-Forwarded-For`, `/ws` și `POST /ajutor` merg fără token (rol `afisaj`, ca `POST /auth/dispozitiv`). Restul rutelor cer token și pe display. De pe telefon, tot cu token.
+
+- Toate răspunsurile sunt JSON, cu excepția video, avatar și clipuri.
+- Toți timpii sunt secunde Unix (`1765289528.4`). În JavaScript: `new Date(timp * 1000)`.
+- Erorile au forma `{"detail": "mesaj pentru om"}`, uneori cu câmpuri în plus. Erorile 500 nu dau niciodată detalii.
+
+---
+
+## 1. Roluri
+
+| Rol | Cine e | Cum obține token-ul | Valabil |
+|---|---|---|---|
+| *(fără token)* | oricine | - | - |
+| `afisaj` | display-ul de 7" din casă | `POST /auth/dispozitiv`, merge **doar de pe Pi** | 24 h |
+| `vizitator` | îngrijitor, medic în vizită | PIN | 15 min |
+| `locatar` | cei care locuiesc în casă | PIN sau față | 15 min |
+| `admin` | familia sau îngrijitorul principal | PIN sau față | 15 min |
+
+| Ce | fără token | afisaj | vizitator | locatar | admin |
+|---|:-:|:-:|:-:|:-:|:-:|
+| `GET /health`, `GET /camere` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| WebSocket, istoric, alerte, avatar, butonul „Cheamă ajutor” | | ✅ | ✅ | ✅ | ✅ |
+| Video de la ușă | | ✅ | | ✅ | ✅ |
+| Confirmă alertă | | | ✅ | ✅ | ✅ |
+| Lista locatarilor (fără date medicale), comenzi, clipuri | | | | ✅ | ✅ |
+| Datele medicale ale unui locatar | | | | doar ale lui | ✅ |
+| Adăugare/ștergere locatari, înrolare față și cartelă, jurnal, diagnostic, modul camerei, watchdog | | | | | ✅ |
+
+Datele medicale cer PIN chiar și pe display. E pasul 5 din demo: necunoscutul e refuzat, iar încercarea apare în jurnal.
+
+---
+
+## 2. Autentificare
+
+Token-ul se trimite pe fiecare cerere: `Authorization: Bearer eyJ...`. Pentru `<img>` și `<video>` (unde nu poți pune antete) merge și `?token=...`; nu apare în loguri.
+
+### `POST /auth/dispozitiv` (doar de pe Pi)
+```json
+// 200
+{"token": "eyJ...", "expira_in": 86400, "utilizator": {"id": null, "nume": "Display", "rol": "afisaj"}}
+// 403 dacă cererea nu vine de pe Pi
+```
+
+### `POST /auth/pin`
+Doar PIN-ul (4–8 cifre), fără nume. PIN-urile sunt unice în casă.
+```json
+{"pin": "1234"}
+// 200
+{"token": "eyJ...", "expira_in": 900, "utilizator": {"id": 1, "nume": "Ion", "rol": "locatar"},
+ "id": 1, "nume": "Ion", "rol": "locatar"}   // id/nume/rol și la primul nivel (forma interfeței)
+// 401
+{"detail": "PIN greșit", "incercari_ramase": 3}
+// 423: blocat după 5 greșeli (chiar și cu PIN-ul corect)
+{"detail": "Prea multe încercări. Încearcă din nou peste 5 minute.", "deblocare_in": 300}
+// 429: mai mult de 5 cereri pe minut de la același dispozitiv
+{"detail": "Prea multe cereri"}
+```
+
+### `POST /auth/fata`
+Fără corp. Backend-ul cere camerei de la ușă să recunoască persoana. Cere și **vivacitate** (o poză ținută în fața camerei e refuzată).
+Dacă primești pe WebSocket `cere_miscare_cap`, arată pe ecran „Întoarceți ușor capul”.
+```json
+// 200: ca la /auth/pin
+// 401 {"detail": "Față nerecunoscută"}
+// 503 {"detail": "Camera nu este disponibilă"}
+```
+
+**Token expirat** → orice rută dă **401** → interfața revine la ecranul de PIN. Token-ul de `afisaj` se cere din nou automat.
+
+---
+
+## 3. Rute REST
+
+### `GET /health` public
+```json
+{"status": "ok", "arduino_conectat": true, "curent": 1, "viziune": true}
+```
+
+### `GET /camere` public
+```json
+[{"id": "baie",
+  "senzori": {"t": 25.1, "h": 65, "gaz": 180, "co": 40, "flacara": 0, "pir": 1, "curent": 1},
+  "nivel": "ok", "culoare": "verde", "scor": 0,
+  "ocupata": true, "actualizat_la": 1765289528.4}]
+```
+- `culoare`: `verde` | `galben` | `rosu` | `gri` (gri = senzor defect sau fără date). Asta colorezi pe plan.
+- `senzori` conține **doar senzorii montați** în cameră (vezi `config` mai jos) sau `null` dacă nu a venit nimic.
+- Ordinea e fixă: `hol, living, bucatarie, baie, dormitor`. Fără nume de persoane: e rută publică.
+
+### `GET /camere/{id}/istoric?ore=1` afisaj+
+`ore` între 1 și 24. Cel mult 500 de puncte.
+```json
+{"camera": "bucatarie", "puncte": [{"timp": 1765288800.0, "t": 24.0, "h": 52, "gaz": 181, "co": 40}]}
+```
+
+### `GET /alerte?neconfirmate=true&limita=50` afisaj+
+```json
+[{"id": 17, "timp": 1765289528.4, "nivel": "urgenta", "regula": "cadere",
+  "camera": "baie", "locatar_id": 1, "mesaj": "Ion nu s-a mai mișcat de 30 s în baie. Posibilă cădere!",
+  "confirmata": false, "confirmata_de": null, "confirmata_la": null, "rezolvata_la": null}]
+```
+`nivel`: `info` | `atentie` | `urgenta`.
+
+### `POST /alerte/{id}/confirma` vizitator+
+→ 200 cu alerta actualizată; toate ecranele primesc `alerta_confirmata`. 404 dacă nu există.
+
+### `POST /ajutor` afisaj+
+Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat (pe display-ul de pe Pi și fără token). Corp opțional: `{"locatar_id": 1, "camera": "baie"}`. → `{"ok": true}`, apoi o `alerta` de urgență pe WebSocket.
+
+### `GET /locatari` locatar+
+```json
+[{"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "cardiac"], "varsta": 78,
+  "are_fata": true, "are_cartela": true, "fata": true, "camera": "living",
+  "afectiuni": "diabet", "contact": "Maria – 0722 000 000"}]
+```
+`fata` = `are_fata` (forma interfeței). `afectiuni` și `contact` (text, decriptate) apar **doar** pe rândul celui logat; adminul le vede la toți. Accesul se scrie în jurnal.
+Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`.
+
+### `GET /locatari/{id}` locatarul însuși sau admin
+Ca mai sus, plus `date_medicale` și `contact_urgenta`, decriptate doar pentru acest răspuns. 403 pentru oricine altcineva (se scrie în jurnal).
+
+### `POST /locatari` admin
+```json
+{"nume": "Ion", "rol": "locatar", "pin": "1234", "categorii": ["varstnic"], "varsta": 78,
+ "date_medicale": {"afectiuni": ["diabet"]}, "contact_urgenta": {"nume": "Maria", "telefon": "+40..."}}
+// 201 {"id": 3, ...}   409 PIN deja folosit   422 date invalide
+```
+
+### `POST /locatari/{id}/fata` admin
+Butonul „Înregistrează fața”. Persoana stă ~10 s în fața camerei de la ușă. **Fără bifa de consimțământ nu se face nimic.**
+```json
+{"consimtamant": true}
+// 201 {"ok": true, "poze_folosite": 8}
+// 400 fără consimțământ   404 locatar inexistent   422 nicio față găsită   503 camera nu rulează
+```
+Pozele nu se salvează nicăieri. Backend-ul păstrează doar embedding-ul, criptat.
+
+### `POST /locatari/{id}/cartela` admin
+Butonul „Înregistrează cartela”. Afișează „Apropiați cartela de cititor”: următoarea cartelă citită în **20 s** e a acestui locatar (la înregistrare, ușa nu se deschide). Răspunsul vine după ce cartela a fost citită.
+```json
+// 201 {"ok": true}
+// 404 locatar inexistent   408 nicio cartelă în 20 s   409 cartela e deja a altcuiva / înregistrare în curs   503 Arduino neconectat
+```
+Pe WebSocket vin `{"tip": "cartela_inrolare", "stare": "asteapta"}` și apoi `"stare": "gata"`.
+
+### `DELETE /locatari/{id}/cartele` admin
+Cartelă pierdută: toate cartelele locatarului nu mai deschid ușa. → **204**
+
+Cartela deschide ușa doar pentru `locatar` și `admin`. După 5 cartele necunoscute într-un minut, cititorul refuză orice cartelă 2 minute. UID-ul cartelei nu se salvează (doar o amprentă HMAC) și nu apare în jurnal.
+
+### `DELETE /locatari/{id}` sau `POST /locatari/{id}/sterge` admin
+Șterge tot: profil, date medicale, fața (și din viziune), cartelele. Alertele vechi rămân, dar fără nume. → **204**
+
+### `POST /comenzi/releu` locatar+
+```json
+{"releu": 2, "stare": "CLIPESTE"}
+```
+Relee: **1** ventilator, **2** lumini (singurul care poate `CLIPESTE`), **4** electrovalvă. **3** alimentează Pi-ul → 409.
+Răspunsul vine după ce Arduino confirmă (cel mult ~2 s):
+
+| Cod | Când |
+|---|---|
+| 200 `{"ok": true}` | Arduino a executat |
+| 409 `{"detail": "Arduino a refuzat: alarma_locala_activa"}` | refuz; motive: `alarma_locala_activa`, `standby`, `autonom`, `apa_detectata`, `fara_lumina`... |
+| 422 | releu sau stare invalidă |
+| 503 | Arduino neconectat |
+| 504 | Arduino n-a răspuns (s-a retrimis o dată) |
+
+### `POST /comenzi/usa` locatar+
+Fără corp. Deschide ușa 5 s. Aceleași coduri ca mai sus (`fara_usa` dacă nu e montată).
+
+### `GET /jurnal-acces?limita=100` admin
+```json
+{"lant_valid": true, "prima_intrare_compromisa": null,
+ "intrari": [{"id": 42, "timp": 1765289528.4, "utilizator": "necunoscut (100.64.0.7)", "actiune": "GET /locatari/1", "rezultat": "refuzat (401)"}]}
+```
+`lant_valid: false` → cineva a modificat jurnalul. Afișează-l mare și roșu: e punctul de demo pentru juriu.
+
+### `GET /jurnal?limita=200` admin
+Forma interfeței, în ordine cronologică: `[{"id", "timp" (ms), "cine", "ce", "rezultat": "permis"|"refuzat", "detaliu", "prev", "hash"}]`. `prev`/`hash` sunt ale lanțului real. Integritatea se verifică **cu backend-ul** (`GET /jurnal-acces` → `lant_valid`), nu în pagină: hash-urile nu se recalculează pentru afișare.
+
+### `POST /comenzi` locatar+
+Forma interfeței: `{"comanda": "RELEU:2:ON"}`. Doar `RELEU:1|2|4:ON|OFF|CLIPESTE`, `USA:DESCHIDE`, `LUMINA:<CAMERA>:ON|OFF`, cu aceleași reguli ca `/comenzi/releu` și `/comenzi/usa`. Orice altă comandă (WATCHDOG, SURSA, LOG...) → 422.
+
+### `GET /remindere`, `POST /remindere` locatar+
+Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, discret, facutLa, amanatPana}]`), salvată **criptat** (pot fi medicamente). `POST` primește lista întreagă și o înlocuiește (cel mult 500, 200 KB).
+
+### `POST /sistem/watchdog` admin
+`{"activ": false}` înainte de a opri Pi-ul pentru mentenanță; altfel Arduino îl repornește după câteva minute (vezi `restart_pi`). La următoarea pornire, backend-ul îl pornește din nou (`WATCHDOG_PI=1` în `.env`). Aceleași coduri ca la comenzi.
+
+### `GET /diagnostic/serial` admin
+Statistici CRC, mesaje pierdute, ultima `sistem` și `config`, raportul ultimei pene.
+
+### Camera (prin backend; viziunea nu e accesibilă din afara Pi-ului)
+
+| Rută | Rol | Ce |
+|---|---|---|
+| `GET /video/usa?token=...` | afisaj, locatar, admin | stream MJPEG: `<img src="/video/usa?token=...">` |
+| `GET /avatar/{id}?token=...` | afisaj+ | avatarul unei persoane (nu poza ei reală) |
+| `GET /clipuri` | locatar, admin | lista clipurilor de 10 s salvate la alerte |
+| `GET /clip/{id}?token=...` | locatar, admin | un clip |
+| `POST /camera/mod` | admin | `{"mod": "intrare" \| "supraveghere"}` |
+
+Toate dau **503** dacă viziunea nu rulează.
+
+---
+
+## 4. WebSocket `/ws?token=...`
+
+Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-ului de pe Pi (vezi „Pe scurt”). Când token-ul expiră: ceri altul și te reconectezi (după 1 s, 2 s, 4 s..., cel mult 10 s). Ce trimite clientul e ignorat.
+
+**La conectare** primești starea completă: `sistem`, `config` (dacă există), câte un `persoana` pentru fiecare locatar, câte un `senzori` și un `stare_camera` pentru fiecare cameră, alertele active, `camera_stare`. Apoi doar schimbări.
+
+### De la Arduino și motor
+
+```json
+{"tip": "senzori", "camera": "baie", "date": {"t": 25.1, "h": 65, "gaz": 180, "pir": 1, "curent": 1}}
+{"tip": "stare_camera", "camera": "baie", "scor": 75, "nivel": "urgenta", "culoare": "rosu"}
+{"tip": "persoana", "id": 1, "nume": "Ion", "camera": "living", "avatar": "/avatar/1"}
+{"tip": "alerta", "id": 17, "timp": 1765289528.4, "nivel": "urgenta", "regula": "gaz", "camera": "bucatarie",
+ "locatar_id": null, "mesaj": "...", "vizual": true}
+{"tip": "alerta_confirmata", "id": 17, "utilizator": "Maria", "timp": 1765289540.1}
+{"tip": "alerta_rezolvata", "id": 17, "timp": 1765289600.0}
+{"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "",
+ "sursa_pi": "baterie", "sursa_activa": 1, "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
+{"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "..."}
+{"tip": "raport_curent", "durata_min": 3, "incidente": 0, "incompleta": false,
+ "mesaj": "În timpul pauzei de curent: 3 minute, fără incidente.", "intrari": [...]}
+{"tip": "restart_pi", "numar": 1, "mesaj": "Sistemul s-a blocat și a fost repornit automat."}
+{"tip": "cartela", "rezultat": "permis", "id": 1, "nume": "Ion"}
+{"tip": "cartela_inrolare", "stare": "asteapta"}
+```
+
+| Mesaj | Ce faci |
+|---|---|
+| `senzori` | `date` conține doar senzorii montați. `economie: 1` = senzorii camerei sunt opriți intenționat (baterie sau Pi căzut): **nu** e defect, n-o face gri. `alarma: 1` = alarma locală sună în camera asta |
+| `stare_camera` | colorezi camera pe plan după `culoare` (`verde`/`galben`/`rosu`/`gri`) |
+| `persoana` | `camera: null` = afară sau necunoscut |
+| `alerta` | `nivel`: `info`/`atentie`/`urgenta`. `vizual: true` = clipește ecranul (pentru deficiențe de auz) |
+| `alerta_confirmata`, `alerta_rezolvata` | scoți alerta de pe ecran |
+| `sistem` | `mod`: `normal`, `standby` (pe baterie), `critic`. `baterie: null` = necunoscut. `alarma`: `"gaz"`, `"co"`, `"flacara"` sau `""`. `autonom: 1` = Arduino nu mai primește semnal de la Pi. `sursa_pi`: `retea` / `baterie` / `null` (releul nu e montat) |
+| `config` | ce senzori sunt montați și unde |
+| `raport_curent` | după o pană: arată `mesaj` pe display |
+| `restart_pi` | Pi-ul s-a blocat și Arduino l-a repornit: arată `mesaj` pe display |
+| `cartela` | `rezultat`: `permis` („Bun venit, Ion”), `refuzat`, `blocat` (prea multe cartele greșite), `esuat` (ușa n-a răspuns). `nume` apare doar pentru o cartelă cunoscută |
+| `cartela_inrolare` | `stare`: `asteapta` („Apropiați cartela”) / `gata` |
+
+### De la cameră (viziune)
+
+```json
+{"tip": "sonerie", "stream": "/video/usa", "identificat": null}
+{"tip": "identificare", "id": 1, "nume": "Ion", "incredere": 0.71, "viu": true, "camera": "hol"}
+{"tip": "necunoscut", "camera": "hol", "incredere": 0.21, "la_sonerie": true}
+{"tip": "cere_miscare_cap"}
+{"tip": "clip_salvat", "id": "...", "camera": "bucatarie", "motiv": "gaz"}
+{"tip": "camera_stare", "...": "..."}
+```
+
+| Mesaj | Ce faci |
+|---|---|
+| `sonerie` | deschizi ecranul ușii cu `<img src="/video/usa?token=...">` |
+| `identificare` | „Ion este la ușă”. Ușa se deschide singură doar dacă `viu: true` și e locatar/admin |
+| `necunoscut` | „Persoană necunoscută la ușă”, ușa rămâne închisă |
+| `cere_miscare_cap` | „Întoarceți ușor capul” |
+
+Câmpurile exacte ale mesajelor de la cameră sunt în `docs/protocol_viziune.md`.
+
+---
+
+## Ce poți folosi deja
+
+`python -m simulator.ws_simulator --scenariu demo` (din `backend/`) trimite mesajele de mai sus. Cu backend-ul complet: `python -m simulator.arduino_fals` + `uvicorn app.main:app` (vezi `backend/simulator/README.md`).

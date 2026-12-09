@@ -51,6 +51,7 @@ Antet `X-Cheie-Interna`. Fiecare eveniment are și câmpul `"timp"`.
 |---|---|
 | `{"tip":"sonerie","stream":"/video/usa","identificat":null}` | trimite pe WebSocket (formatul din plan, pasul 0.4) → display-ul afișează fluxul video |
 | `{"tip":"sonerie","stream":"/video/usa","identificat":"Ion","id":3}` | actualizează ecranul de sonerie cu numele |
+| `{"tip":"prezenta_usa","camera":"hol","stream":"/video/usa","identificat":null}` (apoi cu `"identificat":"Ion","id":3`) | ca `sonerie`, dar pornit de PIR-ul de la intrare: display-ul arată „Cineva la ușă” |
 | `{"tip":"identificare","id":3,"nume":"Ion","incredere":0.71,"viu":true,"camera":"hol","avatar":"/avatar/3"}` | **decide ușa:** locatar + `viu` → trimite `USA:DESCHIDE` la Arduino și scrie în jurnalul de acces |
 | `{"tip":"necunoscut","camera":"hol","incredere":0.21,"la_sonerie":true}` | jurnalul de acces (pas 10.8) + notificare |
 | `{"tip":"persoana","id":3,"nume":"Ion","camera":"baie"}` | WebSocket → avatarul se mută pe plan; Persoana 3 îl folosește pentru regulile de inactivitate |
@@ -106,6 +107,7 @@ Dacă jurnalul de cereri al serverului salvează query string-ul, nu salvați pa
 |---|---|
 | `{"camera":"hol","sonerie":1}` (butonul pe D2, `SONERIE_MONTATA`) | pornește soneria: flux video + identificare 20 s |
 | `{"camera":"X","pir":1}` | tracking: ultima persoană identificată e în X |
+| `{"camera":"hol","pir":1}` (PIR-ul de la intrare, A2) | pornește camera: `prezenta_usa`, flux video + identificare 20 s (cel mult o dată la 20 s) |
 | PIR-ul din hol (D40) | Arduino aprinde singur lumina de la intrare 30 s |
 | `LUMINA:INTRARE:ON` (LED alb pe D27, `LUMINA_INTRARE_MONTATA`) | viziunea o cere când e întuneric |
 | `USA:DESCHIDE` (servo pe D3, `USA_MONTATA`) | backend-ul o trimite după `identificare` cu `viu: true` |

@@ -37,12 +37,27 @@ class Setari:
     db_path: Path
     fernet_key: str
     jwt_secret: str
+    cheie_interna: str
+    viziune_url: str
+    oprire_la_pana: bool
+    oprire_dupa_s: float
+    oprire_comanda: str
+    watchdog_pi: bool
+    sursa_pi: bool
     jwt_expira_min: int
     login_max_incercari: int
     login_blocare_min: int
     camere: tuple[str, ...]
+    camere_simulate: tuple[str, ...]
+    interfata_dir: Path
+    cors_origini: tuple[str, ...]
     telegram_bot_token: str
     telegram_chat_id: str
+
+
+def _cale(valoare: str) -> Path:
+    cale = Path(valoare)
+    return cale if cale.is_absolute() else (BACKEND_DIR / cale).resolve()
 
 
 def incarca_setari() -> Setari:
@@ -51,7 +66,7 @@ def incarca_setari() -> Setari:
         raise EroareConfig("SURSA_DATE trebuie să fie 'simulator' sau 'serial'")
 
     db_path = Path(os.getenv("DB_PATH", "data/casa.db"))
-    if not db_path.is_absolute():
+    if str(db_path) != ":memory:" and not db_path.is_absolute():
         db_path = BACKEND_DIR / db_path
 
     return Setari(
@@ -63,6 +78,16 @@ def incarca_setari() -> Setari:
         db_path=db_path,
         fernet_key=_obligatoriu("FERNET_KEY"),
         jwt_secret=_obligatoriu("JWT_SECRET"),
+        # secret comun cu viziunea (antetul X-Cheie-Interna); gol = rutele /intern/* refuzate
+        cheie_interna=(os.getenv("CHEIE_INTERNA") or os.getenv("INTERN_TOKEN") or "").strip(),
+        viziune_url=os.getenv("VIZIUNE_URL", "http://127.0.0.1:8001").rstrip("/"),
+        # Pe Pi (fără UPS): la pana de curent, oprire controlată înainte ca Arduino să taie alimentarea (45 s)
+        oprire_la_pana=os.getenv("OPRIRE_LA_PANA", "0").strip() == "1",
+        oprire_dupa_s=float(os.getenv("OPRIRE_DUPA_S", "20")),
+        oprire_comanda=os.getenv("OPRIRE_COMANDA", "sudo shutdown -h now"),
+        # Pi-ul e masterul: la conectare îi spune Arduino-ului ce să facă singur dacă Pi-ul cade
+        watchdog_pi=os.getenv("WATCHDOG_PI", "1").strip() == "1",
+        sursa_pi=os.getenv("SURSA_PI", "1").strip() == "1",
         jwt_expira_min=int(os.getenv("JWT_EXPIRA_MIN", "15")),
         login_max_incercari=int(os.getenv("LOGIN_MAX_INCERCARI", "5")),
         login_blocare_min=int(os.getenv("LOGIN_BLOCARE_MIN", "5")),
@@ -71,6 +96,15 @@ def incarca_setari() -> Setari:
             for c in os.getenv("CAMERE", "hol,living,bucatarie,baie,dormitor").split(",")
             if c.strip()
         ),
+        # Camere cu valori simulate pe lângă placa reală (ex. doar bucătăria e montată).
+        # Câmpurile pe care placa le măsoară deja în camera respectivă rămân cele reale.
+        camere_simulate=tuple(
+            c.strip() for c in os.getenv("CAMERE_SIMULATE", "").split(",") if c.strip()
+        ),
+        # Interfața Anei, construită (npm run build -> out/). Backend-ul o servește la "/".
+        interfata_dir=_cale(os.getenv("INTERFATA_DIR", "../interfata/out")),
+        # Pagini servite de alt server de pe Pi (ex. puntea de pe :3000) care cer API-ul. Gol = niciuna.
+        cors_origini=tuple(o.strip() for o in os.getenv("CORS_ORIGINI", "").split(",") if o.strip()),
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
     )

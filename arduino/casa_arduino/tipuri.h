@@ -45,7 +45,8 @@ enum TipEveniment : uint8_t {
   EV_BATERIE_CRITICA = 8,
   EV_REVENIRE_CURENT = 9,
   EV_SENZOR_DEFECT   = 10,  // câmpul gaz = indexul senzorului, co = tipul
-  EV_ALARMA_APA      = 11
+  EV_ALARMA_APA      = 11,
+  EV_RESTART_PI      = 12   // watchdog-ul a repornit Pi-ul; câmpul gaz = a câta încercare
 };
 
 // Un rând din tabelul de senzori din config.h
@@ -132,7 +133,8 @@ struct Antet {
   uint8_t rezervat;
   uint16_t cap;      // unde se scrie următoarea înregistrare
   uint16_t nr;       // câte înregistrări valide sunt
-  uint8_t rezervat2[8];
+  uint8_t steaguri;  // ordinele Pi-ului care trebuie să supraviețuiască unui reset (STEAG_*)
+  uint8_t rezervat2[7];
 } __attribute__((packed));
 
 // Valoarea de bază a unui senzor MQ, păstrată în EEPROM.

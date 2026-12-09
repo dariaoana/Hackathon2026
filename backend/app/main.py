@@ -1,20 +1,681 @@
-"""Punctul de intrare al backend-ului.
+"""Backend-ul: API REST + WebSocket (2.6, 2.7) cu securitate (2.9, 2.10, 2.12, 2.15).
 
 Pornire (din folderul backend/):
+    python -m simulator.arduino_fals          # în alt terminal, dacă nu ai placa
     uvicorn app.main:app --reload
+
+Protocoale: docs/protocol_arduino_pi.md, docs/protocol_viziune.md. Rutele: /docs.
 """
-from fastapi import FastAPI
+from __future__ import annotations
 
-from app.config import setari
+import asyncio
+import hmac
+import logging
+import re
+import sys
+import time
+from contextlib import asynccontextmanager
+from typing import Literal
 
-app = FastAPI(title="Casa inteligentă - backend", version="0.1.0")
+import httpx
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from jose import jwt
+from pydantic import BaseModel, Field
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
+from starlette.background import BackgroundTask
+
+from app.auth import (
+    ALGORITM, Blocare, ServiciuToken, Utilizator, e_locala, interzis, neautorizat, sursa_cererii,
+    token_din_cerere,
+)
+from app.config import Setari, incarca_setari
+from app.criptare import Criptor
+from app.db import BazaDate, EroareDate
+from app.nucleu import Nucleu
+from app.serial_arduino import CititorSerial
+from app.viziune import ClientViziune
+
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")  # diacritice corecte în consola Windows
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
+log = logging.getLogger("api")
 
 
-@app.get("/health")
-def health():
-    """Verificare rapidă că serverul rulează (folosită și de systemd/demo)."""
-    return {
-        "status": "ok",
-        "sursa_date": setari.sursa_date,
-        "camere": list(setari.camere),
-    }
+class FaraTokenInLoguri(logging.Filter):
+    """Token-ul vine uneori în URL (<img src=...?token=>): nu-l scriem în jurnalul serverului."""
+
+    _model = re.compile(r"(token=)[^&\s\"]+")
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.args:
+            record.args = tuple(self._model.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(FaraTokenInLoguri())
+
+ANTETE_SECURITATE = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; "
+                               "frame-ancestors 'none'",
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000",
+    "Cache-Control": "no-store",
+}
+
+# Paginile interfeței (Next.js export static) au scripturi inline: CSP-ul lor le permite, restul rămâne strict
+CSP_PAGINI = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+              "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+
+
+class FaraPrefixApi:
+    """Interfața cheamă /api/...: aceleași rute ca fără prefix (docs/api.md)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            cale = scope.get("path", "")
+            if cale == "/api" or cale.startswith("/api/"):
+                scope = {**scope, "path": cale[4:] or "/", "raw_path": (cale[4:] or "/").encode()}
+        await self.app(scope, receive, send)
+
+
+def display_local(conexiune) -> bool:
+    """Display-ul de pe Pi (127.0.0.1, fără proxy în față). Poate cere oricum /auth/dispozitiv."""
+    return e_locala(conexiune) and "x-forwarded-for" not in conexiune.headers
+
+
+# Releele (docs/protocol_arduino_pi.md): 1 ventilator, 2 lumini, 3 Pi/display (refuzat), 4 electrovalvă
+RELEU_PI = 3
+RELEU_LUMINI = 2
+
+
+# ---------------------------------------------------------------- corpurile cererilor
+
+class CererePin(BaseModel):
+    pin: str = Field(min_length=1, max_length=16)
+
+
+class LocatarNou(BaseModel):
+    nume: str = Field(min_length=1, max_length=60)
+    rol: Literal["admin", "locatar", "vizitator"]
+    pin: str | None = Field(default=None, max_length=16)
+    categorii: list[str] = Field(default_factory=list, max_length=10)
+    varsta: int | None = Field(default=None, ge=0, le=130)
+    date_medicale: dict | None = None
+    contact_urgenta: dict | None = None
+    # forma interfeței: text simplu (se pune în date_medicale / contact_urgenta, criptate)
+    afectiuni: str | None = Field(default=None, max_length=500)
+    contact: str | None = Field(default=None, max_length=200)
+
+    def pentru_db(self) -> dict:
+        d = self.model_dump(exclude={"afectiuni", "contact"})
+        if self.afectiuni and not d["date_medicale"]:
+            d["date_medicale"] = {"afectiuni": [a.strip() for a in self.afectiuni.split(",") if a.strip()]}
+        if self.contact and not d["contact_urgenta"]:
+            d["contact_urgenta"] = {"text": self.contact.strip()}
+        return d
+
+
+class Comanda(BaseModel):
+    comanda: str = Field(min_length=1, max_length=40)
+
+
+def _text_afectiuni(date: dict | None) -> str:
+    if not isinstance(date, dict):
+        return ""
+    return ", ".join(str(a) for a in date.get("afectiuni") or [])
+
+
+def _text_contact(date: dict | None) -> str:
+    if not isinstance(date, dict):
+        return ""
+    if date.get("text"):
+        return str(date["text"])
+    return " – ".join(str(date[k]) for k in ("nume", "telefon") if date.get(k))
+
+
+class CerereInrolare(BaseModel):
+    consimtamant: bool  # GDPR: fără bifă, nu înrolăm
+
+
+class ComandaReleu(BaseModel):
+    releu: int = Field(ge=1, le=4)
+    stare: Literal["ON", "OFF", "CLIPESTE"]
+
+
+class CerereAjutor(BaseModel):
+    locatar_id: int | None = None
+    camera: str | None = None
+
+
+class StareWatchdog(BaseModel):
+    activ: bool
+
+
+class ModCamera(BaseModel):
+    mod: Literal["intrare", "supraveghere"]
+
+
+# ---------------------------------------------------------------- aplicația
+
+def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, cititor=None,
+                motor=None, viziune=None) -> FastAPI:
+    setari = setari or incarca_setari()
+    db = db or BazaDate(setari.db_path, Criptor(setari.fernet_key), secret_pin=setari.jwt_secret)
+    cititor = cititor or CititorSerial(setari.serial_url, setari.serial_baud)
+    viziune = viziune or ClientViziune(setari.viziune_url, setari.cheie_interna)
+    nucleu = Nucleu(setari, db, cititor, viziune, motor=motor)
+    tokenuri = ServiciuToken(setari.jwt_secret, setari.jwt_expira_min)
+    blocare = Blocare(setari.login_max_incercari, setari.login_blocare_min * 60)
+    limiter = Limiter(key_func=get_remote_address)
+    proxy = httpx.AsyncClient(timeout=httpx.Timeout(5.0, read=None))
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await nucleu.porneste()
+        yield
+        await nucleu.opreste()
+        await proxy.aclose()
+        if hasattr(viziune, "inchide"):
+            await viziune.inchide()
+
+    app = FastAPI(title="Casa inteligentă - backend", version="0.3.0", lifespan=lifespan,
+                  docs_url="/docs", redoc_url=None)
+    app.state.nucleu = nucleu
+    app.state.db = db
+    app.state.tokenuri = tokenuri
+    app.state.blocare = blocare
+    app.state.limiter = limiter
+
+    # ------------------------------------------------------------ middleware și erori
+
+    @app.middleware("http")
+    async def antete_securitate(request: Request, call_next):
+        raspuns = await call_next(request)
+        if raspuns.headers.get("content-type", "").startswith("text/html") and request.url.path != "/docs":
+            raspuns.headers.setdefault("Content-Security-Policy", CSP_PAGINI)
+        for k, v in ANTETE_SECURITATE.items():
+            raspuns.headers.setdefault(k, v)
+        return raspuns
+
+    @app.exception_handler(RateLimitExceeded)
+    async def prea_multe_cereri(request: Request, _exc):
+        db.adauga_jurnal(sursa_cererii(request), f"{request.method} {request.url.path}", "refuzat (429)")
+        return JSONResponse(status_code=429, content={"detail": "Prea multe cereri"})
+
+    @app.exception_handler(Exception)
+    async def eroare_interna(request: Request, exc: Exception):
+        log.exception("Eroare internă la %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": "Eroare internă"})  # fără detalii
+
+    # ------------------------------------------------------------ dependențe de securitate
+
+    def jurnal(request: Request, utilizator: Utilizator | None, rezultat: str, actiune: str | None = None):
+        cine = utilizator.eticheta if utilizator else f"necunoscut ({sursa_cererii(request)})"
+        db.adauga_jurnal(cine, actiune or f"{request.method} {request.url.path}", rezultat)
+
+    def autentifica(request: Request) -> Utilizator:
+        utilizator = tokenuri.verifica(token_din_cerere(request))
+        if utilizator is None:
+            jurnal(request, None, "refuzat (401)")
+            raise neautorizat()
+        return utilizator
+
+    def cere(rol_minim: str):
+        def dependenta(request: Request) -> Utilizator:
+            utilizator = autentifica(request)
+            if not utilizator.are_rol(rol_minim):
+                jurnal(request, utilizator, "refuzat (403)")
+                raise interzis()
+            return utilizator
+        return dependenta
+
+    def cere_unul(*roluri: str):
+        """Pentru rutele care nu urmează ierarhia (ex. video: display-ul da, vizitatorul nu)."""
+        def dependenta(request: Request) -> Utilizator:
+            utilizator = autentifica(request)
+            if utilizator.rol not in roluri:
+                jurnal(request, utilizator, "refuzat (403)")
+                raise interzis()
+            return utilizator
+        return dependenta
+
+    def doar_intern(request: Request) -> None:
+        primit = request.headers.get("x-cheie-interna", "")
+        if not (setari.cheie_interna and e_locala(request)
+                and hmac.compare_digest(primit.encode(), setari.cheie_interna.encode())):
+            jurnal(request, None, "refuzat (intern)")
+            raise interzis("Acces intern refuzat")
+
+    afisaj, vizitator, locatar, admin = (Depends(cere(r)) for r in ("afisaj", "vizitator", "locatar", "admin"))
+
+    def verifica_camera(camera: str) -> str:
+        if camera not in setari.camere:
+            raise HTTPException(status_code=404, detail="Cameră inexistentă")
+        return camera
+
+    def raspuns_token(utilizator: Utilizator) -> dict:
+        token, durata = tokenuri.creeaza(utilizator)
+        # id/nume/rol și la primul nivel: forma pe care o citește interfața
+        return {"token": token, "expira_in": durata,
+                "utilizator": {"id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol},
+                "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol}
+
+    def afisaj_sau_display_local(request: Request) -> Utilizator:
+        """Ca `afisaj`, dar display-ul de pe Pi merge și fără token (butonul SOS, fără PIN)."""
+        if token_din_cerere(request) is None and display_local(request):
+            return Utilizator(id=None, nume="Display", rol="afisaj")
+        return cere("afisaj")(request)
+
+    def raspuns_ack(ack: dict | None, actiune: str) -> dict:
+        if ack is None:
+            if not cititor.conectat:
+                raise HTTPException(status_code=503, detail="Arduino neconectat")
+            raise HTTPException(status_code=504, detail=f"Arduino nu a confirmat {actiune}")
+        if not ack.get("ok"):
+            raise HTTPException(status_code=409, detail=f"Arduino a refuzat: {ack.get('motiv', 'necunoscut')}")
+        return {"ok": True}
+
+    # ------------------------------------------------------------ public
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "arduino_conectat": cititor.conectat, "curent": nucleu.curent,
+                "viziune": viziune.disponibila}
+
+    @app.get("/camere")
+    def camere():
+        stari = {s["camera"]: s for s in nucleu.motor.stare_camere()}
+        ocupate = set(nucleu.motor.pozitii().values())
+        rezultat = []
+        for c in setari.camere:
+            ultima = nucleu.ultimele.get(c)
+            stare = stari.get(c, {})
+            rezultat.append({
+                "id": c,
+                "senzori": {k: v for k, v in ultima.items() if k not in ("camera", "timp")} if ultima else None,
+                "nivel": stare.get("nivel"),
+                "culoare": stare.get("culoare", "gri"),
+                "scor": stare.get("scor", 0),
+                "ocupata": c in ocupate or bool(ultima and ultima.get("pir")),
+                "actualizat_la": ultima["timp"] if ultima else None,
+            })
+        return rezultat
+
+    # ------------------------------------------------------------ autentificare
+
+    @app.post("/auth/dispozitiv")
+    def auth_dispozitiv(request: Request):
+        if not e_locala(request):
+            jurnal(request, None, "refuzat (nu e de pe Pi)")
+            raise interzis("Doar display-ul de pe Pi poate cere acest token")
+        return raspuns_token(Utilizator(id=None, nume="Display", rol="afisaj"))
+
+    @app.post("/auth/pin")
+    @limiter.limit("5/minute")
+    def auth_pin(request: Request, cerere: CererePin):
+        sursa = sursa_cererii(request)
+        ramas = blocare.ramas_blocat(sursa)
+        if ramas:
+            jurnal(request, None, "refuzat (blocat)", "LOGIN PIN")
+            return JSONResponse(status_code=423, content={
+                "detail": f"Prea multe încercări. Încearcă din nou peste {max(1, round(ramas / 60))} minute.",
+                "deblocare_in": ramas})
+
+        gasit = db.gaseste_dupa_pin(cerere.pin)
+        if gasit is None:
+            incercari = blocare.esec(sursa)
+            jurnal(request, None, "refuzat (PIN greșit)", "LOGIN PIN")
+            if incercari == 0:
+                ramas = blocare.ramas_blocat(sursa)
+                return JSONResponse(status_code=423, content={
+                    "detail": "Prea multe încercări. Contul e blocat temporar.", "deblocare_in": ramas})
+            return JSONResponse(status_code=401, content={"detail": "PIN greșit", "incercari_ramase": incercari})
+
+        blocare.succes(sursa)
+        utilizator = Utilizator(id=gasit["id"], nume=gasit["nume"], rol=gasit["rol"])
+        jurnal(request, utilizator, "permis", "LOGIN PIN")
+        return raspuns_token(utilizator)
+
+    @app.post("/auth/fata")
+    @limiter.limit("5/minute")
+    async def auth_fata(request: Request):
+        rezultat = await viziune.verifica()
+        if rezultat is None:
+            raise HTTPException(status_code=503, detail="Camera nu este disponibilă")
+        gasit = db.locatar(int(rezultat["id"])) if rezultat.get("id") is not None else None
+        if gasit is None or not rezultat.get("viu"):
+            motiv = "față nerecunoscută" if gasit is None else "fără vivacitate (poză?)"
+            jurnal(request, None, f"refuzat ({motiv})", "LOGIN FAȚĂ")
+            raise HTTPException(status_code=401, detail="Față nerecunoscută")
+        utilizator = Utilizator(id=gasit["id"], nume=gasit["nume"], rol=gasit["rol"])
+        jurnal(request, utilizator, "permis", "LOGIN FAȚĂ")
+        return raspuns_token(utilizator)
+
+    # ------------------------------------------------------------ camere și alerte
+
+    @app.get("/camere/{camera}/istoric")
+    def istoric(camera: str, ore: int = Query(1, ge=1, le=24), _u: Utilizator = afisaj):
+        verifica_camera(camera)
+        return {"camera": camera, "puncte": db.istoric(camera, time.time() - ore * 3600)}
+
+    @app.get("/alerte")
+    def alerte(neconfirmate: bool = False, limita: int = Query(50, ge=1, le=500), _u: Utilizator = afisaj):
+        return db.lista_alerte(neconfirmate=neconfirmate, limita=limita)
+
+    @app.post("/alerte/{alerta_id}/confirma")
+    async def confirma(alerta_id: int, request: Request, u: Utilizator = vizitator):
+        alerta = db.confirma_alerta(alerta_id, u.nume)
+        if alerta is None:
+            raise HTTPException(status_code=404, detail="Alertă inexistentă")
+        jurnal(request, u, "permis")
+        mesaje = nucleu.motor.confirma(alerta_id, utilizator=u.nume)
+        if not any(m.get("tip") == "alerta_confirmata" for m in mesaje):
+            mesaje.append({"tip": "alerta_confirmata", "id": alerta_id, "utilizator": u.nume, "timp": time.time()})
+        await nucleu.distribuie(mesaje)
+        return alerta
+
+    @app.post("/ajutor")
+    async def ajutor(request: Request, cerere: CerereAjutor | None = None,
+                     u: Utilizator = Depends(afisaj_sau_display_local)):
+        """Butonul „Cheamă ajutor” de pe display: merge fără PIN, intenționat."""
+        cerere = cerere or CerereAjutor()
+        if cerere.camera is not None:
+            verifica_camera(cerere.camera)
+        jurnal(request, u, "permis")
+        await nucleu.distribuie(nucleu.motor.cere_ajutor(locatar_id=cerere.locatar_id, camera=cerere.camera))
+        return {"ok": True}
+
+    # ------------------------------------------------------------ locatari
+
+    @app.get("/locatari")
+    def lista_locatari(request: Request, u: Utilizator = locatar):
+        pozitii = nucleu.motor.pozitii()
+        rezultat = []
+        for l in db.lista_locatari():
+            l = {**l, "camera": pozitii.get(l["id"]), "fata": l["are_fata"]}
+            # afecțiunile și contactul (pentru interfață): doar ale lui, iar adminul le vede pe toate
+            if u.rol == "admin" or u.id == l["id"]:
+                sensibil = db.locatar(l["id"], cu_date_sensibile=True) or {}
+                l["afectiuni"] = _text_afectiuni(sensibil.get("date_medicale"))
+                l["contact"] = _text_contact(sensibil.get("contact_urgenta"))
+            rezultat.append(l)
+        jurnal(request, u, "permis (lista, date medicale doar proprii)" if u.rol != "admin" else "permis (lista cu date medicale)")
+        return rezultat
+
+    @app.get("/locatari/{locatar_id}")
+    def un_locatar(locatar_id: int, request: Request, u: Utilizator = locatar):
+        if u.rol != "admin" and u.id != locatar_id:
+            jurnal(request, u, "refuzat (date medicale ale altcuiva)")
+            raise interzis("Poți vedea doar datele tale")
+        gasit = db.locatar(locatar_id, cu_date_sensibile=True)
+        if gasit is None:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        jurnal(request, u, "permis (date medicale)")
+        return {**gasit, "camera": nucleu.motor.pozitii().get(locatar_id)}
+
+    @app.post("/locatari", status_code=201)
+    def adauga_locatar(cerere: LocatarNou, request: Request, u: Utilizator = admin):
+        try:
+            lid = db.adauga_locatar(**cerere.pentru_db())
+        except EroareDate as e:
+            cod = 409 if "deja folosit" in str(e) else 422
+            raise HTTPException(status_code=cod, detail=str(e)) from None
+        nucleu.locatari_schimbati()
+        jurnal(request, u, f"permis (locatar #{lid} creat)")
+        return db.locatar(lid, cu_date_sensibile=True)
+
+    @app.post("/locatari/{locatar_id}/fata", status_code=201)
+    async def inroleaza_fata(locatar_id: int, cerere: CerereInrolare, request: Request, u: Utilizator = admin):
+        """Butonul „Înregistrează fața”: viziunea face pozele, backend-ul criptează și salvează embedding-ul."""
+        if not cerere.consimtamant:
+            raise HTTPException(status_code=400, detail="Lipsește consimțământul")
+        gasit = db.locatar(locatar_id)
+        if gasit is None:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        rezultat = await viziune.inroleaza(locatar_id, gasit["nume"])
+        if rezultat is None:
+            raise HTTPException(status_code=503, detail="Camera nu este disponibilă")
+        if "_eroare" in rezultat:
+            raise HTTPException(status_code=422, detail=rezultat.get("detail") or "Înrolarea a eșuat")
+        db.salveaza_fata(locatar_id, rezultat["embedding"])
+        await nucleu.sincronizeaza_fete()
+        jurnal(request, u, f"permis (față înregistrată pentru #{locatar_id}, cu consimțământ)")
+        return {"ok": True, "poze_folosite": rezultat.get("poze_folosite")}
+
+    @app.post("/locatari/{locatar_id}/cartela", status_code=201)
+    async def inroleaza_cartela(locatar_id: int, request: Request, u: Utilizator = admin):
+        """Butonul „Înregistrează cartela”: următoarea cartelă apropiată de cititor (în 20 s) e a lui."""
+        if db.locatar(locatar_id) is None:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        if not cititor.conectat:
+            raise HTTPException(status_code=503, detail="Arduino neconectat")
+        if nucleu.inrolare_cartela_activa:
+            raise HTTPException(status_code=409, detail="O înregistrare de cartelă e deja în curs")
+        uid = await nucleu.asteapta_cartela()
+        if uid is None:
+            raise HTTPException(status_code=408, detail="Nicio cartelă apropiată de cititor")
+        try:
+            db.adauga_cartela(locatar_id, uid)
+        except EroareDate as e:
+            raise HTTPException(status_code=409, detail=str(e)) from None
+        jurnal(request, u, f"permis (cartelă înregistrată pentru #{locatar_id})")
+        await nucleu.difuzeaza({"tip": "cartela_inrolare", "stare": "gata", "id": locatar_id})
+        return {"ok": True}
+
+    @app.delete("/locatari/{locatar_id}/cartele", status_code=204)
+    def sterge_cartele(locatar_id: int, request: Request, u: Utilizator = admin):
+        """Cartelă pierdută: toate cartelele locatarului nu mai deschid ușa."""
+        if db.locatar(locatar_id) is None:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        n = db.sterge_cartele(locatar_id)
+        jurnal(request, u, f"permis ({n} cartele șterse pentru #{locatar_id})")
+        return Response(status_code=204)
+
+    @app.delete("/locatari/{locatar_id}", status_code=204)
+    @app.post("/locatari/{locatar_id}/sterge", status_code=204)  # forma interfeței
+    async def sterge_locatar(locatar_id: int, request: Request, u: Utilizator = admin):
+        if not db.sterge_locatar(locatar_id):
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        nucleu.reincarca_locatari()
+        await nucleu.distribuie(nucleu.motor.sterge_locatar(locatar_id))
+        await viziune.sterge_fata(locatar_id)
+        jurnal(request, u, f"permis (locatar #{locatar_id} șters complet)")
+        return Response(status_code=204)
+
+    # ------------------------------------------------------------ comenzi
+
+    @app.post("/comenzi/releu")
+    async def comanda_releu(cerere: ComandaReleu, request: Request, u: Utilizator = locatar):
+        if cerere.releu == RELEU_PI:
+            raise HTTPException(status_code=409, detail="Releul 3 alimentează Pi-ul și nu poate fi comandat")
+        if cerere.stare == "CLIPESTE" and cerere.releu != RELEU_LUMINI:
+            raise HTTPException(status_code=422, detail="Doar luminile (releul 2) pot clipi")
+        cmd = f"RELEU:{cerere.releu}:{cerere.stare}"
+        ack = await nucleu.comanda(cmd)
+        jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
+        return raspuns_ack(ack, cmd)
+
+    @app.post("/comenzi/usa")
+    async def comanda_usa(request: Request, u: Utilizator = locatar):
+        ack = await nucleu.deschide_usa()
+        jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", "USA:DESCHIDE")
+        return raspuns_ack(ack, "USA:DESCHIDE")
+
+    @app.post("/comenzi")
+    async def comanda_text(cerere: Comanda, request: Request, u: Utilizator = locatar):
+        """Forma interfeței: {"comanda": "RELEU:2:ON" | "USA:DESCHIDE" | "LUMINA:BAIE:ON"}.
+        Doar aceste trei comenzi; restul (WATCHDOG, SURSA, LOG...) rămân ale backend-ului."""
+        cmd = cerere.comanda.strip().upper()
+        if cmd == "USA:DESCHIDE":
+            return await comanda_usa(request, u)
+        releu = re.fullmatch(r"RELEU:([1-4]):(ON|OFF|CLIPESTE)", cmd)
+        if releu:
+            return await comanda_releu(ComandaReleu(releu=int(releu[1]), stare=releu[2]), request, u)
+        lumina = re.fullmatch(r"LUMINA:([A-Z]+):(ON|OFF)", cmd)
+        if lumina and lumina[1].lower() in setari.camere:
+            ack = await nucleu.comanda(cmd)
+            jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
+            return raspuns_ack(ack, cmd)
+        jurnal(request, u, "refuzat (comandă nepermisă)", cmd)
+        raise HTTPException(status_code=422, detail="Comandă nepermisă")
+
+    # ------------------------------------------------------------ remindere (interfața)
+
+    @app.get("/remindere")
+    def remindere(_u: Utilizator = locatar):
+        return db.remindere()
+
+    @app.post("/remindere")
+    async def salveaza_remindere(request: Request, u: Utilizator = locatar):
+        if len(await request.body()) > 200_000:
+            raise HTTPException(status_code=413, detail="Lista e prea mare")
+        try:
+            lista = await request.json()
+        except ValueError:
+            raise HTTPException(status_code=422, detail="JSON invalid") from None
+        if not isinstance(lista, list) or len(lista) > 500 or not all(isinstance(r, dict) for r in lista):
+            raise HTTPException(status_code=422, detail="Se așteaptă o listă de remindere")
+        db.salveaza_remindere(lista)
+        return {"ok": True}
+
+    # ------------------------------------------------------------ admin
+
+    @app.get("/jurnal-acces")
+    def jurnal_acces(limita: int = Query(100, ge=1, le=1000), _u: Utilizator = admin):
+        valid, compromis = db.verifica_jurnal()
+        return {"lant_valid": valid, "prima_intrare_compromisa": compromis, "intrari": db.jurnal(limita)}
+
+    @app.get("/jurnal")
+    def jurnal_interfata(limita: int = Query(200, ge=1, le=1000), _u: Utilizator = admin):
+        """Forma interfeței. Integritatea o verifică backend-ul (GET /jurnal-acces -> lant_valid):
+        hash-urile sunt ale lanțului real, nu se recalculează pentru afișare."""
+        return [{"id": i["id"], "timp": int(i["timp"] * 1000), "cine": i["utilizator"], "ce": i["actiune"],
+                 "rezultat": "permis" if str(i["rezultat"]).startswith("permis") else "refuzat",
+                 "detaliu": i["rezultat"], "prev": i["hash_anterior"], "hash": i["hash"]}
+                for i in reversed(db.jurnal(limita))]
+
+    @app.get("/diagnostic/serial")
+    def diagnostic_serial(_u: Utilizator = admin):
+        return {"url": setari.serial_url, "conectat": cititor.conectat, "statistici": cititor.stat.ca_dict(),
+                "sistem": nucleu.sistem_arduino, "config": nucleu.config_arduino,
+                "raport_ultima_pana": nucleu.raport_pana, "viziune": viziune.disponibila}
+
+    @app.post("/sistem/watchdog")
+    async def watchdog_pi(cerere: StareWatchdog, request: Request, u: Utilizator = admin):
+        """Înainte de o oprire planificată a Pi-ului: altfel Arduino îl repornește după 2 minute.
+        Watchdog-ul revine singur la următoarea pornire a Pi-ului."""
+        cmd = "WATCHDOG:ON" if cerere.activ else "WATCHDOG:OFF"
+        ack = await nucleu.comanda(cmd)
+        jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
+        return raspuns_ack(ack, cmd)
+
+    @app.get("/clipuri")
+    async def clipuri(_u: Utilizator = Depends(cere_unul("locatar", "admin"))):
+        rezultat = await viziune.clipuri()
+        if rezultat is None:
+            raise HTTPException(status_code=503, detail="Camera nu este disponibilă")
+        return rezultat
+
+    @app.post("/camera/mod")
+    async def mod_camera(cerere: ModCamera, request: Request, u: Utilizator = admin):
+        rezultat = await viziune.seteaza_mod(cerere.mod)
+        if rezultat is None:
+            raise HTTPException(status_code=503, detail="Camera nu este disponibilă")
+        jurnal(request, u, "permis", f"MOD CAMERĂ {cerere.mod}")
+        return rezultat
+
+    # ------------------------------------------------------------ video prin proxy (docs/protocol_viziune.md)
+
+    async def prin_proxy(cale: str, utilizator: Utilizator, rol_pentru_viziune: str) -> StreamingResponse:
+        """Backend-ul a verificat deja drepturile; viziunea primește un token propriu, scurt,
+        cu rolul pe care îl acceptă (display-ul are rolul „afisaj”, pe care viziunea nu îl cunoaște)."""
+        exp = min(utilizator.expira or time.time() + 600, time.time() + 600)
+        token = jwt.encode({"sub": f"proxy:{utilizator.eticheta}", "rol": rol_pentru_viziune, "exp": int(exp)},
+                           setari.jwt_secret, algorithm=ALGORITM)
+        try:
+            sursa = await proxy.send(proxy.build_request("GET", setari.viziune_url + cale, params={"token": token}),
+                                     stream=True)
+        except httpx.HTTPError:
+            raise HTTPException(status_code=503, detail="Camera nu este disponibilă") from None
+        return StreamingResponse(sursa.aiter_raw(), status_code=sursa.status_code,
+                                 media_type=sursa.headers.get("content-type"),
+                                 headers={"Cache-Control": "no-store"}, background=BackgroundTask(sursa.aclose))
+
+    @app.get("/video/usa")
+    async def video_usa(u: Utilizator = Depends(cere_unul("afisaj", "locatar", "admin"))):
+        return await prin_proxy("/video/usa", u, "locatar")
+
+    @app.get("/avatar/{pid}")
+    async def avatar(pid: int, u: Utilizator = afisaj):
+        return await prin_proxy(f"/avatar/{pid}", u, "vizitator")
+
+    @app.get("/clip/{cid}")
+    async def clip(cid: str, u: Utilizator = Depends(cere_unul("locatar", "admin"))):
+        if not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", cid):
+            raise HTTPException(status_code=404, detail="Clip inexistent")
+        return await prin_proxy(f"/clip/{cid}", u, "locatar")
+
+    # ------------------------------------------------------------ evenimente de la viziune (doar 127.0.0.1)
+
+    @app.post("/intern/viziune", dependencies=[Depends(doar_intern)])
+    async def eveniment_viziune(ev: dict):
+        if not isinstance(ev.get("tip"), str):
+            raise HTTPException(status_code=422, detail="Lipsește tip")
+        await nucleu.eveniment_viziune(ev)
+        return {"ok": True}
+
+    # ------------------------------------------------------------ WebSocket
+
+    @app.websocket("/ws")
+    async def ws(websocket: WebSocket):
+        token = websocket.query_params.get("token")
+        utilizator = tokenuri.verifica(token)
+        if utilizator is None and token is None and display_local(websocket):
+            utilizator = Utilizator(id=None, nume="Display", rol="afisaj")  # display-ul de pe Pi
+        if utilizator is None:
+            db.adauga_jurnal(f"necunoscut ({websocket.client.host if websocket.client else '?'})", "WS /ws",
+                             "refuzat (401)")
+            await websocket.close(code=4401)  # înainte de accept: conexiunea e refuzată
+            return
+        await websocket.accept()
+        client = nucleu.inscrie_ws(websocket, utilizator)
+
+        async def trimite():
+            while True:
+                await websocket.send_json(await client.coada.get())
+
+        expeditor = asyncio.create_task(trimite())
+        try:
+            while True:
+                await websocket.receive_text()  # clientul nu trimite comenzi pe WS
+        except WebSocketDisconnect:
+            pass
+        finally:
+            nucleu.clienti_ws.pop(websocket, None)
+            expeditor.cancel()
+
+    # ------------------------------------------------------------ interfața (ULTIMA: după toate rutele)
+
+    if setari.interfata_dir.is_dir():
+        app.mount("/", StaticFiles(directory=setari.interfata_dir, html=True), name="interfata")
+    else:
+        log.info("Interfața nu e construită (%s): doar API-ul", setari.interfata_dir)
+
+    if setari.cors_origini:  # doar adresele din .env (ex. http://localhost:3000), niciodată "*"
+        app.add_middleware(CORSMiddleware, allow_origins=list(setari.cors_origini),
+                           allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+    app.add_middleware(FaraPrefixApi)
+    return app
+
+
+app = creeaza_app()

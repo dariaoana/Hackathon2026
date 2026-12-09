@@ -98,3 +98,29 @@ I/O de retea sau fisiere si e sigur din mai multe fire. Se accepta ca exceptie.
   Rulati "pip install -r requirements.txt" pe Pi din timp.
 - Venv separat pentru viziune (OpenCV) si pentru backend.
 - CRC-8 (poly 0x07, init 0): identic in firmware, backend si viziune. OK.
+
+================================================================================
+STARE (Daria, ramura feature/backend-integrare)
+================================================================================
+1. REZOLVAT - tacere_maxima = 45 s; dupa deschiderea portului se asteapta 2 s, abia apoi
+   HEARTBEAT + STARE. HEARTBEAT la 5 s. Mesajul "pornire" reseteaza numaratoarea seq.
+2. REZOLVAT - analizeaza() primeste citirile de camera si "sistem"; restul tipurilor nu.
+   "economie":1 se afiseaza, nu se salveaza ca citire si nu e tratat ca defect.
+3. REZOLVAT - docs/protocol.md trimite acum la protocol_arduino_pi.md. arduino_fals.py
+   emite formatul real (camere fara tip, sistem, config, pornire cu seq 0, ack cu motiv
+   si sursa, log/log_sfarsit, mod autonom dupa 15 s fara HEARTBEAT, baterie).
+4. REZOLVAT - comenzile asteapta ack (sursa "pi"; "esp" ignorat) 1 s, o retrimitere.
+   Releul 3 refuzat de backend (409), CLIPESTE doar pe releul 2. ok:0 -> 409 cu motivul.
+   Pana de curent: LOG:CITESTE la revenire si la pornire -> raport_curent -> LOG:STERGE.
+5. REZOLVAT - .env.example: /dev/ttyUSB0. Portul il deschide doar backend-ul;
+   viziunea primeste mesajele la POST /intern/arduino (SURSA_ARDUINO=backend).
+6. REZOLVAT - backend-ul urmeaza docs/protocol_viziune.md: 127.0.0.1:8001,
+   X-Cheie-Interna / CHEIE_INTERNA, /intern/viziune, /intern/fete cu base64,
+   /intern/inrolare, /intern/verifica (cere viu), /intern/alerta, proxy pentru
+   /video/usa, /avatar, /clip. docs/integrare.md rescris.
+7. REZOLVAT - backend-ul foloseste API-ul real al motorului (analizeaza, tick, ...)
+   si listele de mesaje cu tip. Nivelurile info/atentie/urgenta si categoriile noi
+   sunt in docs/api.md.
+8. DE FACUT DE SEBI (viziune/) - numpy<2 nu are wheel pentru Python 3.13. Pe Trixie
+   numpy din apt e 2.x. Recomandare: scos "numpy<2" din viziune/requirements.txt
+   (opencv >= 4.10 merge cu numpy 2). De testat pe Pi din timp.
