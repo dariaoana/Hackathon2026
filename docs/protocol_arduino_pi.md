@@ -131,7 +131,7 @@ mesaje de cameră. Restul camerelor apar singure când se montează senzorii.
 ```
 
 `rfid`: 1 = firmware-ul are cititorul de cartele activ. `sursa_pi`: 1 = există releul care
-mută Pi-ul pe baterie (vezi „Releul de sursă” mai jos). `watchdog_pi`: 1 = Arduino poate
+mută Pi-ul pe baterie (releul 5, vezi „Releul de sursă” mai jos). `watchdog_pi`: 1 = Arduino poate
 reporni Pi-ul prin releul 3 (vezi „Watchdog pentru Pi” mai jos).
 
 Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
@@ -141,11 +141,13 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 ```json
 {"seq":7,"tip":"sistem","curent":1,"baterie":-1,"mod":"normal","pi":1,"esp":1,
  "autonom":0,"alarma":"","apa":0,"apa_blocata":0,"erori":"","incalzire":0,"calib_invalida":0,
- "prag_gaz":330,"relee":"0-1-","watchdog_pi":1,"restart_pi":0,"rfid":1,"crc_gresit":0,"uptime_s":1234}
+ "prag_gaz":330,"relee":"----0","sursa_pi":"retea","sursa_activa":1,"watchdog_pi":1,"restart_pi":0,"rfid":1,
+ "crc_gresit":0,"uptime_s":1234}
 ```
 
 - `mod`: `normal` | `standby` (pe baterie) | `critic` (baterie sub 20%).
 - `autonom`: 1 = Pi-ul nu trimite HEARTBEAT, senzorii neesențiali sunt opriți.
+- `lumini`: luminile pe camere, în ordinea hol, living, bucatarie, baie, dormitor: `1` aprinsă, `0` stinsă, `-` nemontată (ex. `"-1---"`). Pe baterie și când Pi-ul cade se sting și rămân stinse la revenirea curentului.
 - `baterie`: 0–100 sau **-1 = necunoscut** (bateria nu e măsurată încă).
 - `pi`: Arduino primește HEARTBEAT. `esp`: ESP-ul răspunde.
 - `alarma`: alarmele LOCALE active: `gaz`, `co`, `flacara`, separate prin virgulă.
@@ -156,12 +158,12 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
   brute; alarma Arduino e plasa de siguranță.
 - `incalzire`: 1 = MQ-urile se încălzesc (2 min). Între timp alarma folosește pragul
   absolut 750.
-- `relee`: starea reală a releelor 1–4 (`1` = pornit, `0` = oprit, `-` = nu e montat).
+- `relee`: starea reală a releelor 1–5 (`1` = pornit, `0` = oprit, `-` = nu e montat). Releul 5 = comutatorul rețea → baterie: `1` = casa e pe acumulator.
 - `watchdog_pi`: 1 = activ, 0 = oprit cu `WATCHDOG:OFF`. `restart_pi`: câte reporniri la
   rând a făcut fără niciun HEARTBEAT (revine la 0 la primul HEARTBEAT).
 - `rfid`: 1 = cititorul de cartele răspunde, 0 = nelegat / fără 3.3V (verificat la 30 s).
-- `sursa_pi`: `retea` | `baterie`, de unde e alimentat Pi-ul acum. `sursa_activa`: 1 =
-  Pi-ul a cerut comutarea automată (`SURSA:ON`). Apar doar dacă releul de sursă e montat.
+- `sursa_pi`: `retea` | `baterie`, aceeași informație ca releul 5. `sursa_activa`: 1 =
+  Pi-ul a cerut comutarea automată (`SURSA:ON`). Apar doar dacă releul 5 e montat.
 
 ### `tip: "rfid"` (o cartelă apropiată de cititorul de la intrare)
 
@@ -195,7 +197,7 @@ ack-urile cu `"sursa":"esp"`.**
 ```
 
 Valori pentru `motiv`: `alarma_locala_activa`, `standby`, `rezervat`, `releu_inexistent`,
-`apa_detectata`, `autonom` (luminile nu merg fără Pi), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
+`apa_detectata`, `autonom` (luminile nu merg fără Pi), `automat` (RELEU:5), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
 `interzis_esp`, `pi_activ`, `fara_watchdog`, `fara_sursa`.
 Dacă nu vine ack în 1 s, retrimiteți comanda: în timpul citirii unui DHT se pot pierde
 caractere.
@@ -208,7 +210,8 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 | Comandă | Efect |
 |---|---|
 | `HEARTBEAT` | la fiecare **5 s**. Lipsă 15 s → Pi offline, iar ESP-ul pornește pagina de urgență |
-| `RELEU:<1-4>:ON\|OFF` | 1 = ventilator, 2 = lumini, 3 = Pi/display (**refuzat**), 4 = electrovalvă |
+| `RELEU:<1-4>:ON\|OFF` | 1 = ventilator, 2 = lumini (toată casa), 3 = Pi/display (**refuzat**), 4 = electrovalvă. `RELEU:5` (rețea → baterie) e **refuzat** cu `automat`: îl comută doar Arduino |
+| `LUMINA:<CAMERA>:ON\|OFF` | lumina dintr-o singura camera: `LUMINA:LIVING:ON`. Camerele: HOL, LIVING, BUCATARIE, BAIE, DORMITOR. `fara_lumina` daca nu e montata (tabelul `LUMINI` din config.h). Pe baterie: `standby` |
 | `RELEU:2:CLIPESTE` | luminile clipesc (alerte vizuale pentru deficiențe de auz) până la `RELEU:2:OFF` |
 | `BUZZER:ON\|OFF` | buzzerul (acum `ok:0`, `fara_buzzer`, până se montează) |
 | `USA:DESCHIDE` / `USA:INCHIDE` | ușa (acum `fara_usa`) |
@@ -229,13 +232,12 @@ Reguli de siguranță aplicate de Arduino:
 
 ## Releul de sursă (Pi-ul pe baterie)
 
-Un releu separat, înaintea releului 3: NC = alimentatorul de 5V, NO = bateria. Arduino
-măsoară alimentatorul (divizorul de pe A5) la fiecare trecere prin buclă și, la prima
-citire sub prag, mută Pi-ul pe baterie. Înapoi pe alimentator după 3 s de tensiune
-stabilă. După 45 s pe baterie, releul 3 taie Pi-ul și releul de sursă se eliberează.
-Comutarea durează zeci de ms: fără un condensator mare pe 5V-ul Pi-ului, Pi 4 poate
-reporni o dată. Se montează cu `DETECTIE_CURENT 1` și `SURSA_PI_MONTATA = true`, iar Arduino
-comută abia după ce Pi-ul trimite `SURSA:ON`. Dacă Pi-ul trimite `SURSA:OFF` cât e pe baterie,
+Releul 5 (`RELEU:5`, D3): NC = sursa de la rețea, NO = acumulatorul, COM = Pi-ul și ceilalți
+consumatori protejați. Arduino măsoară sursa de la rețea (divizorul de pe A5) la fiecare
+trecere prin buclă și, la prima citire sub prag, trece pe acumulator. Înapoi pe rețea după
+3 s de tensiune stabilă. Comutarea durează zeci de ms: fără un condensator mare pe 5V-ul
+Pi-ului, Pi 4 poate reporni o dată. Cere `DETECTIE_CURENT 1`, iar Arduino comută abia
+după ce Pi-ul trimite `SURSA:ON`. Dacă Pi-ul trimite `SURSA:OFF` cât e pe baterie,
 rămâne pe baterie până revine rețeaua (nu-l lasă fără curent).
 
 ## Watchdog pentru Pi

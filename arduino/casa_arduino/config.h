@@ -38,9 +38,9 @@
 const DefSenzor SENZORI[] = {
   //  tip        camera     pin  montat
   // ================= MONTATE ACUM =================
-  { S_DHT22,   LIVING,     4,  true  },
+  { S_DHT22,   LIVING,    A1,  true  },   // !!! albastru = S_DHT11
   { S_MQ2,     BUCATARIE, A0,  true  },
-  { S_PIR,     BAIE,      43,  true  },   // baie = detectarea căderii (demo pas 3)
+  { S_PIR,     BAIE,      A2,  true  },   // baie = detectarea căderii (demo pas 3)
 
   // ============ PLACEHOLDER: pune true când îl montezi ============
   // temperatură / umiditate în fiecare cameră
@@ -56,12 +56,12 @@ const DefSenzor SENZORI[] = {
   // gaz: al doilea senzor în bucătărie = redundanță
   { S_MQ2,     BUCATARIE, A8,  false },
   // monoxid de carbon (MQ-7): bucătărie + dormitor (sobe, centrală)
-  { S_MQ7,     BUCATARIE, A1,  false },
+  { S_MQ7,     BUCATARIE, A9,  false },   // A1 e DHT-ul montat
   { S_MQ7,     DORMITOR,  A7,  false },
   // flacără
   { S_FLACARA, BUCATARIE, 45,  false },
   // calitatea aerului
-  { S_MQ135,   LIVING,    A2,  false },
+  { S_MQ135,   LIVING,   A10,  false },   // A2 e PIR-ul montat
   // inundație
   { S_APA,     BAIE,      A4,  false },
   // prezență în pat (persoane imobilizate)
@@ -76,12 +76,20 @@ const uint8_t NR_SENZORI = sizeof(SENZORI) / sizeof(SENZORI[0]);
 // canalul 2 pe contactul NC -> Pi + display (dacă Arduino se resetează,
 // releul se relaxează și Pi-ul RĂMÂNE alimentat).
 const bool RELEU_ACTIV_LOW = true;   // modulele albastre: LOW = acționat
+// Montat ACUM: un singur releu, pe D3 = comutatorul retea -> baterie (RELEU:5).
+//   COM = consumatorii protejati (Pi-ul), NC = sursa de la retea, NO = acumulatorul.
+//   In repaus casa e pe retea; la pana de curent Arduino actioneaza releul -> baterie;
+//   cand curentul revine (stabil SURSA_PI_REVENIRE_MS) comuta inapoi.
+//   Are nevoie de DETECTIE_CURENT 1 si de ordinul Pi-ului (SURSA:ON, master-slave).
+//   Daca releul vostru e pe alt pin, schimbati DOAR numarul 3 de mai jos.
+// Restul: placeholdere. Un releu nou = pinul lui + "true" la montat.
 const DefReleu RELEE[NR_FUNCTII] = {
   //  pin  peNC   initial montat
-  {  22,  false, false,  true  },   // RELEU:1  ventilator     (canalul 1, NO)
-  {  24,  false, false,  false },   // RELEU:2  lumini         (placeholder)
-  {  23,  true,  true,   true  },   // RELEU:3  Pi + display   (canalul 2, NC)
-  {  25,  false, true,   false },   // RELEU:4  electrovalvă   (placeholder)
+  {  28,  false, false,  false },   // RELEU:1  ventilator     (placeholder)
+  {  24,  false, false,  false },   // RELEU:2  lumini, toata casa (placeholder; alertele vizuale)
+  {  23,  true,  true,   false },   // RELEU:3  Pi + display   (placeholder, pe NC)
+  {  25,  false, true,   false },   // RELEU:4  electrovalva   (placeholder)
+  {   3,  false, false,  true  },   // RELEU:5  retea -> baterie (MONTAT, automat)
 };
 
 // ---------------------------------------------------------------------
@@ -94,9 +102,26 @@ const int8_t PIN_LED_GALBEN = 31; const bool LED_GALBEN_MONTAT = false;
 const int8_t PIN_LED_VERDE = 32; const bool LED_VERDE_MONTAT = false;
 // LED alb la intrare (prin tranzistor sau releu): îl aprinde PIR-ul din hol,
 // soneria sau camera (Persoana 4) când e prea întuneric pentru recunoașterea feței.
+// LUMINILE: tabel ca cel de senzori. O lumina noua = un rand (camera, pin, true).
+// Oricate lumini pe camera: LUMINA:<CAMERA>:ON|OFF (ex. LUMINA:LIVING:ON) le comanda
+// pe toate din camera. Se sting singure pe baterie si cand Pi-ul cade.
+const bool LUMINA_ACTIV_LOW = true;   // modul de relee albastru: LOW = aprins
+const DefLumina LUMINI[] = {
+  //  camera     pin  montat
+  { HOL,        33,  false },   // plafoniera hol
+  { LIVING,     34,  false },   // plafoniera living
+  { BUCATARIE,  35,  false },   // plafoniera bucatarie
+  { BAIE,       36,  false },   // plafoniera baie
+  { DORMITOR,   37,  false },   // plafoniera dormitor
+  // a doua lumina in aceeasi camera = redundanta / zone diferite
+  { LIVING,     38,  false },   // lampa de lectura (living)
+  { BUCATARIE,  39,  false },   // banda LED sub blat (bucatarie)
+  { DORMITOR,   29,  false },   // veioza (dormitor)
+};
+const uint8_t NR_LUMINI = sizeof(LUMINI) / sizeof(LUMINI[0]);
 const int8_t PIN_LUMINA_INTRARE = 27; const bool LUMINA_INTRARE_MONTATA = false;
 const int8_t PIN_SONERIE = 2;   const bool SONERIE_MONTATA = false;  // buton la GND
-const int8_t PIN_USA = 3;       const bool USA_MONTATA = false;      // servo SG90
+const int8_t PIN_USA = 9;       const bool USA_MONTATA = false;      // servo SG90 (D3 e releul de baterie)
 #define USA_CU_SERVO 1             // 0 = releu/electromagnet pe PIN_USA
 const int8_t PIN_CURENT = A5;      // divizor 10k/10k pe 5V de la rețea
 const int8_t PIN_BATERIE = A6;     // divizor 10k/10k pe acumulator
@@ -134,21 +159,15 @@ const bool          TAIE_PI_LA_STANDBY = true;
 const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
 
 // ---------------------------------------------------------------------
-// MUTAREA PI-ULUI PE BATERIE (un releu SEPARAT, înaintea releului 3)
+// COMUTATORUL RETEA -> BATERIE (RELEU:5, în tabelul de relee de mai sus)
 // ---------------------------------------------------------------------
-//   alimentator 5V -> NC ┐
-//                        ├ COM -> releul 3 (NC) -> Pi
-//   baterie 5V     -> NO ┘
-// Cere DETECTIE_CURENT 1 (divizorul de pe A5 măsoară ALIMENTATORUL, nu bateria).
-// La prima citire sub PRAG_CADERE_MV, Pi-ul trece pe baterie; înapoi pe
-// alimentator după SURSA_PI_REVENIRE_MS de tensiune stabilă.
-// Comutarea durează ~10-30 ms: fără un condensator mare pe 5V-ul Pi-ului
-// (supercondensator ~0.5 F), Pi 4 poate reporni o dată. Sistemul își revine singur.
-// Releul nu se comandă prin RELEU:<n>.
+// Divizorul de pe A5 măsoară sursa de la REȚEA (înainte de releu), nu bateria.
+// La prima citire sub PRAG_CADERE_MV trece pe baterie (verificat la fiecare tură
+// de loop); înapoi pe rețea după SURSA_PI_REVENIRE_MS de tensiune stabilă.
+// Comutarea durează ~10-100 ms: fără un condensator mare pe 5V (supercondensator
+// ~0.5 F), Pi 4 poate reporni o dată. Sistemul își revine singur.
 // MASTER-SLAVE: comutarea e OPRITĂ până când Pi-ul trimite SURSA:ON (la conectare).
 // Arduino ține minte ultimul ordin în EEPROM (rămâne valabil și după un reset).
-const bool   SURSA_PI_MONTATA = false;
-const int8_t PIN_SURSA_PI     = 28;
 const unsigned long SURSA_PI_REVENIRE_MS = 3000;
 
 // ---------------------------------------------------------------------

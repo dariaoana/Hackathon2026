@@ -23,35 +23,42 @@ MONTAT ACUM (pune pinii reali în config.h dacă i-ați legat altfel)
 --------------------------------------------------------------------
  Ce                          | Pin | Cameră     | Note
 -----------------------------|-----|------------|---------------------------------
- DHT (temp + umiditate)      | D4  | living     | albastru = DHT11 -> schimbă în config.h
+ DHT (temp + umiditate)      | A1  | living     | albastru = DHT11 -> schimbă în config.h
  MQ-2 (gaz, ieșirea AO)      | A0  | bucatarie  | + rezistență 100k de la A0 la GND
- PIR (mișcare)               | D43 | baie       | detectarea căderii (demo pas 3)
- Releu canal 1 -> VENTILATOR | D22 | bucatarie  | consumatorul pe contactul NO
- Releu canal 2 -> Pi+DISPLAY | D23 | -          | consumatorul pe contactul NC
+ PIR (mișcare)               | A2  | baie       | detectarea căderii (demo pas 3)
+ Releu RETEA -> BATERIE      | D3  | -          | RELEU:5, automat: COM = consumatori,
+                             |     |            | NC = retea, NO = acumulator
  LED de stare                | D13 | -          | LED-ul de pe placă
 
- De ce canalul 2 pe NC: dacă Arduino se resetează, releul se relaxează
- și Pi-ul rămâne alimentat. Până aveți UPS și detecția de curent,
- releul 2 stă mereu în repaus, deci nu deranjează nimic.
+ Releul retea -> baterie: in repaus (NC) casa e pe retea. La pana de curent
+ Arduino il actioneaza (NO = acumulatorul); la revenirea curentului (stabil 3 s)
+ comuta inapoi. Doar dupa ordinul Pi-ului (SURSA:ON) si cu DETECTIE_CURENT 1.
+ Daca Arduino se reseteaza, releul se relaxeaza -> retea (sigur).
+ Are nevoie de DETECTIE_CURENT 1 (divizorul pe A5); pana atunci sta in repaus.
+ Daca releul vostru e pe alt pin: schimbati 22 in config.h, tabelul RELEE.
 
 --------------------------------------------------------------------
 REZERVAT PENTRU SENZORII VIITORI (rândurile cu "false" din config.h)
 --------------------------------------------------------------------
  Ce                      | hol | living | bucatarie | baie | dormitor
 -------------------------|-----|--------|-----------|------|---------
- DHT (temp + umiditate)  | D5  | D4 *   | D6        | D7   | D8
- PIR (mișcare)           | D40 | D41    | D42       | D43 *| D44
+ DHT (temp + umiditate)  | D5  | A1 *   | D6        | D7   | D8
+ PIR (mișcare)           | D40 | D41    | D42       | A2 * | D44
  MQ-2 (gaz)              |     |        | A0 * + A8 |      |
- MQ-7 (CO)               |     |        | A1        |      | A7
+ MQ-7 (CO)               |     |        | A9        |      | A7
  Flacără (DO)            |     |        | D45       |      |
- MQ-135 (aer)            |     | A2     |           |      |
+ MQ-135 (aer)            |     | A10    |           |      |
  Apă (S)                 |     |        |           | A4   |
  FSR pat                 |     |        |           |      | A3
                                                       * = montat acum
 
  Alte ieșiri / intrări rezervate:
-   D2  buton sonerie (la GND)      D3  servo ușă
-   D24 releu lumini                D25 releu electrovalvă
+   D2  buton sonerie (la GND)      D9  servo ușă
+   D28 releu ventilator            D23 releu Pi+display (pe NC)
+   D24 releu lumini (toata casa)   D25 releu electrovalvă
+   LUMINI pe camere (tabelul LUMINI din config.h, oricate pe camera):
+     D33 hol   D34 living   D35 bucatarie   D36 baie   D37 dormitor
+     D38 lampa lectura living   D39 banda LED bucatarie   D29 veioza dormitor
    D26 buzzer activ                D30/D31/D32 LED roșu/galben/verde
    D27 LED alb la intrare (prin tranzistor) - pentru camera Persoanei 4;
        se aprinde 30 s la PIR hol, la sonerie sau la LUMINA:INTRARE:ON
@@ -76,14 +83,13 @@ CITITOR RFID (MFRC522 / RC522) - cartela de la intrare
  Dacă modulul nu răspunde, "sistem" are "rfid":0.
 
 --------------------------------------------------------------------
-RELEUL DE SURSĂ PENTRU PI (alimentator / baterie) - opțional
+RELEUL RETEA -> BATERIE (RELEU:5, D3) - cablaj
 --------------------------------------------------------------------
- D28 -> un canal de releu SEPARAT (nu canalul releului 3).
-   alimentator 5V -> NC ┐
-                        ├ COM -> releul 3 (NC) -> Pi
-   baterie 5V     -> NO ┘
- Divizorul 10k/10k de pe A5 se pune pe ALIMENTATOR (înainte de releu).
- În config.h: DETECTIE_CURENT 1 și SURSA_PI_MONTATA = true.
+   sursa 5V de la retea -> NC ┐
+                              ├ COM -> Pi (și alți consumatori protejați)
+   acumulator 5V        -> NO ┘
+ Divizorul 10k/10k de pe A5 se pune pe SURSA DE LA REȚEA (înainte de releu).
+ În config.h: DETECTIE_CURENT 1. Comutarea pornește la SURSA:ON de la Pi.
  Recomandat: un condensator mare (supercondensator ~0.5 F, 5.5V) între
  COM și GND, ca Pi 4 să nu repornească în cele ~10-100 ms de comutare.
  Doar 5V! Nu treceți 230V prin modulul de relee.

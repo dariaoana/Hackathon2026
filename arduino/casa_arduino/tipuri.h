@@ -26,7 +26,8 @@ enum TipSenzor : uint8_t {
 };
 
 // Funcțiile releelor. Numărul din comanda RELEU:<n> = funcția + 1.
-enum FunctieReleu : uint8_t { R_VENTILATOR = 0, R_LUMINI, R_PI_DISPLAY, R_VALVA, NR_FUNCTII };
+// R_BATERIE (RELEU:5) = comutatorul retea -> baterie: il comanda DOAR Arduino, la pana de curent.
+enum FunctieReleu : uint8_t { R_VENTILATOR = 0, R_LUMINI, R_PI_DISPLAY, R_VALVA, R_BATERIE, NR_FUNCTII };
 
 // De unde vine o comandă.
 enum Sursa : uint8_t { SURSA_PI = 0, SURSA_ESP };
@@ -53,6 +54,14 @@ struct DefSenzor {
   uint8_t camera;
   int8_t pin;
   bool montat;   // false = loc rezervat (placeholder) pentru un senzor viitor
+};
+
+// Un rand din tabelul de lumini din config.h. O camera poate avea oricate lumini:
+// LUMINA:<CAMERA>:ON|OFF le aprinde/stinge pe toate.
+struct DefLumina {
+  uint8_t camera;
+  int8_t pin;
+  bool montat;
 };
 
 // Un rând din tabelul de relee din config.h (poziția = funcția)

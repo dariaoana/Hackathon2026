@@ -164,3 +164,13 @@ def test_arduino_fals_trimite_cartela_la_sonerie():
         port.close()
     finally:
         a.opreste()
+
+
+def test_arduino_fals_releul_5_e_automat():
+    from simulator.arduino_fals import ArduinoFals
+    casa = Casa("pana_curent", seed=1)
+    arduino = ArduinoFals(casa)
+    assert casa.comanda("RELEU:5:ON")["motiv"] == "automat"
+    casa.comanda("SURSA:ON")
+    casa.pas(20)  # pana de curent
+    assert arduino.mesaj_sistem()["relee"][4] == "1"

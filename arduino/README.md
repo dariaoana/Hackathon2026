@@ -49,12 +49,13 @@ watchdog-ul și comutarea pe baterie sunt oprite până când Pi-ul trimite `WAT
 `SURSA:ON` (backend-ul le trimite la fiecare conectare). Ordinul rămâne în EEPROM.
 Pe o placă nouă sau după ștergerea EEPROM-ului, ambele sunt oprite.
 
-## Releul de sursă: Pi-ul pe baterie
+## Comutatorul rețea → baterie (RELEU:5, D3)
 
-Un releu separat (D28) mută Pi-ul de pe alimentator pe baterie când cade curentul și înapoi
-după 3 s de tensiune stabilă. Se pune înaintea releului 3, care îl taie după 45 s pe baterie.
-Cablajul e în `docs/pini.txt`. Se activează cu `DETECTIE_CURENT 1` (după montarea divizorului
-pe alimentator) și `SURSA_PI_MONTATA = true`, apoi pornește la `SURSA:ON` de la Pi.
+Releul montat mută consumatorii (Pi-ul) de pe rețea pe acumulator când cade curentul și
+înapoi după 3 s de tensiune stabilă. Arduino verifică tensiunea la fiecare tură de `loop()`
+și comută din prima citire sub prag. Cablajul e în `docs/pini.txt`. Merge cu
+`DETECTIE_CURENT 1` (după montarea divizorului pe sursa de la rețea) și pornește la
+`SURSA:ON` de la Pi. `RELEU:5` dat manual e refuzat (`automat`).
 `sistem` arată `"sursa_pi":"retea"|"baterie"` și `"sursa_activa"`.
 
 Limită: comutarea durează 10–100 ms. Fără un supercondensator pe 5V-ul Pi-ului, Pi 4 poate
@@ -97,7 +98,7 @@ Test rapid: Serial Monitor (115200), scrie `HEARTBEAT`, apropie o cartelă → a
 4. Serial Monitor (115200, „Newline”) pe Mega: vezi mesajele și poți scrie comenzi
    (`STARE`, `RELEU:1:ON`).
 
-Compilat și verificat: Mega 10% flash / 37% RAM (cu RFID și watchdog; 11% cu releul de sursă), ESP 28% flash / 38% RAM.
+Compilat și verificat: Mega 11% flash / 38% RAM (RFID, watchdog, releul de baterie, lumini), ESP 28% flash / 38% RAM.
 
 ## Primul lucru de verificat pe placa voastră
 
@@ -110,6 +111,21 @@ Compilat și verificat: Mega 10% flash / 37% RAM (cu RFID și watchdog; 11% cu r
 
 La pornire, linia `config` arată ce e montat, iar `config_gresita` arată pinii folosiți
 de două ori.
+
+## Releele si luminile (scalabil: un rand in tabel)
+
+| Ce | Pin | Stare |
+|---|---|---|
+| **Comutator retea -> baterie** (`RELEU:5`) | D3 | **MONTAT**. NC = retea, NO = acumulator, COM = consumatorii. Arduino il actioneaza la pana de curent (cu `DETECTIE_CURENT 1`, dupa `SURSA:ON` de la Pi) |
+| Ventilator (`RELEU:1`) | D28 | placeholder |
+| Lumini toata casa (`RELEU:2`, alerte vizuale) | D24 | placeholder |
+| Pi + display (`RELEU:3`, pe NC) | D23 | placeholder |
+| Electrovalva (`RELEU:4`) | D25 | placeholder |
+| Lumini pe camere (`LUMINA:<CAMERA>:ON`) | D33-D39, D29 | 8 placeholdere: cate una pe camera + lampa living, banda LED bucatarie, veioza dormitor |
+
+O lumina noua: un rand `{ CAMERA, pin, true }` in tabelul `LUMINI` din `config.h`. Oricate
+lumini pe camera; comanda le aprinde pe toate. Un releu nou: pinul + `true` in `RELEE`.
+Interfata si pagina ESP le preiau singure din mesajele `config` si `sistem`.
 
 ## Cum adaugi un senzor nou
 
