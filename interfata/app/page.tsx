@@ -54,6 +54,7 @@ export default function Acasa() {
               arataValori={valori}
               lumini={Object.fromEntries(CAMERE.map((c) => [c, luminaPornita(stare.sistem, c)]))}
               onCameraUsa={deschideCameraUsa}
+              usaDeschisa={stare.camere.hol.usa === true}
             />
           </div>
         </Card>

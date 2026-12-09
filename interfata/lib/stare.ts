@@ -62,6 +62,7 @@ function citire(s: StareCasa, m: Mesaj, acum: number): StareCasa {
     eroare: typeof m.eroare === 'string' && m.eroare ? m.eroare : Array.isArray(m.eroare) ? m.eroare.join(',') : undefined,
     economie: m.economie === 1,
     ultimaMiscare: m.pir === 1 ? acum : v.ultimaMiscare,
+    usa: m.usa === 1 ? true : m.usa === 0 ? false : v.usa,
     actualizat: acum,
   };
   // istoric pentru grafic: un punct la 30 s

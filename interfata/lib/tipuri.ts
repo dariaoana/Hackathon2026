@@ -34,6 +34,7 @@ export interface StareCamera {
   eroare?: string;
   economie?: boolean;
   ultimaMiscare?: number;   // ms
+  usa?: boolean;            // doar holul: usa de la intrare deschisa (Arduino, "usa":1)
   actualizat?: number;      // ms, ultima citire de la Arduino
   culoareMotor: Culoare;    // din mesajul stare_camera al motorului
   scor: number;
