@@ -20,7 +20,7 @@ export default function Alerte() {
         {active.map((a) => (
           <Card key={a.id} className="space-y-3 p-3">
             <CardAlerta a={a} />
-            <div className="flex items-center justify-between px-1 text-xs text-piatra/60">
+            <div className="flex items-center justify-between px-1 text-xs text-estompat">
               <span>{a.camera ? NUME_CAMERA[a.camera] : 'Casa'} · {ora(a.timp)}</span>
               {!a.confirmata && <button type="button" className={`${btnPrimar} min-h-11`} onClick={() => confirma(a.id)}>Sunt bine</button>}
             </div>
@@ -29,22 +29,22 @@ export default function Alerte() {
       </section>
 
       <Card className="p-5">
-        <h2 className="mb-3 font-mono text-[10px] uppercase tracking-[0.18em] text-piatra/55">Istoric (sesiunea curenta)</h2>
+        <h2 className="mb-3 font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Istoric (sesiunea curenta)</h2>
         {!sesiune ? (
-          <p className="text-sm text-piatra/60">Deblocati ca sa vedeti istoricul.</p>
+          <p className="text-sm text-estompat">Deblocati ca sa vedeti istoricul.</p>
         ) : stare.istoric.length === 0 ? (
-          <p className="text-sm text-piatra/60">Nicio alerta rezolvata.</p>
+          <p className="text-sm text-estompat">Nicio alerta rezolvata.</p>
         ) : (
-          <ul className="divide-y divide-crem/[.05]">
+          <ul className="divide-y divide-scris/[.05]">
             {stare.istoric.map((a) => (
               <li key={a.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                 <div className="min-w-0">
                   <span className="block font-medium">{TITLU[a.regula] ?? a.regula}</span>
-                  <span className="block truncate text-xs text-piatra/60">{a.mesaj}</span>
+                  <span className="block truncate text-xs text-estompat">{a.mesaj}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Pill ton={a.nivel === 'urgenta' ? 'alerta' : a.nivel === 'atentie' ? 'atentie' : 'neutru'}>{a.nivel}</Pill>
-                  <span className="font-mono text-[11px] text-piatra/55">{ora(a.timp)}–{a.rezolvata ? ora(a.rezolvata) : ''}</span>
+                  <span className="font-mono text-[11px] text-estompat">{ora(a.timp)}–{a.rezolvata ? ora(a.rezolvata) : ''}</span>
                 </div>
               </li>
             ))}

@@ -22,31 +22,31 @@ export default function Jurnal() {
     <div className="aparitie space-y-4">
       <Titlu eticheta="Jurnal de acces" titlu="Cine, ce, cand"
         dreapta={<button type="button" className={btnSecundar} onClick={verifica}>Verifica integritatea</button>} />
-      {rezultat && <p role="status" className={`text-sm ${rezultat.startsWith('Lant intact') ? 'text-salvie-deschis' : 'text-accent'}`}>{rezultat}</p>}
+      {rezultat && <p role="status" className={`text-sm ${rezultat.startsWith('Lant intact') ? 'text-primar' : 'text-accent'}`}>{rezultat}</p>}
       <Card className="overflow-x-auto p-2">
         {jurnal.length === 0 ? (
-          <p className="p-4 text-sm text-piatra/60">Nicio intrare inca.</p>
+          <p className="p-4 text-sm text-estompat">Nicio intrare inca.</p>
         ) : (
           <table className="w-full text-left text-sm">
-            <thead className="font-mono text-[10px] uppercase tracking-wider text-piatra/55">
+            <thead className="font-mono text-[10px] uppercase tracking-wider text-estompat">
               <tr><th className="p-2">#</th><th className="p-2">Cand</th><th className="p-2">Cine</th><th className="p-2">Ce</th><th className="p-2">Rezultat</th><th className="hidden p-2 md:table-cell">Hash</th></tr>
             </thead>
-            <tbody className="divide-y divide-crem/[.05]">
+            <tbody className="divide-y divide-scris/[.05]">
               {[...jurnal].reverse().map((e) => (
                 <tr key={e.id}>
-                  <td className="p-2 font-mono text-xs text-piatra/55">{e.id}</td>
+                  <td className="p-2 font-mono text-xs text-estompat">{e.id}</td>
                   <td className="p-2 font-mono text-xs">{new Date(e.timp).toLocaleTimeString('ro-RO')}</td>
                   <td className="p-2">{e.cine}</td>
                   <td className="p-2">{e.ce}</td>
                   <td className="p-2"><Pill ton={e.rezultat === 'permis' ? 'ok' : 'alerta'}>{e.rezultat}</Pill></td>
-                  <td className="hidden p-2 font-mono text-[10px] text-piatra/45 md:table-cell">{e.hash.slice(0, 12)}...</td>
+                  <td className="hidden p-2 font-mono text-[10px] text-estompat/80 md:table-cell">{e.hash.slice(0, 12)}...</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </Card>
-      <p className="text-[11px] text-piatra/45">Fiecare intrare contine hash-ul (SHA-256) celei anterioare: o intrare modificata sau stearsa rupe lantul.</p>
+      <p className="text-[11px] text-estompat/80">Fiecare intrare contine hash-ul (SHA-256) celei anterioare: o intrare modificata sau stearsa rupe lantul.</p>
     </div>
   );
 }

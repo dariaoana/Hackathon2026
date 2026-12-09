@@ -9,11 +9,11 @@ import { Card, Pill, Titlu, Toggle, btnPrimar } from '@/components/ui';
 
 function Dispozitiv({ nume, detaliu, pornit, icon, children }: { nume: string; detaliu: string; pornit?: boolean; icon: ReactNode; children: ReactNode }) {
   return (
-    <Card className={`flex items-center gap-4 p-4 transition-colors ${pornit ? 'border-salvie/30' : ''}`}>
-      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${pornit ? 'bg-salvie/20 text-salvie-deschis' : 'bg-fond/70 text-piatra/60'}`}>{icon}</span>
+    <Card className={`flex items-center gap-4 p-4 transition-colors ${pornit ? 'border-ok/30' : ''}`}>
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${pornit ? 'bg-ok/20 text-primar' : 'bg-fond/70 text-estompat'}`}>{icon}</span>
       <div className="min-w-0 flex-1">
         <span className="block font-semibold">{nume}</span>
-        <span className="text-xs text-piatra/60">{detaliu}</span>
+        <span className="text-xs text-estompat">{detaliu}</span>
       </div>
       {children}
     </Card>
@@ -40,7 +40,7 @@ export default function Dispozitive() {
 
       {camereCuLumina.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-piatra/55">Lumini</h2>
+          <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Lumini</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {camereCuLumina.map((c) => {
               const on = luminaPornita(stare.sistem, c);
@@ -56,7 +56,7 @@ export default function Dispozitive() {
       )}
 
       <section className="space-y-2">
-        <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-piatra/55">Casa</h2>
+        <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Casa</h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {(releuMontat(relee, RELEU.ventilator) || stare.sursa === 'simulator') && (
             <Dispozitiv nume="Ventilator" detaliu={alarma ? 'pornit automat (alarma de gaz)' : v ? 'pornit' : 'oprit'} pornit={v} icon={<Ic d={<><circle cx="12" cy="12" r="2" /><path d="M12 10c0-4 1-7 4-7s2 5-2 7M14 12c4 0 7 1 7 4s-5 2-7-2M12 14c0 4-1 7-4 7s-2-5 2-7M10 12c-4 0-7-1-7-4s5-2 7 2" /></>} />}>
@@ -84,7 +84,7 @@ export default function Dispozitive() {
           </Dispozitiv>
         </div>
       </section>
-      <p className="text-[11px] text-piatra/45">
+      <p className="text-[11px] text-estompat/80">
         Arduino are ultimul cuvant: in timpul unei alarme de gaz ventilatorul nu poate fi oprit; la pana de curent
         luminile si apa se opresc si luminile raman stinse cand revine curentul. Ventilatorul ramane activ (siguranta).
       </p>

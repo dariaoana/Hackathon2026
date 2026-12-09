@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import Aplicatie from '@/components/Aplicatie';
-import { SCRIPT_KIOSK } from '@/lib/kiosk';
+import { SCRIPT_KIOSK, SCRIPT_PORNIT, SCRIPT_TEMA } from '@/lib/kiosk';
 import './globals.css';
 
 const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
@@ -15,8 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#252422',
-  colorScheme: 'dark',
+  themeColor: '#f7f3ea',   // il schimba lib/tema.tsx cand tema e intunecata
   // ecranul de 7" (800x480) ruleaza in kiosk; blocam zoom-ul accidental
   width: 'device-width',
   initialScale: 1,
@@ -27,10 +26,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ro" translate="no" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <head>
-        {/* modul kiosk inainte de prima afisare: fara bara de scroll nici o clipa */}
-        <script dangerouslySetInnerHTML={{ __html: SCRIPT_KIOSK }} />
+        {/* inainte de prima afisare: tema, luminozitatea, modul kiosk, ecranul de pornire */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA + SCRIPT_KIOSK + SCRIPT_PORNIT }} />
       </head>
-      <body className="min-h-full select-none bg-fond font-sans text-crem">
+      <body className="min-h-full select-none font-sans text-scris">
         <Aplicatie>{children}</Aplicatie>
       </body>
     </html>

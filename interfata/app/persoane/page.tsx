@@ -24,10 +24,10 @@ function ScanareFata({ l, onGata }: { l: Locatar; onGata: () => void }) {
       <Card className="w-full max-w-2xl p-4 sm:p-5">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Scanare fata: {l.nume}</h2>
-          {faza !== 'scanez' && <button type="button" onClick={onGata} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-piatra/60">✕</button>}
+          {faza !== 'scanez' && <button type="button" onClick={onGata} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-estompat">✕</button>}
         </div>
         {!stare.viziune.disponibil ? (
-          <p className="mt-4 text-sm text-piatra/75">Scanarea merge doar pe ecranul casei, cu camera Raspberry Pi-ului.</p>
+          <p className="mt-4 text-sm text-estompat">Scanarea merge doar pe ecranul casei, cu camera Raspberry Pi-ului.</p>
         ) : (
           <>
             <div className="mx-auto mt-2 grid aspect-[4/3] h-[34vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond">
@@ -36,21 +36,21 @@ function ScanareFata({ l, onGata }: { l: Locatar; onGata: () => void }) {
             </div>
             {faza === 'start' && (
               <>
-                <p className="mt-3 text-sm text-piatra/80">
+                <p className="mt-3 text-sm text-estompat">
                   {l.nume} sta singur in fata camerei, cu lumina pe fata. In timpul scanarii (cel mult 25 s)
                   intoarce usor capul stanga-dreapta. Se pastreaza doar 512 numere criptate, nicio poza.
                 </p>
-                <label className="mt-3 flex items-start gap-3 rounded-xl bg-fond/50 p-3 text-xs text-piatra/80">
-                  <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#a4ac86]" checked={acord} onChange={(e) => setAcord(e.target.checked)} />
+                <label className="mt-3 flex items-start gap-3 rounded-xl bg-fond/50 p-3 text-xs text-estompat">
+                  <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--c-ok)]" checked={acord} onChange={(e) => setAcord(e.target.checked)} />
                   {l.nume} isi da acordul (GDPR) pentru recunoasterea faciala in aceasta casa si poate cere oricand stergerea.
                 </label>
                 <button type="button" className={`${btnPrimar} mt-3 w-full`} disabled={!acord} onClick={porneste}>Porneste scanarea</button>
               </>
             )}
-            {faza === 'scanez' && <p className="mt-3 animate-pulse text-center text-base text-nisip">Scanez... priviti camera si intoarceti usor capul.</p>}
+            {faza === 'scanez' && <p className="mt-3 animate-pulse text-center text-base text-atentie-scris">Scanez... priviti camera si intoarceti usor capul.</p>}
             {faza === 'gata' && rezultat && (
               <>
-                <p className={`mt-3 text-sm ${rezultat.ok ? 'text-salvie-deschis' : 'text-accent'}`}>{rezultat.mesaj}</p>
+                <p className={`mt-3 text-sm ${rezultat.ok ? 'text-primar' : 'text-accent'}`}>{rezultat.mesaj}</p>
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {!rezultat.ok && <button type="button" className={btnPrimar} onClick={porneste}>Incearca din nou</button>}
                   <button type="button" className={btnSecundar} onClick={onGata}>Gata</button>
@@ -76,10 +76,10 @@ function CardPersoana({ l }: { l: Locatar }) {
   return (
     <Card className="flex flex-col gap-3 p-5">
       <div className="flex items-center gap-3">
-        <span className="grid h-12 w-12 place-items-center rounded-full bg-nisip text-lg font-bold text-fond">{l.nume.slice(0, 1)}</span>
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-secundar text-lg font-bold text-pe-primar">{l.nume.slice(0, 1)}</span>
         <div className="min-w-0 flex-1">
-          <span className="block font-semibold">{l.nume}{l.varsta ? <span className="font-normal text-piatra/60">, {l.varsta} ani</span> : null}</span>
-          <span className="text-xs text-piatra/60">{l.rol}{camera ? ` · acum in ${NUME_CAMERA[camera].toLowerCase()}` : ''}</span>
+          <span className="block font-semibold">{l.nume}{l.varsta ? <span className="font-normal text-estompat">, {l.varsta} ani</span> : null}</span>
+          <span className="text-xs text-estompat">{l.rol}{camera ? ` · acum in ${NUME_CAMERA[camera].toLowerCase()}` : ''}</span>
         </div>
         {areFata ? <Pill ton="ok">fata inregistrata</Pill> : <Pill ton="gri">fara fata</Pill>}
       </div>
@@ -88,11 +88,11 @@ function CardPersoana({ l }: { l: Locatar }) {
       )}
       {vedeMedical ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-fond/60 p-3 text-xs">
-          <dt className="text-piatra/55">Afectiuni</dt><dd>{l.afectiuni || '–'}</dd>
-          <dt className="text-piatra/55">Contact urgenta</dt><dd>{l.contact || '–'}</dd>
+          <dt className="text-estompat">Afectiuni</dt><dd>{l.afectiuni || '–'}</dd>
+          <dt className="text-estompat">Contact urgenta</dt><dd>{l.contact || '–'}</dd>
         </dl>
       ) : (
-        <p className="text-xs text-piatra/45">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
+        <p className="text-xs text-estompat/80">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
       )}
       {vedeMedical && (
         <div className="flex flex-wrap gap-2">
@@ -110,7 +110,7 @@ function CardPersoana({ l }: { l: Locatar }) {
             <button type="button" className={btnSecundar} onClick={() => setConfirm(false)}>Anuleaza</button>
           </div>
         ) : (
-          <button type="button" className="self-start text-xs text-piatra/60 underline-offset-2 hover:text-accent hover:underline" onClick={() => setConfirm(true)}>
+          <button type="button" className="self-start text-xs text-estompat underline-offset-2 hover:text-accent hover:underline" onClick={() => setConfirm(true)}>
             Sterge datele {sesiune?.id === l.id ? 'mele' : 'persoanei'} (profil, fata, inregistrari)
           </button>
         )
@@ -152,17 +152,17 @@ function Adauga({ onGata }: { onGata: () => void }) {
             const on = cat.includes(k);
             return (
               <button key={k} type="button" aria-pressed={on} onClick={() => setCat((c) => (on ? c.filter((x) => x !== k) : [...c, k]))}
-                className={`min-h-10 rounded-full px-3 text-xs transition-colors ${on ? 'bg-tan text-fond' : 'bg-fond/70 text-piatra'}`}>{v}</button>
+                className={`min-h-10 rounded-full px-3 text-xs transition-colors ${on ? 'bg-atentie text-pe-atentie' : 'bg-fond/70 text-estompat'}`}>{v}</button>
             );
           })}
         </div>
         <input className={camp} placeholder="Afectiuni (se cripteaza pe server)" value={afectiuni} onChange={(e) => setAfectiuni(e.target.value)} />
         <input className={camp} placeholder="Contact de urgenta" value={contact} onChange={(e) => setContact(e.target.value)} />
-        <label className="flex items-start gap-3 rounded-xl bg-fond/50 p-3 text-xs text-piatra/80">
-          <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#a4ac86]" checked={gdpr} onChange={(e) => setGdpr(e.target.checked)} />
+        <label className="flex items-start gap-3 rounded-xl bg-fond/50 p-3 text-xs text-estompat">
+          <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--c-ok)]" checked={gdpr} onChange={(e) => setGdpr(e.target.checked)} />
           Persoana isi da acordul (GDPR) pentru prelucrarea datelor de sanatate si a fetei, doar in aceasta casa. Poate cere oricand stergerea lor.
         </label>
-        <p className="text-[11px] text-piatra/50">&quot;Inregistreaza fata&quot; se face la camera de la intrare, dupa salvare.</p>
+        <p className="text-[11px] text-estompat">&quot;Inregistreaza fata&quot; se face la camera de la intrare, dupa salvare.</p>
         <div className="grid grid-cols-2 gap-2">
           <button type="submit" className={btnPrimar} disabled={!nume.trim() || !gdpr}>Salveaza</button>
           <button type="button" className={btnSecundar} onClick={onGata}>Anuleaza</button>

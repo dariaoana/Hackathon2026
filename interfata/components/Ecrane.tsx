@@ -5,11 +5,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
+import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, useTema, type Tema } from '@/lib/tema';
 import { Ecran } from './Ecran';
 import { Card, btnPericol, btnPrimar, btnSecundar } from './ui';
 
 const BtnInchide = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-piatra/60 hover:bg-crem/[.05]">✕</button>
+  <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-estompat hover:bg-scris/[.05]">✕</button>
 );
 
 export function Sos() {
@@ -37,15 +38,15 @@ export function Sos() {
       <Card className="w-full max-w-md p-8 text-center">
         {trimis ? (
           <>
-            <h2 className="text-2xl font-semibold text-salvie-deschis">Ajutorul a fost chemat</h2>
-            <p className="mt-2 text-sm text-piatra/75">Persoana de contact a fost anuntata.</p>
+            <h2 className="text-2xl font-semibold text-primar">Ajutorul a fost chemat</h2>
+            <p className="mt-2 text-sm text-estompat">Persoana de contact a fost anuntata.</p>
             <button type="button" className={`${btnPrimar} mt-6 w-full`} onClick={inchide}>Inchide</button>
           </>
         ) : (
           <>
             <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-accent">SOS</span>
             <div className="mt-2 text-7xl font-bold tabular-nums text-accent">{ramas}</div>
-            <p className="mt-2 text-sm text-piatra/75">Trimit cererea de ajutor catre persoana de contact...</p>
+            <p className="mt-2 text-sm text-estompat">Trimit cererea de ajutor catre persoana de contact...</p>
             <div className="mt-6 grid grid-cols-2 gap-3">
               <button type="button" className={btnPericol} onClick={trimite}>Trimite acum</button>
               <button type="button" className={btnSecundar} onClick={inchide}>Anuleaza</button>
@@ -94,7 +95,7 @@ export function Deblocare() {
     if (nou.length === 6) void verifica(nou);
   };
 
-  const tasta = 'min-h-14 rounded-xl bg-fond/80 text-xl font-semibold transition-colors active:bg-salvie active:text-fond';
+  const tasta = 'min-h-14 rounded-xl bg-fond/80 text-xl font-semibold transition-colors active:bg-ok active:text-pe-primar';
   return (
     <Ecran eticheta="Deblocare">
       <Card className="w-full max-w-sm p-6">
@@ -104,7 +105,7 @@ export function Deblocare() {
         </div>
         <div className="my-5 flex justify-center gap-3" aria-label={`${pin.length} cifre introduse`}>
           {Array.from({ length: 6 }, (_, i) => (
-            <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < pin.length ? 'bg-salvie' : 'bg-crem/15'}`} />
+            <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < pin.length ? 'bg-ok' : 'bg-scris/15'}`} />
           ))}
         </div>
         {eroare && <p role="alert" className="mb-3 text-center text-sm text-accent">{eroare}</p>}
@@ -112,15 +113,15 @@ export function Deblocare() {
           {taste.slice(0, 9).map((d) => (
             <button key={d} type="button" onClick={() => apasa(d)} className={tasta}>{d}</button>
           ))}
-          <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-xl text-sm text-piatra/70">Sterge</button>
+          <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-xl text-sm text-estompat">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
           <button type="button" onClick={() => void verifica(pin)} disabled={pin.length < 4 || verific}
-            className="min-h-14 rounded-xl bg-salvie-deschis text-sm font-semibold text-padure disabled:opacity-30">
+            className="min-h-14 rounded-xl bg-primar text-sm font-semibold text-pe-primar disabled:opacity-30">
             {verific ? '...' : 'OK'}
           </button>
         </div>
         {stare.sursa === 'simulator' && (
-          <p className="mt-4 text-center text-[11px] text-piatra/50">Simulator: 123456 Ion · 000000 Maria (admin) · 111111 vizitator</p>
+          <p className="mt-4 text-center text-[11px] text-estompat">Simulator: 123456 Ion · 000000 Maria (admin) · 111111 vizitator</p>
         )}
       </Card>
     </Ecran>
@@ -149,19 +150,19 @@ export function SonerieEcran() {
   const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');   // vizitatorul nu vede camera
   const imagine = stare.viziune.disponibil && poateVedea;
   const [stareText, ton] = s.identificat
-    ? [`${s.identificat} - recunoscut`, 'text-salvie-deschis']
+    ? [`${s.identificat} - recunoscut`, 'text-primar']
     : s.necunoscut ? ['Persoana necunoscuta', 'text-accent']
-      : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-crem'];
+      : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
 
   return (
     <Ecran eticheta="Camera de la usa">
       <Card className="w-full max-w-2xl p-4 sm:p-5">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tan">{TITLU_CAMERA[s.motiv]} · Hol</span>
-          {stare.viziune.model && <span className="font-mono text-[10px] text-piatra/50">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{TITLU_CAMERA[s.motiv]} · Hol</span>
+          {stare.viziune.model && <span className="font-mono text-[10px] text-estompat">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
         </div>
         {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}
-        <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[44vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-piatra/55">
+        <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[44vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
           {imagine ? (
             // fluxul MJPEG: chenarul si numele sunt desenate de serviciul de viziune
             // eslint-disable-next-line @next/next/no-img-element
@@ -176,13 +177,13 @@ export function SonerieEcran() {
           )}
         </div>
         <h2 className={`mt-2 text-xl font-semibold sm:text-2xl ${ton}`}>{stareText}</h2>
-        {s.mesaj && !s.identificat && <p className="mt-1 text-sm text-piatra/75">{s.mesaj}</p>}
+        {s.mesaj && !s.identificat && <p className="mt-1 text-sm text-estompat">{s.mesaj}</p>}
         <div className="mt-3 grid grid-cols-2 gap-3">
           {poateVedea ? (
             <button type="button" disabled={deschisa} className={btnPrimar} onClick={() => { comanda('USA:DESCHIDE'); setDeschisa(true); }}>
               {deschisa ? 'Usa se deschide (5 s)' : 'Deschide usa'}
             </button>
-          ) : <span className="self-center text-xs text-piatra/55">Usa: doar locatarii</span>}
+          ) : <span className="self-center text-xs text-estompat">Usa: doar locatarii</span>}
           <button type="button" className={btnSecundar} onClick={inchideSonerie}>Inchide</button>
         </div>
       </Card>
@@ -207,9 +208,9 @@ export function ReminderEcran() {
   return (
     <Ecran eticheta="Reminder">
       <Card className="w-full max-w-lg p-8 text-center">
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tan">Reminder · {r.ora ?? ''}</span>
+        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">Reminder · {r.ora ?? ''}</span>
         <h2 className="mt-3 text-4xl font-semibold leading-tight">{ascuns ? 'Aveti un reminder' : r.text}</h2>
-        {!ascuns && <p className="mt-2 text-piatra/75">pentru {r.pentru}</p>}
+        {!ascuns && <p className="mt-2 text-estompat">pentru {r.pentru}</p>}
         <div className="mt-8 grid grid-cols-2 gap-3">
           <button type="button" className={`${btnPrimar} min-h-16 text-lg`} onClick={() => bifeaza(r.id, true)}>Am facut</button>
           <button type="button" className={`${btnSecundar} min-h-16 text-lg`} onClick={() => amana(r.id, 10)}>Peste 10 minute</button>
@@ -225,31 +226,65 @@ export function RaportCurent() {
   return (
     <Ecran eticheta="Raport pana de curent">
       <Card className="w-full max-w-md p-6">
-        <h2 className="text-lg font-semibold text-salvie-deschis">Curentul a revenit</h2>
-        <p className="mt-2 text-sm text-crem/85">{stare.raportCurent}</p>
+        <h2 className="text-lg font-semibold text-primar">Curentul a revenit</h2>
+        <p className="mt-2 text-sm text-scris">{stare.raportCurent}</p>
         <button type="button" className={`${btnPrimar} mt-5 w-full`} onClick={inchideRaport}>Am inteles</button>
       </Card>
     </Ecran>
   );
 }
 
+const TEME: { id: Tema; nume: string; icon: string }[] = [
+  { id: 'luminoasa', nume: 'Luminoasa', icon: 'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z' },
+  { id: 'intunecata', nume: 'Intunecata', icon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z' },
+  { id: 'automata', nume: 'Automata', icon: 'M12 3a9 9 0 1 0 0 18V3zM12 3a9 9 0 0 1 0 18' },
+];
+
 export function Setari() {
   const { stare, scenariu, deschide } = useCasa();
+  const { tema, setTema, luminozitate, setLuminozitate } = useTema();
   const [voce, setV] = useState(voceActiva());
   return (
     <Ecran eticheta="Setari">
-      <Card className="w-full max-w-md p-6">
+      <Card className="ridica w-full max-w-md p-5 sm:p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Setari</h2>
           <BtnInchide onClick={() => deschide(null)} />
         </div>
-        <label className="mt-4 flex min-h-12 items-center justify-between">
-          <span className="text-sm">Citire cu voce</span>
-          <input type="checkbox" className="h-6 w-6 accent-[#a4ac86]" checked={voce} onChange={(e) => { setVoce(e.target.checked); setV(e.target.checked); }} />
+
+        <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">Tema</h3>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Tema">
+          {TEME.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={tema === t.id} onClick={() => setTema(t.id)}
+              className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border text-xs font-semibold transition-all duration-200 active:scale-95 ${tema === t.id ? 'border-primar bg-primar text-pe-primar shadow-[0_6px_16px_-8px_var(--c-primar)]' : 'border-scris/15 bg-panou text-scris'}`}>
+              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon} /></svg>
+              {t.nume}
+            </button>
+          ))}
+        </div>
+        {tema === 'automata' && <p className="mt-1.5 text-[11px] text-estompat">Intunecata intre 20:00 si 07:00.</p>}
+
+        <h3 className="mt-4 flex items-center justify-between font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">
+          Luminozitate <span className="text-scris">{Math.round(luminozitate * 100)}%</span>
+        </h3>
+        <div className="mt-2 flex items-center gap-3">
+          <button type="button" aria-label="Mai intunecat" onClick={() => setLuminozitate(luminozitate - 0.1)} className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-scris/15 text-xl font-bold active:scale-95">−</button>
+          <input type="range" min={LUMINOZITATE_MIN} max={LUMINOZITATE_MAX} step={0.05} value={luminozitate}
+            onChange={(e) => setLuminozitate(Number(e.target.value))} aria-label="Luminozitate"
+            className="h-12 w-full cursor-pointer accent-[var(--c-primar)]" />
+          <button type="button" aria-label="Mai luminos" onClick={() => setLuminozitate(luminozitate + 0.1)} className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-scris/15 text-xl font-bold active:scale-95">+</button>
+        </div>
+        {Math.abs(luminozitate - 1) > 0.01 && (
+          <button type="button" onClick={() => setLuminozitate(1)} className="mt-1 text-xs font-semibold text-primar">Revino la 100%</button>
+        )}
+
+        <label className="mt-4 flex min-h-12 items-center justify-between border-t border-scris/[.08] pt-3">
+          <span className="text-sm font-medium">Citire cu voce</span>
+          <input type="checkbox" className="h-6 w-6 accent-[var(--c-primar)]" checked={voce} onChange={(e) => { setVoce(e.target.checked); setV(e.target.checked); }} />
         </label>
         {stare.sursa === 'simulator' && (
           <>
-            <h3 className="mt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-piatra/55">Test (simulator)</h3>
+            <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">Test (simulator)</h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {SCENARII.map((s) => (
                 <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>{s.nume}</button>
