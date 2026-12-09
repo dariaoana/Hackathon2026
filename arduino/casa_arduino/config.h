@@ -38,9 +38,9 @@
 const DefSenzor SENZORI[] = {
   //  tip        camera     pin  montat
   // ================= MONTATE ACUM =================
-  { S_DHT22,   LIVING,    A1,  true  },   // !!! albastru = S_DHT11
+  { S_DHT11,   BUCATARIE, A1,  true  },   // DHT11 albastru (montat)
   { S_MQ2,     BUCATARIE, A0,  true  },
-  { S_PIR,     BAIE,      A2,  true  },   // baie = detectarea căderii (demo pas 3)
+  { S_PIR,     HOL,       A2,  true  },   // ușa de la intrare: pornește camera (recunoaștere facială)
 
   // ============ PLACEHOLDER: pune true când îl montezi ============
   // temperatură / umiditate în fiecare cameră
@@ -121,7 +121,7 @@ const DefLumina LUMINI[] = {
 const uint8_t NR_LUMINI = sizeof(LUMINI) / sizeof(LUMINI[0]);
 const int8_t PIN_LUMINA_INTRARE = 27; const bool LUMINA_INTRARE_MONTATA = false;
 const int8_t PIN_SONERIE = 2;   const bool SONERIE_MONTATA = false;  // buton la GND
-const int8_t PIN_USA = 9;       const bool USA_MONTATA = false;      // servo SG90 (D3 e releul de baterie)
+const int8_t PIN_USA = 9;       const bool USA_MONTATA = true;       // servo SG90 (D3 e releul de baterie). Activă și fără servo: ușa apare roșie pe display
 #define USA_CU_SERVO 1             // 0 = releu/electromagnet pe PIN_USA
 const int8_t PIN_CURENT = A5;      // divizor 10k/10k pe 5V de la rețea
 const int8_t PIN_BATERIE = A6;     // divizor 10k/10k pe acumulator
