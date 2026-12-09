@@ -282,9 +282,11 @@ export function Setari() {
           <span className="text-sm font-medium">Citire cu voce</span>
           <input type="checkbox" className="h-6 w-6 accent-[var(--c-primar)]" checked={voce} onChange={(e) => { setVoce(e.target.checked); setV(e.target.checked); }} />
         </label>
-        {stare.sursa === 'simulator' && (
+        {(stare.sursa === 'simulator' || stare.conectat) && (
           <>
-            <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">Test (simulator)</h3>
+            <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">
+              {stare.sursa === 'simulator' ? 'Test (simulator)' : 'Test (prezentare: camerele simulate)'}
+            </h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {SCENARII.map((s) => (
                 <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>{s.nume}</button>

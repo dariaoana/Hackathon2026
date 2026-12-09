@@ -48,8 +48,9 @@ function cuDemo(s: StareCasa, d: typeof DEMO_INITIAL): StareCasa {
   const imbina = (real: string, demo: string) =>
     Array.from(demo, (x, i) => (montat(real[i]) ? real[i] : x)).join('');
   let relee = imbina(s.sistem.relee, d.relee);
-  // ca pe Arduino: in alarma de gaz ventilatorul porneste singur
-  if (!montat(s.sistem.relee[0]) && s.sistem.alarma) relee = '1' + relee.slice(1);
+  // ca pe Arduino: la gaz / CO ventilatorul porneste singur (si la alertele camerelor simulate)
+  const gaz = Boolean(s.sistem.alarma) || s.alerte.some((a) => a.regula === 'gaz' || a.regula === 'co');
+  if (!montat(s.sistem.relee[0]) && gaz) relee = '1' + relee.slice(1);
   const lumini = imbina(s.sistem.lumini, d.lumini);
   if (relee === s.sistem.relee && lumini === s.sistem.lumini) return s;
   return { ...s, sistem: { ...s.sistem, relee, lumini } };
@@ -143,9 +144,15 @@ const idNou = () => Math.random().toString(36).slice(2, 10);
 export function CasaProvider({ children }: { children: ReactNode }) {
   const [stareBruta, dispatch] = useReducer(reducer, undefined, stareInitiala);
   const [demo, setDemo] = useState(DEMO_INITIAL);
-  const stare = useMemo(() => cuDemo(stareBruta, demo), [stareBruta, demo]);
+  const [panaDemo, setPanaDemo] = useState(false);   // testul "pana de curent" in modul live (doar ecranul)
+  const stare = useMemo(() => {
+    const s = cuDemo(stareBruta, demo);
+    return panaDemo ? { ...s, sistem: { ...s.sistem, curent: false } } : s;
+  }, [stareBruta, demo, panaDemo]);
   const brutaRef = useRef(stareBruta);
   brutaRef.current = stareBruta;
+  const panaRef = useRef(panaDemo);
+  panaRef.current = panaDemo;
   const [acum, setAcum] = useState(() => Date.now());
   const [sesiune, setSesiune] = useState<Sesiune | null>(null); // DOAR in memorie
   // pe telefon (prin Tailscale) backend-ul cere token si pe WebSocket: ne conectam dupa PIN
@@ -273,8 +280,8 @@ export function CasaProvider({ children }: { children: ReactNode }) {
 
   // dispozitivele simulate: la pana de curent luminile se sting si raman stinse (ca pe Arduino)
   useEffect(() => {
-    if (!stareBruta.sistem.curent) setDemo((d) => ({ relee: d.relee[0] + '0' + d.relee.slice(2), lumini: '00000' }));
-  }, [stareBruta.sistem.curent]);
+    if (!stare.sistem.curent) setDemo((d) => ({ relee: d.relee[0] + '0' + d.relee.slice(2), lumini: '00000' }));
+  }, [stare.sistem.curent]);
 
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
   useEffect(() => {
@@ -335,7 +342,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     const l = /^LUMINA:([A-Z]+):(ON|OFF)$/.exec(cmd);
     const il = l ? CAMERE.indexOf(l[1].toLowerCase() as CameraId) : -1;
     if (l && il >= 0 && !montat(lumini[il])) {
-      if (!curent) return false;
+      if (!curent || panaRef.current) return false;
       setDemo((d) => ({ ...d, lumini: d.lumini.slice(0, il) + (l[2] === 'ON' ? '1' : '0') + d.lumini.slice(il + 1) }));
       return true;
     }
@@ -379,16 +386,30 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     blocheaza: () => setSesiune(null),
     scenariu: (s) => {
-      if (s === 'usa' && stare.viziune.disponibil) {
-        // camera reala: simulam doar senzorul de prezenta (placeholder pe Arduino)
-        void fetch('/viziune/prezenta', { method: 'POST' });
-        return;
-      }
       if (s === 'reminder') {
         const d = new Date();
         const ora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
         modifica((l) => [...l, { id: idNou(), text: 'Pastila de tensiune', ora, data: zi(Date.now()), repetare: 'o_data', pentru: 'Ion', discret: false, facutLa: null, amanatPana: null }]);
-      } else sim.current?.ruleaza(s);
+        return;
+      }
+      if ((s === 'usa' || (s === 'sonerie' && live)) && stare.viziune.disponibil) {
+        // camera reala: simulam doar senzorul de prezenta / soneria (placeholdere pe Arduino)
+        if (s === 'sonerie') primeste({ tip: 'sonerie', identificat: null });
+        void fetch('/viziune/prezenta', { method: 'POST' });
+        return;
+      }
+      if (!live) { sim.current?.ruleaza(s); return; }
+      // live (prezentare): placa reala ramane neatinsa
+      if (s === 'curent') {        // doar pe ecran: o pana adevarata ar opri Pi-ul
+        setPanaDemo(true);
+        setTimeout(() => setPanaDemo(false), 30_000);
+      } else if (s === 'cartela') {
+        primeste({ tip: 'cartela', rezultat: 'permis', nume: 'Ion' });
+      } else {
+        // camerele simulate de backend joaca scenariul -> alertele vin de la motorul real
+        const nume = ({ gaz: 'gaz', cadere: 'cadere', senzor: 'senzor', complet: 'demo' } as Record<string, string>)[s];
+        if (nume) void cerere('POST', 'demo/scenariu', { nume }, peEcranulCasei() ? undefined : sesRef.current?.token);
+      }
     },
     planB: () => { setSimulat(true); setTimeout(() => sim.current?.ruleaza('complet'), 500); },
     inchideSonerie: () => dispatch({ tip: 'inchide_sonerie' }),
@@ -438,7 +459,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       else void cerere('POST', `locatari/${id}/sterge`, {}, sesRef.current?.token);
     },
     jurnal,
-  }), [stare, acum, sesiune, fereastra, deblocheaza, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune]);
+  }), [stare, acum, sesiune, fereastra, deblocheaza, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }
