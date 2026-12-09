@@ -71,6 +71,21 @@ Compilat și verificat: Mega 9% flash / 34% RAM, ESP 28% flash / 38% RAM.
 La pornire, linia `config` arată ce e montat, iar `config_gresita` arată pinii folosiți
 de două ori.
 
+## Releele si luminile (scalabil: un rand in tabel)
+
+| Ce | Pin | Stare |
+|---|---|---|
+| **Comutator retea -> baterie** (`RELEU:5`) | D22 | **MONTAT**. NC = retea, NO = acumulator, COM = consumatorii. Arduino il actioneaza singur la pana de curent (cu `DETECTIE_CURENT 1`) |
+| Ventilator (`RELEU:1`) | D28 | placeholder |
+| Lumini toata casa (`RELEU:2`, alerte vizuale) | D24 | placeholder |
+| Pi + display (`RELEU:3`, pe NC) | D23 | placeholder |
+| Electrovalva (`RELEU:4`) | D25 | placeholder |
+| Lumini pe camere (`LUMINA:<CAMERA>:ON`) | D33-D39, D29 | 8 placeholdere: cate una pe camera + lampa living, banda LED bucatarie, veioza dormitor |
+
+O lumina noua: un rand `{ CAMERA, pin, true }` in tabelul `LUMINI` din `config.h`. Oricate
+lumini pe camera; comanda le aprinde pe toate. Un releu nou: pinul + `true` in `RELEE`.
+Interfata si pagina ESP le preiau singure din mesajele `config` si `sistem`.
+
 ## Cum adaugi un senzor nou
 
 Îl legi, apoi în `config.h` schimbi `false` → `true` pe rândul lui (și pinul, dacă e

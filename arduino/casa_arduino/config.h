@@ -76,12 +76,19 @@ const uint8_t NR_SENZORI = sizeof(SENZORI) / sizeof(SENZORI[0]);
 // canalul 2 pe contactul NC -> Pi + display (dacă Arduino se resetează,
 // releul se relaxează și Pi-ul RĂMÂNE alimentat).
 const bool RELEU_ACTIV_LOW = true;   // modulele albastre: LOW = acționat
+// Montat ACUM: un singur releu, pe D22 = comutatorul retea -> baterie (RELEU:5).
+//   COM = consumatorii protejati, NC = sursa de la retea, NO = acumulatorul.
+//   In repaus casa e pe retea; la pana de curent Arduino actioneaza releul -> baterie;
+//   cand curentul revine (stabil 3 s) comuta inapoi. Are nevoie de DETECTIE_CURENT 1.
+//   Daca releul vostru e pe alt pin, schimbati DOAR numarul 22 de mai jos.
+// Restul: placeholdere. Un releu nou = pinul lui + "true" la montat.
 const DefReleu RELEE[NR_FUNCTII] = {
   //  pin  peNC   initial montat
-  {  22,  false, false,  true  },   // RELEU:1  ventilator     (canalul 1, NO)
-  {  24,  false, false,  false },   // RELEU:2  lumini         (placeholder)
-  {  23,  true,  true,   true  },   // RELEU:3  Pi + display   (canalul 2, NC)
-  {  25,  false, true,   false },   // RELEU:4  electrovalvă   (placeholder)
+  {  28,  false, false,  false },   // RELEU:1  ventilator     (placeholder)
+  {  24,  false, false,  false },   // RELEU:2  lumini, toata casa (placeholder; alertele vizuale)
+  {  23,  true,  true,   false },   // RELEU:3  Pi + display   (placeholder, pe NC)
+  {  25,  false, true,   false },   // RELEU:4  electrovalva   (placeholder)
+  {  22,  false, false,  true  },   // RELEU:5  retea -> baterie (MONTAT, automat)
 };
 
 // ---------------------------------------------------------------------
@@ -94,18 +101,23 @@ const int8_t PIN_LED_GALBEN = 31; const bool LED_GALBEN_MONTAT = false;
 const int8_t PIN_LED_VERDE = 32; const bool LED_VERDE_MONTAT = false;
 // LED alb la intrare (prin tranzistor sau releu): îl aprinde PIR-ul din hol,
 // soneria sau camera (Persoana 4) când e prea întuneric pentru recunoașterea feței.
-// LUMINILE PE CAMERA: cate o iesire pentru fiecare camera (releu sau tranzistor).
-// Comanda: LUMINA:<CAMERA>:ON|OFF (ex. LUMINA:LIVING:ON). Se sting singure pe baterie
-// si cand Pi-ul cade. Pune "true" la montat cand legi lumina din camera respectiva.
+// LUMINILE: tabel ca cel de senzori. O lumina noua = un rand (camera, pin, true).
+// Oricate lumini pe camera: LUMINA:<CAMERA>:ON|OFF (ex. LUMINA:LIVING:ON) le comanda
+// pe toate din camera. Se sting singure pe baterie si cand Pi-ul cade.
 const bool LUMINA_ACTIV_LOW = true;   // modul de relee albastru: LOW = aprins
-const DefLumina LUMINI[NR_CAMERE] = {
-  //  pin  montat
-  {  33,  false },   // hol
-  {  34,  false },   // living
-  {  35,  false },   // bucatarie
-  {  36,  false },   // baie
-  {  37,  false },   // dormitor
+const DefLumina LUMINI[] = {
+  //  camera     pin  montat
+  { HOL,        33,  false },   // plafoniera hol
+  { LIVING,     34,  false },   // plafoniera living
+  { BUCATARIE,  35,  false },   // plafoniera bucatarie
+  { BAIE,       36,  false },   // plafoniera baie
+  { DORMITOR,   37,  false },   // plafoniera dormitor
+  // a doua lumina in aceeasi camera = redundanta / zone diferite
+  { LIVING,     38,  false },   // lampa de lectura (living)
+  { BUCATARIE,  39,  false },   // banda LED sub blat (bucatarie)
+  { DORMITOR,   29,  false },   // veioza (dormitor)
 };
+const uint8_t NR_LUMINI = sizeof(LUMINI) / sizeof(LUMINI[0]);
 const int8_t PIN_LUMINA_INTRARE = 27; const bool LUMINA_INTRARE_MONTATA = false;
 const int8_t PIN_SONERIE = 2;   const bool SONERIE_MONTATA = false;  // buton la GND
 const int8_t PIN_USA = 3;       const bool USA_MONTATA = false;      // servo SG90
