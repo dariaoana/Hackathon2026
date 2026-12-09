@@ -8,7 +8,7 @@ export const btnSecundar =
 export const btnPericol =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-2 text-sm font-semibold text-fond transition-transform active:scale-[.97]';
 export const camp =
-  'min-h-12 w-full rounded-xl border border-crem/10 bg-fond/70 px-3 text-sm text-crem placeholder:text-piatra/40 outline-none focus:border-salvie';
+  'min-h-12 w-full select-text rounded-xl border border-crem/10 bg-fond/70 px-3 text-sm text-crem placeholder:text-piatra/40 outline-none focus:border-salvie';
 
 export function Card({ children, className = '', style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return <div style={style} className={`rounded-2xl border border-crem/[.06] bg-panou/55 ${className}`}>{children}</div>;

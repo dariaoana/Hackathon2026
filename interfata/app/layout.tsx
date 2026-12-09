@@ -23,7 +23,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ro" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full bg-fond font-sans text-crem">
+      <body className="min-h-full select-none bg-fond font-sans text-crem">
         <Aplicatie>{children}</Aplicatie>
       </body>
     </html>
