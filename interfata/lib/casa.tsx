@@ -169,12 +169,18 @@ export function CasaProvider({ children }: { children: ReactNode }) {
         } catch { /* mesaj invalid: ignorat */ }
       };
       ws.onclose = () => {
+        // conexiune inchisa de noi (ex. trecere pe simulator): nu raportam "deconectat"
+        if (oprit) return;
         dispatch({ tip: 'conectat', conectat: false, sursa: 'live' });
-        if (!oprit) timer = setTimeout(conecteaza, (pauza = Math.min(pauza * 2, 10_000)));
+        timer = setTimeout(conecteaza, (pauza = Math.min(pauza * 2, 10_000)));
       };
     };
     conecteaza();
-    return () => { oprit = true; clearTimeout(timer); ws?.close(); };
+    return () => {
+      oprit = true;
+      clearTimeout(timer);
+      if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); }
+    };
   }, [simulat, primeste]);
 
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
