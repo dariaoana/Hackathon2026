@@ -1,7 +1,81 @@
 ====================================================================
   CASA SIGURA - CE MAI E DE FACUT (plan de lucru pentru toata echipa)
-  Starea: 9 decembrie 2026. Se testeaza senzorii unul cate unul, apoi
-  firmware-ul complet, apoi legaturile dintre placi.
+  Starea: 10 decembrie 2026, 00:40 (actualizat dupa 61 de commit-uri pe
+  main fata de varianta din 9 dec, 19:33). Se testeaza senzorii unul cate
+  unul, apoi firmware-ul complet, apoi legaturile dintre placi.
+====================================================================
+
+====================================================================
+  >>> NOU FATA DE 9 DEC 19:33 (verificat in codul de pe main) <<<
+====================================================================
+ GIT
+  [x] algoritm, backend, interfata unite in main (unire-main, 9 dec 23:47),
+      apoi interfata inca de doua ori (10 dec 00:11, 00:40)
+  [ ] PE ORIGIN/BACKEND, NEUNIT IN MAIN: 7c3d347 DEMO_FARA_PIN (ecranul de pe Pi
+      se deblocheaza fara PIN; oprit implicit, doar de pe 127.0.0.1)
+  [ ] develop NU a fost folosit: s-a unit direct in main (contrar CONTRIBUTING.md)
+
+ HARDWARE / ARDUINO (din docs/conectare_arduino_pi.txt, verificat pe placa 22:21)
+  [x] Mega legat prin USB la Pi -> /dev/ttyACM0 (cip Arduino original, NU CH340,
+      deci NU /dev/ttyUSB0 cum scria in plan). Nume stabil in /dev/serial/by-id/
+  [x] Firmware 2.1 COMPILAT si incarcat pe Mega; trimite linii corecte cu CRC
+  [x] Utilizatorul de pe Pi e in grupul dialout
+  [x] Senzori montati in config.h: DHT11 (A1), MQ-2 (A0), PIR la intrare/hol (A2)
+      (in config.h sunt pusi la BUCATARIE/HOL; backend-ul ii poate muta in living
+      cu MUTA_CAMERE); RELEU_ACTIV_LOW = true
+  [x] Releu = comutator retea -> baterie pentru Pi (RELEU:5), master-slave:
+      Arduino actioneaza releul Pi-ului doar la ordinul Pi-ului
+  [x] Lumina pe fiecare camera: LUMINA:<CAMERA>:ON|OFF in firmware
+  [x] Cartela RFID la intrare + watchdog pentru Raspberry Pi
+  [x] Placeholdere (montat=false) pentru restul senzorilor, releelor, luminilor
+  [ ] ESP-ul nu raspunde ("esp":0) -> pagina de urgenta netestata
+
+ BACKEND
+  [x] Rutele si sub prefixul /api + StaticFiles pentru interfata (5.1)
+  [x] Rutele in forma interfetei: POST /comenzi {comanda} (RELEU, USA,
+      LUMINA:<CAMERA>:ON|OFF), GET /jurnal, POST /locatari/{id}/sterge
+  [x] GET/POST /remindere (tabel in baza de date)
+  [x] Cartele RFID: POST /locatari/{id}/cartela, DELETE .../cartele
+  [x] POST /sistem/watchdog, GET /diagnostic/serial, POST /camera/mod
+  [x] CAMERE_SIMULATE: camere simulate langa placa reala; MUTA_CAMERE
+  [x] POST /demo/scenariu: gaz / cadere / senzor defect / demo pe camerele
+      simulate (placa reala nu e atinsa)
+  [x] CORS optional (CORS_ORIGINI) pentru puntea de pe :3000
+  [x] Camera de la usa porneste la miscarea de la intrare
+  [x] Teste noi in backend/tests/test_api.py pentru toate cele de mai sus
+  [ ] Calibrarea din "prag_gaz" (seteaza_calibrare) - tot NU exista
+
+ VIZIUNE
+  [x] ArcFace (InsightFace) pentru recunoastere; camera pornita de senzorul
+      de prezenta de la usa
+  [x] numpy<2 scos din viziune/requirements.txt (problema 8 din
+      probleme_backend.txt e rezolvata)
+
+ INTERFATA
+  [x] Legata de backend: token pe WebSocket pe telefon, remindere si locatari
+      citite din backend, jurnalul de acces verificat cu backend-ul
+  [x] Comenzile complete in modul live; butoanele de test merg si pe date reale
+  [x] Camera de la usa cu recunoastere faciala live; scanare fata in Persoane
+  [x] Usa deschisa (dupa cartela RFID) rosie pe plan, in panou, in Dispozitive
+  [x] Acces cu amprenta de pe telefon (WebAuthn/passkey): pagina /usa, QR in Persoane
+  [x] Overhaul vizual: tema luminoasa/intunecata, luminozitate, dock jos,
+      slide intre pagini, ecran de pornire
+  [x] Lumina pe camera; totul OFF la pana de curent; starea RELEU:5 in Dispozitive
+  [x] PIN de 4-6 cifre cu OK; fara oferta Google Translate; fara selectie de
+      text la atingere; fara banner fals "deconectat"
+  [ ] TEMPORAR: atingerea pe logo inchide kiosk-ul -> de scos inainte de demo
+
+ DEPLOY PE PI (folder nou deploy/)
+  [x] Servicii systemd: casa-backend, casa-interfata, casa-arduino-fals,
+      casa-viziune (user); backend/deploy/backend.service + watchdog.conf
+  [x] Kiosk Chromium la pornire (autologin + autostart), scroll cu degetul,
+      fara bare de scroll, fara Google Translate, ecran de pornire (?pornire);
+      iesi.sh / ecran.sh pentru iesire si redeschidere
+  [x] server_interfata.py: puntea interfata <-> camera de la usa (:3000)
+  [x] Tailscale: /api si /ws prin tailscale serve, aplicatia si pe telefon
+  [x] deploy/acces.py: amprenta (WebAuthn), 5 esecuri -> blocat 2 minute
+  [x] docs/conectare_arduino_pi.txt: pasii de trecere de la simulator la placa
+
 ====================================================================
 
  LEGENDA
@@ -89,10 +163,10 @@ ele intra in config.h (Arduino) si algoritm/config.py.
  [ ] [MVP] arduino/casa_arduino/config.h:
      - pinii reali si tipul DHT (S_DHT11 / S_DHT22) din etapa 1
      - RELEU_ACTIV_LOW dupa testul releului
- [ ] [MVP] COMPILARE in Arduino IDE (placa "Arduino Mega or Mega 2560").
+ [x] [MVP] COMPILARE in Arduino IDE (placa "Arduino Mega or Mega 2560").
      Codul nou (mod autonom, CLIPESTE, "economie") n-a fost compilat niciodata:
      erorile de compilare se repara AICI, inainte de orice altceva.
- [ ] [MVP] Upload (DIP 1-4 ON, restul OFF). Serial Monitor 115200, "Newline".
+ [x] [MVP] Upload (DIP 1-4 ON, restul OFF). Serial Monitor 115200, "Newline".
  [ ] [MVP] La pornire apar: "pornire", "config" (lista senzorilor montati), fara
      "config_gresita". Apoi la 2 s cate o linie pe camera + "sistem".
  [ ] [MVP] De pe laptop: python arduino/test_serial.py COM5
@@ -132,8 +206,8 @@ ele intra in config.h (Arduino) si algoritm/config.py.
 3.2 Mega <-> Raspberry Pi (USB)
  [x] Backend: cititor serial cu CRC, seq, reconectare, HEARTBEAT la 5 s,
      fara reset in bucla pe baterie (tacere_maxima = 45 s)
- [ ] [MVP] Pe Pi: ls /dev/ttyUSB* /dev/ttyACM*  (placa cu CH340 -> /dev/ttyUSB0)
- [ ] [MVP] sudo usermod -aG dialout $USER  (apoi logout/login), altfel
+ [x] [MVP] Pe Pi: ls /dev/ttyUSB* /dev/ttyACM*  -> placa e /dev/ttyACM0 (NU CH340)
+ [x] [MVP] sudo usermod -aG dialout $USER  (apoi logout/login), altfel
      "permission denied"
  [ ] [MVP] Pe Pi: python3 arduino/test_serial.py /dev/ttyUSB0 -> aceleasi linii
      ca pe laptop
@@ -163,15 +237,15 @@ ele intra in config.h (Arduino) si algoritm/config.py.
      in viziune/.env; cheia Fernet in /etc/casa/cheie.key (chmod 600)
  [ ] [MVP] backend/.env: SURSA_DATE=serial, SERIAL_URL=/dev/ttyUSB0
  [x] casa-viziune.service (viziune/)
- [ ] [MVP] Serviciu systemd pentru BACKEND: inca NU exista (uvicorn,
+ [x] [MVP] Serviciu systemd pentru BACKEND: deploy/casa-backend.service (uvicorn,
      Restart=always, User=casa)
  [ ] [MVP] Interfata: pe laptop "npm run build" -> copiati interfata/out/ pe Pi.
      Pe Pi NU trebuie Node.js. Backend-ul o serveste (vezi 5.1).
- [ ] [MVP] Display-ul: Chromium in kiosk la pornire (interfata/README.md, de
+ [x] [MVP] Display-ul: Chromium in kiosk la pornire (deploy/kiosk.sh) (interfata/README.md, de
      verificat pe placa: labwc autostart)
  [~] Shutdown la pana de curent: scris in backend (OPRIRE_COMANDA). Pe Pi trebuie
      regula sudoers fara parola DOAR pentru shutdown. (dupa MVP, cu UPS-ul)
- [ ] Acces de pe telefon: Tailscale (fara porturi deschise in router)
+ [x] Acces de pe telefon: Tailscale (fara porturi deschise in router)
 
 
 --------------------------------------------------------------------
@@ -200,15 +274,15 @@ ele intra in config.h (Arduino) si algoritm/config.py.
                                                                     app.mount("/", StaticFiles(
                                                                     directory="../interfata/out", html=True))
 
- [ ] [MVP] Backend: prefix /api pentru rute + StaticFiles pentru interfata/out
- [ ] [MVP] Interfata: token de display + WebSocket cu ?token=, rutele de mai sus
+ [x] [MVP] Backend: prefix /api pentru rute + StaticFiles pentru interfata/out
+ [x] [MVP] Interfata: token de display + WebSocket cu ?token=, rutele de mai sus
      (lib/casa.tsx: functia cerere + WebSocket)
  [ ] [MVP] Hotarati impreuna (Persoana 2 + 5) formatul final si scrieti-l in docs/
  [~] Backend: WebSocket-ul trimite starea completa la conectare (stare_camere)
      si raportul de pana de curent ("raport_curent", acelasi nume ca in interfata)
  [ ] [MVP] Verificati pe WebSocket: citirile Arduino neschimbate + mesajele
      motorului (alerta, stare_camera...) - tabelul din interfata/README.md
- [ ] Backend: tabel + rute pentru remindere (interfata le are deja, merg in simulator)
+ [x] Backend: tabel + rute pentru remindere (interfata le are deja, merg in simulator)
  [ ] "persoana" / "sonerie" de la viziune ajung pe WebSocket (dupa 3.3)
 
 5.2 Motorul de reguli (algoritm)
@@ -273,7 +347,7 @@ ele intra in config.h (Arduino) si algoritm/config.py.
 --------------------------------------------------------------------
  [x] .gitignore: node_modules, build-ul Next.js, .env, secrets.h, chei, baze de date
  [x] Ramurile algoritm, backend, interfata urcate pe GitHub
- [ ] [MVP] Merge in "develop" in ordinea: algoritm -> backend -> interfata; testele
+ [~] [MVP] Merge in "develop" in ordinea: algoritm -> backend -> interfata (FACUT DIRECT IN main, 9 dec 23:47); testele
      verzi dupa fiecare merge (python -m unittest ..., pytest in backend,
      npm run build in interfata)
  [ ] [MVP] develop -> main cand demo-ul MVP a mers pe Pi
