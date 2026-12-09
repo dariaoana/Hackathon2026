@@ -43,7 +43,8 @@ enum TipEveniment : uint8_t {
   EV_BATERIE_CRITICA = 8,
   EV_REVENIRE_CURENT = 9,
   EV_SENZOR_DEFECT   = 10,  // câmpul gaz = indexul senzorului, co = tipul
-  EV_ALARMA_APA      = 11
+  EV_ALARMA_APA      = 11,
+  EV_RESTART_PI      = 12   // watchdog-ul a repornit Pi-ul; câmpul gaz = a câta încercare
 };
 
 // Un rând din tabelul de senzori din config.h

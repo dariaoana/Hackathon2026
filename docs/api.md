@@ -39,7 +39,7 @@ Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca tr
 | Confirmă alertă | | | ✅ | ✅ | ✅ |
 | Lista locatarilor (fără date medicale), comenzi, clipuri | | | | ✅ | ✅ |
 | Datele medicale ale unui locatar | | | | doar ale lui | ✅ |
-| Adăugare/ștergere locatari, înrolare față, jurnal, diagnostic, modul camerei | | | | | ✅ |
+| Adăugare/ștergere locatari, înrolare față și cartelă, jurnal, diagnostic, modul camerei, watchdog | | | | | ✅ |
 
 Datele medicale cer PIN chiar și pe display. E pasul 5 din demo: necunoscutul e refuzat, iar încercarea apare în jurnal.
 
@@ -123,7 +123,8 @@ Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat. Corp opț
 
 ### `GET /locatari` locatar+
 ```json
-[{"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "cardiac"], "varsta": 78, "are_fata": true}]
+[{"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "cardiac"], "varsta": 78,
+  "are_fata": true, "are_cartela": true}]
 ```
 Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`.
 
@@ -146,8 +147,21 @@ Butonul „Înregistrează fața”. Persoana stă ~10 s în fața camerei de la
 ```
 Pozele nu se salvează nicăieri. Backend-ul păstrează doar embedding-ul, criptat.
 
+### `POST /locatari/{id}/cartela` admin
+Butonul „Înregistrează cartela”. Afișează „Apropiați cartela de cititor”: următoarea cartelă citită în **20 s** e a acestui locatar (la înregistrare, ușa nu se deschide). Răspunsul vine după ce cartela a fost citită.
+```json
+// 201 {"ok": true}
+// 404 locatar inexistent   408 nicio cartelă în 20 s   409 cartela e deja a altcuiva / înregistrare în curs   503 Arduino neconectat
+```
+Pe WebSocket vin `{"tip": "cartela_inrolare", "stare": "asteapta"}` și apoi `"stare": "gata"`.
+
+### `DELETE /locatari/{id}/cartele` admin
+Cartelă pierdută: toate cartelele locatarului nu mai deschid ușa. → **204**
+
+Cartela deschide ușa doar pentru `locatar` și `admin`. După 5 cartele necunoscute într-un minut, cititorul refuză orice cartelă 2 minute. UID-ul cartelei nu se salvează (doar o amprentă HMAC) și nu apare în jurnal.
+
 ### `DELETE /locatari/{id}` admin
-Șterge tot: profil, date medicale, fața (și din viziune). Alertele vechi rămân, dar fără nume. → **204**
+Șterge tot: profil, date medicale, fața (și din viziune), cartelele. Alertele vechi rămân, dar fără nume. → **204**
 
 ### `POST /comenzi/releu` locatar+
 ```json
@@ -173,6 +187,9 @@ Fără corp. Deschide ușa 5 s. Aceleași coduri ca mai sus (`fara_usa` dacă nu
  "intrari": [{"id": 42, "timp": 1765289528.4, "utilizator": "necunoscut (100.64.0.7)", "actiune": "GET /locatari/1", "rezultat": "refuzat (401)"}]}
 ```
 `lant_valid: false` → cineva a modificat jurnalul. Afișează-l mare și roșu: e punctul de demo pentru juriu.
+
+### `POST /sistem/watchdog` admin
+`{"activ": false}` înainte de a opri Pi-ul pentru mentenanță; altfel Arduino îl repornește după câteva minute (vezi `restart_pi`). Revine singur la următoarea pornire. Aceleași coduri ca la comenzi.
 
 ### `GET /diagnostic/serial` admin
 Statistici CRC, mesaje pierdute, ultima `sistem` și `config`, raportul ultimei pene.
@@ -207,10 +224,14 @@ Fără token valid, conexiunea e refuzată (cod **4401**). Când token-ul expir�
  "locatar_id": null, "mesaj": "...", "vizual": true}
 {"tip": "alerta_confirmata", "id": 17, "utilizator": "Maria", "timp": 1765289540.1}
 {"tip": "alerta_rezolvata", "id": 17, "timp": 1765289600.0}
-{"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "", "arduino_conectat": true}
+{"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "",
+ "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
 {"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "..."}
 {"tip": "raport_curent", "durata_min": 3, "incidente": 0, "incompleta": false,
  "mesaj": "În timpul pauzei de curent: 3 minute, fără incidente.", "intrari": [...]}
+{"tip": "restart_pi", "numar": 1, "mesaj": "Sistemul s-a blocat și a fost repornit automat."}
+{"tip": "cartela", "rezultat": "permis", "id": 1, "nume": "Ion"}
+{"tip": "cartela_inrolare", "stare": "asteapta"}
 ```
 
 | Mesaj | Ce faci |
@@ -223,6 +244,9 @@ Fără token valid, conexiunea e refuzată (cod **4401**). Când token-ul expir�
 | `sistem` | `mod`: `normal`, `standby` (pe baterie), `critic`. `baterie: null` = necunoscut. `alarma`: `"gaz"`, `"co"`, `"flacara"` sau `""`. `autonom: 1` = Arduino nu mai primește semnal de la Pi |
 | `config` | ce senzori sunt montați și unde |
 | `raport_curent` | după o pană: arată `mesaj` pe display |
+| `restart_pi` | Pi-ul s-a blocat și Arduino l-a repornit: arată `mesaj` pe display |
+| `cartela` | `rezultat`: `permis` („Bun venit, Ion”), `refuzat`, `blocat` (prea multe cartele greșite), `esuat` (ușa n-a răspuns). `nume` apare doar pentru o cartelă cunoscută |
+| `cartela_inrolare` | `stare`: `asteapta` („Apropiați cartela”) / `gata` |
 
 ### De la cameră (viziune)
 

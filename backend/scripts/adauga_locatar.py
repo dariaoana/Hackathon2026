@@ -2,7 +2,10 @@
 
     python scripts/adauga_locatar.py --nume Maria --rol admin --pin 2222
     python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 1111 --categorii varstnic --varsta 78
-    python scripts/adauga_locatar.py --demo      # Ion (locatar, vârstnic) + Maria (admin), pentru demo
+    python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 1111 --cartela 04A1B2C3
+    python scripts/adauga_locatar.py --demo      # Ion (locatar, vârstnic, cartela 04A1B2C3) + Maria (admin)
+
+Cu --demo, `python -m simulator.arduino_fals --cartela 04A1B2C3` deschide ușa la sonerie.
 """
 import argparse
 import sys
@@ -14,8 +17,9 @@ from app.config import incarca_setari  # noqa: E402
 from app.criptare import Criptor  # noqa: E402
 from app.db import BazaDate, EroareDate  # noqa: E402
 
+CARTELA_DEMO = "04A1B2C3"
 DEMO = [
-    dict(nume="Ion", rol="locatar", pin="1111", categorii=["varstnic"], varsta=78,
+    dict(nume="Ion", cartela=CARTELA_DEMO, rol="locatar", pin="1111", categorii=["varstnic"], varsta=78,
          date_medicale={"afectiuni": ["hipertensiune"], "medicatie": ["enalapril"]},
          contact_urgenta={"nume": "Maria", "telefon": "+40 700 000 000"}),
     dict(nume="Maria", rol="admin", pin="2222"),
@@ -31,19 +35,26 @@ def main() -> int:
     p.add_argument("--pin")
     p.add_argument("--categorii", default="", help="separate prin virgulă, ex. varstnic,astm")
     p.add_argument("--varsta", type=int)
+    p.add_argument("--cartela", help="UID-ul cartelei RFID, în hex (ex. 04A1B2C3)")
     p.add_argument("--demo", action="store_true")
     a = p.parse_args()
 
     setari = incarca_setari()
     db = BazaDate(setari.db_path, Criptor(setari.fernet_key), secret_pin=setari.jwt_secret)
-    persoane = DEMO if a.demo else [dict(nume=a.nume, rol=a.rol, pin=a.pin, categorii=a.categorii, varsta=a.varsta)]
+    persoane = DEMO if a.demo else [dict(nume=a.nume, rol=a.rol, pin=a.pin, categorii=a.categorii, varsta=a.varsta,
+                                          cartela=a.cartela)]
     if not a.demo and not (a.nume and a.rol):
         p.error("--nume și --rol sunt obligatorii (sau folosește --demo)")
 
     for persoana in persoane:
+        persoana = dict(persoana)
+        cartela = persoana.pop("cartela", None)
         try:
             lid = db.adauga_locatar(**persoana)
             print(f"Adăugat: {persoana['nume']} ({persoana['rol']}), id {lid}")
+            if cartela:
+                db.adauga_cartela(lid, cartela)
+                print("  + cartelă RFID")
         except EroareDate as e:
             print(f"Nu am adăugat {persoana['nume']}: {e}")
     db.inchide()

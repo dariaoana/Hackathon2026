@@ -477,3 +477,101 @@ def test_viziunea_poate_cere_doar_lumina(m, c):
 def test_tracking_de_la_viziune(m, c):
     viziune(c, {"tip": "persoana", "id": m.ion, "nume": "Ion", "camera": "baie"})
     assert m.nucleu.motor.pozitii()[m.ion] == "baie"
+
+
+# ---------------------------------------------------------------- cartela RFID
+
+def rfid(uid):
+    return {"tip": "rfid", "uid": uid}
+
+
+def test_cartela_locatarului_deschide_usa(m, c):
+    m.db.adauga_cartela(m.ion, "04A1B2C3")
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        # prin coada de mesaje, ca de la placa reală: ack-ul ușii vine tot pe acolo
+        m.nucleu.primeste_din_fir(rfid("04A1B2C3"))
+        x = asteapta_ws(ws, lambda x: x["tip"] == "cartela")
+    assert x == {"tip": "cartela", "rezultat": "permis", "id": m.ion, "nume": "Ion"}
+    assert "USA:DESCHIDE" in m.cititor.comenzi
+    assert m.nucleu.motor.pozitii()[m.ion] == "hol"
+    intrare = m.db.jurnal()[0]
+    assert intrare["actiune"] == "USA:DESCHIDE (cartelă)" and intrare["rezultat"] == "permis"
+    assert "04A1B2C3" not in str(m.db.jurnal())  # UID-ul nu ajunge în jurnal
+
+
+def test_cartela_necunoscuta_sau_de_vizitator_nu_deschide(m, c):
+    m.db.adauga_cartela(m.vizitator, "AABBCCDD")
+    m.injecteaza(c, rfid("AABBCCDD"), rfid("DEADBEEF"), rfid("gunoi"))
+    assert asteapta(lambda: len(m.db.jurnal()) >= 3)
+    assert "USA:DESCHIDE" not in m.cititor.comenzi
+    rezultate = [i["rezultat"] for i in m.db.jurnal()]
+    assert rezultate.count("refuzat (cartelă necunoscută)") == 2 and "refuzat (rol vizitator)" in rezultate
+
+
+def test_cititorul_se_blocheaza_dupa_5_cartele_gresite(m, c):
+    m.db.adauga_cartela(m.ion, "04A1B2C3")
+    m.injecteaza(c, *[rfid(f"0000000{i}") for i in range(5)], rfid("04A1B2C3"))
+    assert asteapta(lambda: any("blocat" in i["rezultat"] for i in m.db.jurnal()))
+    assert "USA:DESCHIDE" not in m.cititor.comenzi  # chiar și cartela bună e refuzată cât e blocat
+    actiuni = [i["actiune"] for i in m.db.jurnal()]
+    assert "BLOCARE CITITOR" in actiuni
+    m.nucleu._cartele_blocate_pana = 0
+    m.injecteaza(c, rfid("04A1B2C3"))
+    assert asteapta(lambda: "USA:DESCHIDE" in m.cititor.comenzi)
+
+
+def test_inrolare_cartela(m, c):
+    admin = m.antet(c, "2222")
+    m.nucleu.timeout_inrolare_cartela = 0.3
+    assert c.post(f"/locatari/{m.ion}/cartela", headers=admin).status_code == 408
+    assert c.post(f"/locatari/{m.ion}/cartela", headers=m.antet(c, "1111")).status_code == 403
+    assert c.post("/locatari/999/cartela", headers=admin).status_code == 404
+
+    m.nucleu.timeout_inrolare_cartela = 5
+
+    def apropie_cartela():
+        time.sleep(0.3)
+        m.injecteaza(c, rfid("04A1B2C3"))
+
+    import threading
+    threading.Thread(target=apropie_cartela).start()
+    assert c.post(f"/locatari/{m.ion}/cartela", headers=admin).status_code == 201
+    time.sleep(0.2)
+    assert "USA:DESCHIDE" not in m.cititor.comenzi  # la înrolare ușa nu se deschide
+    assert m.db.gaseste_dupa_cartela("04A1B2C3")["id"] == m.ion
+
+    assert c.delete(f"/locatari/{m.ion}/cartele", headers=admin).status_code == 204
+    assert m.db.gaseste_dupa_cartela("04A1B2C3") is None
+    m.cititor.conectat = False
+    assert c.post(f"/locatari/{m.ion}/cartela", headers=admin).status_code == 503
+
+
+# ---------------------------------------------------------------- watchdog pentru Pi
+
+def test_repornirea_facuta_de_arduino_apare_in_jurnal_si_pe_display(m, c):
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        m.injecteaza(c, {"tip": "_conectat"})
+        assert asteapta(lambda: "LOG:CITESTE" in m.cititor.comenzi)
+        m.injecteaza(c,
+                     {"tip": "log", "nr": 0, "min": 3, "ev": "restart_pi", "incercare": 1},
+                     {"tip": "log", "nr": 1, "min": 3, "ev": "pornire", "motiv": "reset_extern"},
+                     {"tip": "log_sfarsit", "total": 2, "acum_min": 4, "ultima_pauza_min": -1,
+                      "incidente_pauza": 0, "pauza_incompleta": 0, "pauza_in_curs": 0})
+        x = asteapta_ws(ws, lambda x: x["tip"] == "restart_pi")
+    assert x["numar"] == 1 and "repornit automat" in x["mesaj"]
+    assert asteapta(lambda: "LOG:STERGE" in m.cititor.comenzi)
+    assert any(i["actiune"] == "RESTART PI (watchdog)" for i in m.db.jurnal())
+
+
+def test_watchdog_oprit_pentru_mentenanta(m, c):
+    admin = m.antet(c, "2222")
+    assert c.post("/sistem/watchdog", headers=m.antet(c, "1111"), json={"activ": False}).status_code == 403
+    assert c.post("/sistem/watchdog", headers=admin, json={"activ": False}).status_code == 200
+    assert c.post("/sistem/watchdog", headers=admin, json={"activ": True}).status_code == 200
+    assert m.cititor.comenzi[-2:] == ["WATCHDOG:OFF", "WATCHDOG:ON"]
+
+
+def test_systemd_fara_socket_nu_face_nimic(monkeypatch):
+    from app.systemd import notifica
+    monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
+    assert notifica("WATCHDOG=1") is False

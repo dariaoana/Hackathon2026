@@ -135,6 +135,7 @@ class Casa:
         self.relee[RELEU_PI] = True
         self.lumini_clipesc = False
         self.lumina_intrare = False
+        self.watchdog_pi = True
         self.buzzer = False
         self.alarma_gaz = False
         self.baterie = 100.0
@@ -293,6 +294,10 @@ class Casa:
 
         if nume == "LUMINA" and len(parti) == 3 and parti[1] == "INTRARE" and parti[2] in ("ON", "OFF"):
             self.lumina_intrare = parti[2] == "ON"
+            return ack()
+
+        if nume == "WATCHDOG" and len(parti) == 2 and parti[1] in ("ON", "OFF"):
+            self.watchdog_pi = parti[1] == "ON"
             return ack()
 
         if text == "LOG:STERGE":

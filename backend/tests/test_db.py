@@ -69,7 +69,7 @@ def test_lista_locatari_fara_date_sensibile(db):
     adauga_ion(db)
     (ion,) = db.lista_locatari()
     assert ion == {"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "astm"],
-                   "varsta": 78, "are_fata": False}
+                   "varsta": 78, "are_fata": False, "are_cartela": False}
 
 
 # ---------------------------------------------------------------- PIN
@@ -202,3 +202,38 @@ def test_injectie_sql_e_doar_text(db):
     db.salveaza_citire({"camera": rau})
     assert db.istoric(rau, de_la=0)
     assert len(db.lista_locatari()) == 2
+
+
+# ---------------------------------------------------------------- cartele RFID
+
+def test_cartela_se_salveaza_doar_ca_amprenta(db, tmp_path):
+    ion = adauga_ion(db)
+    db.adauga_cartela(ion, "04a1b2c3")  # literele mici sunt acceptate
+    assert db.gaseste_dupa_cartela("04A1B2C3")["nume"] == "Ion"
+    assert db.lista_locatari()[0]["are_cartela"] is True
+    continut = (tmp_path / "casa.db").read_bytes() + (tmp_path / "casa.db-wal").read_bytes()
+    assert b"04A1B2C3" not in continut.upper()
+
+
+def test_cartela_unica_si_validata(db):
+    ion = adauga_ion(db)
+    maria = db.adauga_locatar("Maria", "admin", pin="2222")
+    db.adauga_cartela(ion, "04A1B2C3")
+    with pytest.raises(EroareDate, match="deja"):
+        db.adauga_cartela(maria, "04A1B2C3")
+    for gresit in ("", "XYZ", "04A1", "04A1B2C3'; DROP TABLE cartele;--"):
+        with pytest.raises(EroareDate):
+            db.adauga_cartela(ion, gresit)
+        assert db.gaseste_dupa_cartela(gresit) is None
+    with pytest.raises(EroareDate, match="inexistent"):
+        db.adauga_cartela(999, "AABBCCDD")
+
+
+def test_cartelele_dispar_cu_locatarul(db):
+    ion = adauga_ion(db)
+    db.adauga_cartela(ion, "04A1B2C3")
+    db.adauga_cartela(ion, "11223344556677")
+    assert db.sterge_cartele(ion) == 2
+    db.adauga_cartela(ion, "04A1B2C3")
+    db.sterge_locatar(ion)
+    assert db.gaseste_dupa_cartela("04A1B2C3") is None

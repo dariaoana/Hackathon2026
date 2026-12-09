@@ -6,7 +6,9 @@ O singură conexiune, protejată de un lacăt: e scrisă din firul serialului
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -38,6 +40,13 @@ CREATE TABLE IF NOT EXISTS fete (
     locatar_id  INTEGER NOT NULL REFERENCES locatari(id) ON DELETE CASCADE,
     embedding   BLOB NOT NULL,                     -- CRIPTAT
     creat_la    REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cartele (
+    id          INTEGER PRIMARY KEY,
+    locatar_id  INTEGER NOT NULL REFERENCES locatari(id) ON DELETE CASCADE,
+    amprenta    TEXT NOT NULL UNIQUE,              -- HMAC al UID-ului; UID-ul nu se salvează
+    creata_la   REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS citiri (
@@ -166,14 +175,16 @@ class BazaDate:
         """Fără date sensibile."""
         randuri = self._exec(
             """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta,
-                      EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata
+                      EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata,
+                      EXISTS(SELECT 1 FROM cartele c WHERE c.locatar_id = l.id) AS are_cartela
                FROM locatari l ORDER BY l.id"""
         ).fetchall()
         return [_locatar_public(r) for r in randuri]
 
     def locatar(self, locatar_id: int, cu_date_sensibile: bool = False) -> dict | None:
         r = self._exec(
-            """SELECT l.*, EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata
+            """SELECT l.*, EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata,
+                      EXISTS(SELECT 1 FROM cartele c WHERE c.locatar_id = l.id) AS are_cartela
                FROM locatari l WHERE l.id = ?""",
             (locatar_id,),
         ).fetchone()
@@ -195,7 +206,7 @@ class BazaDate:
         return self.locatar(r["id"])
 
     def sterge_locatar(self, locatar_id: int) -> bool:
-        """Dreptul de a fi uitat: profil, date medicale și fețe dispar;
+        """Dreptul de a fi uitat: profil, date medicale, fețe și cartele dispar;
         alertele rămân pentru istoric, dar fără nume."""
         r = self._exec("SELECT nume FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
         if r is None:
@@ -205,7 +216,7 @@ class BazaDate:
                 "UPDATE alerte SET mesaj = REPLACE(mesaj, ?, 'Locatar șters') WHERE locatar_id = ?",
                 (r["nume"], locatar_id),
             )
-            con.execute("DELETE FROM locatari WHERE id = ?", (locatar_id,))  # fete: CASCADE
+            con.execute("DELETE FROM locatari WHERE id = ?", (locatar_id,))  # fete, cartele: CASCADE
         return True
 
     # ------------------------------------------------------------ fețe
@@ -226,6 +237,41 @@ class BazaDate:
             {"locatar_id": r["locatar_id"], "embedding": self._criptor.decripteaza(r["embedding"])}
             for r in self._exec("SELECT locatar_id, embedding FROM fete ORDER BY id").fetchall()
         ]
+
+    # ------------------------------------------------------------ cartele RFID
+
+    def _amprenta_cartela(self, uid: str) -> str:
+        """UID-ul (4, 7 sau 10 octeți, în hex) nu se salvează: doar un HMAC al lui,
+        ca la PIN. Cine fură baza de date nu poate clona cartelele."""
+        uid = str(uid).strip().upper()
+        if not re.fullmatch(r"(?:[0-9A-F]{2}){4,10}", uid):
+            raise EroareDate("UID de cartelă invalid")
+        cheie = hashlib.sha256(b"amprenta-cartela|" + self._secret_pin.encode()).digest()
+        return hmac.new(cheie, uid.encode(), hashlib.sha256).hexdigest()
+
+    def adauga_cartela(self, locatar_id: int, uid: str) -> int:
+        amprenta = self._amprenta_cartela(uid)
+        if not self._exec("SELECT 1 FROM locatari WHERE id = ?", (locatar_id,)).fetchone():
+            raise EroareDate("Locatar inexistent")
+        try:
+            cur = self._exec(
+                "INSERT INTO cartele (locatar_id, amprenta, creata_la) VALUES (?, ?, ?)",
+                (locatar_id, amprenta, time.time()),
+            )
+        except sqlite3.IntegrityError:
+            raise EroareDate("Cartela este deja înregistrată") from None
+        return cur.lastrowid
+
+    def gaseste_dupa_cartela(self, uid: str) -> dict | None:
+        try:
+            amprenta = self._amprenta_cartela(uid)
+        except EroareDate:
+            return None
+        r = self._exec("SELECT locatar_id FROM cartele WHERE amprenta = ?", (amprenta,)).fetchone()
+        return self.locatar(r["locatar_id"]) if r else None
+
+    def sterge_cartele(self, locatar_id: int) -> int:
+        return self._exec("DELETE FROM cartele WHERE locatar_id = ?", (locatar_id,)).rowcount
 
     # ------------------------------------------------------------ citiri
 
@@ -405,6 +451,7 @@ def _locatar_public(r: sqlite3.Row) -> dict:
         "categorii": [c for c in r["categorii"].split(",") if c],
         "varsta": r["varsta"],
         "are_fata": bool(r["are_fata"]),
+        "are_cartela": bool(r["are_cartela"]),
     }
 
 

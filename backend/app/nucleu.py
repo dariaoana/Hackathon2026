@@ -16,10 +16,12 @@ import asyncio
 import logging
 import sys
 import time
+from collections import deque
 from dataclasses import dataclass, field
 
 from app.config import BACKEND_DIR, Setari
 from app.db import BazaDate
+from app.systemd import notifica
 
 log = logging.getLogger("nucleu")
 
@@ -34,6 +36,13 @@ TIMEOUT_JURNAL_S = 8.0
 FARA_ACK = ("HEARTBEAT", "STARE", "LOG:CITESTE")
 # Singurele comenzi pe care viziunea are voie să le ceară
 COMENZI_VIZIUNE = ("LUMINA:INTRARE:ON", "LUMINA:INTRARE:OFF")
+# Cartele RFID: după CARTELE_GRESITE_MAX cartele necunoscute în FEREASTRA_CARTELE_S,
+# orice cartelă e refuzată BLOCARE_CARTELE_S (încercări de ghicire / clonare).
+CARTELE_GRESITE_MAX = 5
+FEREASTRA_CARTELE_S = 60
+BLOCARE_CARTELE_S = 120
+TIMEOUT_INROLARE_CARTELA_S = 20
+ROLURI_USA = ("locatar", "admin")
 CAMPURI_CAMERA_PUBLICE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa", "pat", "usa",
                           "alarma", "eroare", "economie", "curent")
 
@@ -68,6 +77,8 @@ class Nucleu:
         self.curent = 1
         self.raport_pana: dict | None = None
         self.timeout_ack = TIMEOUT_ACK_S
+        self.timeout_inrolare_cartela = TIMEOUT_INROLARE_CARTELA_S
+        self.raport_watchdog: dict | None = None
 
         self._nume: dict[int, str] = {}
         self._pozitii_trimise: dict[int, str | None] = {}
@@ -78,6 +89,9 @@ class Nucleu:
         self._jurnal_arduino: list[dict] | None = None
         self._jurnal_gata: asyncio.Future | None = None
         self._oprire: asyncio.Task | None = None
+        self._inrolare_cartela: asyncio.Future | None = None
+        self._cartele_gresite: deque[float] = deque()
+        self._cartele_blocate_pana = 0.0
         self._fundal: set[asyncio.Task] = set()
         self.reincarca_locatari()
 
@@ -94,6 +108,7 @@ class Nucleu:
         ]
         self.cititor.porneste()
         self.in_fundal(self.sincronizeaza_fete())
+        notifica("READY=1")
 
     async def opreste(self) -> None:
         self.cititor.opreste()
@@ -132,6 +147,7 @@ class Nucleu:
         while True:
             await asyncio.sleep(1)
             secunde += 1
+            notifica("WATCHDOG=1")  # bucla asyncio e vie (systemd WatchdogSec)
             try:
                 await self.distribuie(self.motor.tick())
                 self._inchide_ws_expirate()
@@ -191,6 +207,9 @@ class Nucleu:
         elif tip == "pornire":
             log.warning("Arduino a (re)pornit: %s", mesaj.get("motiv"))
             self.db.adauga_jurnal("arduino", "PORNIRE", str(mesaj.get("motiv")))
+        elif tip == "rfid":
+            # separat: _cartela așteaptă ack-ul ușii, care vine tot prin coada asta
+            self.in_fundal(self._cartela(str(mesaj.get("uid", ""))))
         elif tip == "config_gresita":
             log.error("Configurație greșită pe Arduino: %s", mesaj)
         elif tip == "_conectat":
@@ -278,8 +297,14 @@ class Nucleu:
             return None
         intrari, self._jurnal_arduino = self._jurnal_arduino, None
 
+        restarturi = [i for i in intrari if i.get("ev") == "restart_pi"]
+        if restarturi:
+            await self._raport_watchdog(len(restarturi))
+
         pauza_min = sfarsit.get("ultima_pauza_min", -1)
         if sfarsit.get("total", 0) <= 0 or pauza_min is None or pauza_min < 0 or sfarsit.get("pauza_in_curs"):
+            if restarturi and not sfarsit.get("pauza_in_curs"):
+                await self.comanda("LOG:STERGE")  # repornirile au fost raportate o dată
             return None  # nicio pauză încheiată de raportat
 
         incidente = int(sfarsit.get("incidente_pauza", 0))
@@ -300,6 +325,75 @@ class Nucleu:
         await self.difuzeaza(self.raport_pana)
         await self.comanda("LOG:STERGE")
         return self.raport_pana
+
+    async def _raport_watchdog(self, numar: int) -> None:
+        """Arduino a tăiat și a redat curentul Pi-ului, pentru că nu mai trimitea HEARTBEAT."""
+        self.db.adauga_jurnal("arduino", "RESTART PI (watchdog)",
+                              f"Pi-ul nu mai răspundea; repornit automat de Arduino ({numar}x)")
+        self.raport_watchdog = {
+            "tip": "restart_pi",
+            "numar": numar,
+            "mesaj": "Sistemul s-a blocat și a fost repornit automat"
+                     + (f" ({numar} încercări)." if numar > 1 else "."),
+        }
+        log.warning(self.raport_watchdog["mesaj"])
+        await self.difuzeaza(self.raport_watchdog)
+
+    # ------------------------------------------------------------ cartele RFID
+
+    @property
+    def inrolare_cartela_activa(self) -> bool:
+        return self._inrolare_cartela is not None and not self._inrolare_cartela.done()
+
+    async def asteapta_cartela(self) -> str | None:
+        """Înrolare: următoarea cartelă apropiată de cititor e a locatarului ales (nu deschide ușa)."""
+        self._inrolare_cartela = asyncio.get_running_loop().create_future()
+        await self.difuzeaza({"tip": "cartela_inrolare", "stare": "asteapta"})
+        try:
+            return await asyncio.wait_for(self._inrolare_cartela, self.timeout_inrolare_cartela)
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            self._inrolare_cartela = None
+
+    async def _cartela(self, uid: str) -> None:
+        """O cartelă la cititorul de la intrare. UID-ul nu ajunge în loguri sau în jurnal."""
+        if self.inrolare_cartela_activa:
+            self._inrolare_cartela.set_result(uid)
+            return
+        actiune = "USA:DESCHIDE (cartelă)"
+        acum = time.time()
+        if acum < self._cartele_blocate_pana:
+            self.db.adauga_jurnal("cartelă", actiune, "refuzat (cititor blocat: prea multe cartele greșite)")
+            await self.difuzeaza({"tip": "cartela", "rezultat": "blocat"})
+            return
+
+        locatar = self.db.gaseste_dupa_cartela(uid)
+        if locatar is None:
+            self._cartele_gresite.append(acum)
+            while self._cartele_gresite and acum - self._cartele_gresite[0] > FEREASTRA_CARTELE_S:
+                self._cartele_gresite.popleft()
+            self.db.adauga_jurnal("necunoscut (cartelă)", actiune, "refuzat (cartelă necunoscută)")
+            if len(self._cartele_gresite) >= CARTELE_GRESITE_MAX:
+                self._cartele_gresite.clear()
+                self._cartele_blocate_pana = acum + BLOCARE_CARTELE_S
+                self.db.adauga_jurnal("cartelă", "BLOCARE CITITOR",
+                                      f"{CARTELE_GRESITE_MAX} cartele necunoscute într-un minut")
+            await self.difuzeaza({"tip": "cartela", "rezultat": "refuzat"})
+            return
+
+        cine = f"{locatar['nume']} (#{locatar['id']})"
+        await self.distribuie(self.motor.actualizeaza_persoana(locatar["id"], "hol"))
+        if locatar["rol"] not in ROLURI_USA:
+            self.db.adauga_jurnal(cine, actiune, f"refuzat (rol {locatar['rol']})")
+            await self.difuzeaza({"tip": "cartela", "rezultat": "refuzat", "id": locatar["id"],
+                                  "nume": locatar["nume"]})
+            return
+        ack = await self.deschide_usa()
+        ok = bool(ack and ack.get("ok"))
+        self.db.adauga_jurnal(cine, actiune, "permis" if ok else f"eșuat ({(ack or {}).get('motiv', 'fără răspuns')})")
+        await self.difuzeaza({"tip": "cartela", "rezultat": "permis" if ok else "esuat", "id": locatar["id"],
+                              "nume": locatar["nume"]})
 
     # ------------------------------------------------------------ viziune (docs/protocol_viziune.md)
 
@@ -431,6 +525,8 @@ class Nucleu:
             "mod": s.get("mod", "normal" if self.curent else "standby"),
             "autonom": s.get("autonom", 0),
             "alarma": s.get("alarma", ""),
+            "watchdog_pi": s.get("watchdog_pi"),
+            "rfid": s.get("rfid"),
             "arduino_conectat": self.cititor.conectat,
         }
 
