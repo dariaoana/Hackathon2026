@@ -1,0 +1,297 @@
+====================================================================
+  CASA SIGURA - CE MAI E DE FACUT (plan de lucru pentru toata echipa)
+  Starea: 9 decembrie 2026. Se testeaza senzorii unul cate unul, apoi
+  firmware-ul complet, apoi legaturile dintre placi.
+====================================================================
+
+ LEGENDA
+   [x]   facut - verificat in codul de pe GitHub
+   [~]   scris in cod, dar NETESTAT pe placi / neunit inca in develop
+   [ ]   de facut
+   [MVP] obligatoriu pentru prima varianta care merge cap-coada.
+         Tot ce NU are [MVP] vine dupa ce MVP-ul merge.
+
+ Bifati [x] pe masura ce terminati si dati push pe main.
+
+
+====================================================================
+  >>> DRUMUL SPRE MVP (in ordinea asta) <<<
+====================================================================
+ MVP = senzorii reali -> Arduino -> Raspberry Pi -> planul casei pe display,
+       cu alarma de gaz care merge si FARA Pi, pagina de urgenta de pe ESP
+       si alerta de cadere in baie.
+
+  1. Senzorii testati separat, valorile notate ............. etapa 1
+  2. Firmware-ul COMPILAT si incarcat pe Mega ................ etapa 2
+  3. Alarma de gaz locala + modul autonom (fara Pi) .......... etapa 2
+  4. Pagina de urgenta de pe ESP ............................. etapa 3.1
+  5. Mega legat la Pi prin USB, backend-ul citeste datele .... etapa 3.2
+  6. Interfata legata de backend (token + rute) .............. etapa 5.1
+  7. Backend-ul serveste interfata, display-ul in kiosk ...... etapa 4
+  8. Merge in develop -> main, instalare pe Pi ............... etapa 8
+  9. Demo: gaz, cadere in baie, Pi scos din priza ............ etapa 6
+
+ Dupa MVP: camera si recunoasterea faciala, sonerie, remindere live,
+ UPS + pana de curent, buzzer, MQ-7, Tailscale, restul din etapele 4-7.
+
+
+--------------------------------------------------------------------
+0. UNDE SUNTEM ACUM
+--------------------------------------------------------------------
+ Ramura git    | Ce contine                                     | Stare
+---------------|------------------------------------------------|-------------------------------
+ algoritm      | motorul de reguli, firmware Arduino + ESP,     | [x] teste: 28 unitare + 19 scenarii
+               | viziune, docs                                  | [~] firmware NECOMPILAT inca *
+ backend       | FastAPI: serial + HEARTBEAT, motor, SQLite     | [~] scris, integrat cu motorul si
+               | criptat, PIN, JWT, WebSocket, viziune,         |     viziunea; netestat pe Pi
+               | raport pana de curent, shutdown                |
+ interfata     | Next.js exportat static (out/, 1,3 MB),        | [~] merge cu simulatorul; NU e
+               | 6 pagini, simulator                            |     inca legata de backend **
+ main          | scheletul + .gitignore + acest plan            | asteapta merge-ul ramurilor
+
+ *  Modul autonom si RELEU:2:CLIPESTE au fost adaugate in casa_arduino.ino fara
+    compilator. PRIMUL lucru la etapa 2: compilare in Arduino IDE.
+ ** Rutele backend-ului si cele asteptate de interfata difera (vezi 5.1).
+
+
+--------------------------------------------------------------------
+1. ETAPA 1 - SENZORII, FIECARE SEPARAT (in curs)
+--------------------------------------------------------------------
+Scop: fiecare senzor merge si stim VALORILE lui reale. Notati-le aici:
+ele intra in config.h (Arduino) si algoritm/config.py.
+
+ [ ] [MVP] DHT (living, D4)
+     - culoarea: albastru = DHT11, alb = DHT22 (conteaza in config.h!)
+     - citeste temperatura/umiditatea la 2 s, fara NaN
+     - valori notate: t = ____ °C   h = ____ %
+ [ ] [MVP] MQ-2 gaz (bucatarie, A0) + rezistenta 100k de la A0 la GND
+     - dupa 2-3 minute de incalzire, in aer curat: baza = ____ (0-1023)
+     - bricheta NEAPRINSA (doar gazul) la 2-3 cm: maxim = ____
+     - firul de semnal scos: valoarea cade spre 0 (asa se vede "senzor defect")
+     - alimentare: MQ-2 trage ~150 mA; cu mai multi MQ, 5V extern + GND comun
+ [ ] [MVP] PIR (baie, D43)
+     - potentiometrul de TIMP la minim (altfel tine "miscare" 5+ minute)
+     - jumperul pe "repetare" (H), daca exista
+     - nemiscat 1 minut -> iese 0; o mana in fata -> 1
+ [ ] [MVP] Releu canal 1 (D22, ventilatorul pe NO)
+     - se aude clic cand trebuie? daca e invers: RELEU_ACTIV_LOW = false
+ [ ] Releu canal 2 (D23, Pi + display pe NC)
+     - in repaus Pi-ul ARE curent (contactul NC). Conteaza doar cu UPS-ul.
+
+ Daca adaugati senzori: pinii rezervati sunt in docs/pini.txt.
+
+
+--------------------------------------------------------------------
+2. ETAPA 2 - FIRMWARE-UL COMPLET PE MEGA
+--------------------------------------------------------------------
+ [x] Firmware scris: tabel de senzori, alarma locala, CRC + seq, jurnal EEPROM,
+     watchdog, fail-safe, mod autonom cand Pi-ul cade (arduino/casa_arduino/)
+ [ ] [MVP] arduino/casa_arduino/config.h:
+     - pinii reali si tipul DHT (S_DHT11 / S_DHT22) din etapa 1
+     - RELEU_ACTIV_LOW dupa testul releului
+ [ ] [MVP] COMPILARE in Arduino IDE (placa "Arduino Mega or Mega 2560").
+     Codul nou (mod autonom, CLIPESTE, "economie") n-a fost compilat niciodata:
+     erorile de compilare se repara AICI, inainte de orice altceva.
+ [ ] [MVP] Upload (DIP 1-4 ON, restul OFF). Serial Monitor 115200, "Newline".
+ [ ] [MVP] La pornire apar: "pornire", "config" (lista senzorilor montati), fara
+     "config_gresita". Apoi la 2 s cate o linie pe camera + "sistem".
+ [ ] [MVP] De pe laptop: python arduino/test_serial.py COM5
+     - CRC si seq corecte, fara linii pierdute
+ [ ] [MVP] Alarma locala: bricheta neaprinsa la MQ-2 -> ventilatorul porneste,
+     LED 13 clipeste foarte repede, "alarma":"gaz" in "sistem". Merge FARA Pi.
+ [ ] [MVP] python arduino/test_serial.py COM5 --fara-heartbeat
+     - dupa 15 s: "pi":0 si "autonom":1, dispar mesajele PIR din baie
+       (camera trimite "economie":1), alarma de gaz merge in continuare
+     - pornit iar cu HEARTBEAT: "autonom":0, PIR-ul revine, fara "senzor defect" fals
+ [ ] Comenzi din Serial Monitor: STARE, RELEU:1:ON, RELEU:1:OFF,
+     RELEU:2:CLIPESTE (acum raspunde "releu_inexistent": luminile nu-s montate),
+     BUZZER:ON (raspunde "fara_buzzer" pana montati buzzerul)
+ [ ] [MVP] Fail-safe: firul DHT scos -> in ~6 s "eroare":"dht"; firul MQ-2 scos -> "mq2"
+ [ ] [MVP] Calibrare: in aer curat, comanda CALIBREAZA; "prag_gaz" din "sistem" =
+     baza + 150. Notati pragul: ____
+
+
+--------------------------------------------------------------------
+3. ETAPA 3 - LEGATURILE DINTRE PLACI
+--------------------------------------------------------------------
+3.1 Mega <-> ESP8266 (aceeasi placa) - pagina de urgenta
+ [x] Firmware ESP scris: pagina activa doar cand Pi-ul e cazut, parola + blocare,
+     anti-CSRF, retea proprie daca routerul cade (arduino/casa_esp/)
+ [ ] [MVP] Copiati casa_esp/secrets.h.example -> secrets.h; Wi-Fi-ul casei si
+     PAROLE NOI (secrets.h nu se urca pe GitHub)
+ [ ] [MVP] Upload pe ESP: DIP 5,6,7 ON, restul OFF, "Generic ESP8266 Module", 4MB.
+     Apoi DIP 1-4 ON, restul OFF, RESET. Comutatorul glisant pe RXD3/TXD3.
+ [ ] [MVP] Cu HEARTBEAT (Pi sau test_serial.py): pagina ESP spune "Sistemul
+     principal functioneaza" si NU arata date
+ [ ] [MVP] Fara HEARTBEAT 15 s: pagina arata "Mod de urgenta", camerele, banner-ul
+     "Mod autonom"; baia apare "Senzori opriti (economie)"
+ [ ] Pagina de detalii cere parola; 5 parole gresite -> blocat 5 minute
+ [ ] Butonul de ventilator de pe pagina merge DOAR cat Pi-ul e cazut
+ [ ] Routerul oprit -> dupa 30 s apare reteaua "CasaSigura-Urgenta", http://192.168.4.1
+
+3.2 Mega <-> Raspberry Pi (USB)
+ [x] Backend: cititor serial cu CRC, seq, reconectare, HEARTBEAT la 5 s,
+     fara reset in bucla pe baterie (tacere_maxima = 45 s)
+ [ ] [MVP] Pe Pi: ls /dev/ttyUSB* /dev/ttyACM*  (placa cu CH340 -> /dev/ttyUSB0)
+ [ ] [MVP] sudo usermod -aG dialout $USER  (apoi logout/login), altfel
+     "permission denied"
+ [ ] [MVP] Pe Pi: python3 arduino/test_serial.py /dev/ttyUSB0 -> aceleasi linii
+     ca pe laptop
+ [ ] [MVP] UN SINGUR program deschide portul serial: backend-ul. Viziunea ruleaza
+     cu SURSA_ARDUINO=backend.
+ [ ] Pinul de 5V (VBUS) din cablul USB izolat, ca Arduino sa nu alimenteze invers
+     Pi-ul oprit. Datele si GND raman legate. (cand vine UPS-ul)
+
+3.3 Pi <-> camera (viziune)                                    (dupa MVP)
+ [x] Serviciul de viziune scris: YuNet + SFace, anti-spoofing, clipuri criptate,
+     legat de backend prin /intern/* cu X-Cheie-Interna
+ [ ] sudo apt install python3-picamera2; venv cu --system-site-packages
+ [ ] pip install -r viziune/requirements.txt PE PI. Atentie: numpy<2 cu Python 3.13
+     (Trixie) poate sa nu aiba pachet gata -> daca pip incearca sa compileze numpy,
+     scoateti restrictia numpy<2 si verificati ca picamera2 merge cu numpy-ul din apt
+ [ ] python descarca_modele.py (~38 MB, cu internet, INAINTE de hackathon)
+ [ ] python -m unittest test_logica; apoi inrolare + recunoastere (viziune/README.md)
+
+
+--------------------------------------------------------------------
+4. ETAPA 4 - RASPBERRY PI: INSTALAREA FINALA
+--------------------------------------------------------------------
+ [ ] [MVP] Raspberry Pi OS (64 bit), utilizatorul "casa", SSH activ, ora corecta
+ [ ] [MVP] Proiectul in ~/casa (git clone), venv pentru backend (+ viziune dupa MVP)
+ [x] Script pentru secrete: backend/scripts/genereaza_chei.py
+ [ ] [MVP] Rulati-l pe Pi -> backend/.env. ACELEASI JWT_SECRET si CHEIE_INTERNA
+     in viziune/.env; cheia Fernet in /etc/casa/cheie.key (chmod 600)
+ [ ] [MVP] backend/.env: SURSA_DATE=serial, SERIAL_URL=/dev/ttyUSB0
+ [x] casa-viziune.service (viziune/)
+ [ ] [MVP] Serviciu systemd pentru BACKEND: inca NU exista (uvicorn,
+     Restart=always, User=casa)
+ [ ] [MVP] Interfata: pe laptop "npm run build" -> copiati interfata/out/ pe Pi.
+     Pe Pi NU trebuie Node.js. Backend-ul o serveste (vezi 5.1).
+ [ ] [MVP] Display-ul: Chromium in kiosk la pornire (interfata/README.md, de
+     verificat pe placa: labwc autostart)
+ [~] Shutdown la pana de curent: scris in backend (OPRIRE_COMANDA). Pe Pi trebuie
+     regula sudoers fara parola DOAR pentru shutdown. (dupa MVP, cu UPS-ul)
+ [ ] Acces de pe telefon: Tailscale (fara porturi deschise in router)
+
+
+--------------------------------------------------------------------
+5. ETAPA 5 - INTEGRAREA SOFTWARE (ce trebuie schimbat in cod)
+--------------------------------------------------------------------
+5.1 Interfata <-> backend (cel mai mult de lucru ramas pentru MVP)
+ Rutele scrise in backend (ramura backend) vs ce apeleaza interfata acum:
+
+  interfata cere                    backend are                     de facut
+  --------------------------------  ------------------------------  -----------------------------
+  /api/... (prefix)                 fara prefix                     backend: router cu prefix /api
+                                                                    (altfel /alerte API = /alerte/ pagina)
+  WS /ws fara token                 /ws?token=... obligatoriu       interfata: token de display
+                                                                    (POST /auth/dispozitiv) apoi
+                                                                    token-ul utilizatorului dupa PIN
+  POST /comenzi {comanda}           /comenzi/releu {releu, stare}   interfata: trimite formatul
+                                    /comenzi/usa                    backend-ului
+  POST /auth/pin -> token,rol,nume  raspuns_token(...)              verificati numele campurilor
+  GET /jurnal                       /jurnal-acces {lant_valid,      interfata: citeste formatul
+                                    intrari}                        backend-ului
+  POST /locatari/{id}/sterge        DELETE /locatari/{id}           interfata: DELETE
+  GET/POST /remindere               LIPSESTE                        backend: tabel + rute remindere
+  servirea paginii                  lipseste                        backend: ULTIMA linie
+                                                                    app.mount("/", StaticFiles(
+                                                                    directory="../interfata/out", html=True))
+
+ [ ] [MVP] Backend: prefix /api pentru rute + StaticFiles pentru interfata/out
+ [ ] [MVP] Interfata: token de display + WebSocket cu ?token=, rutele de mai sus
+     (lib/casa.tsx: functia cerere + WebSocket)
+ [ ] [MVP] Hotarati impreuna (Persoana 2 + 5) formatul final si scrieti-l in docs/
+ [~] Backend: WebSocket-ul trimite starea completa la conectare (stare_camere)
+     si raportul de pana de curent ("raport_curent", acelasi nume ca in interfata)
+ [ ] [MVP] Verificati pe WebSocket: citirile Arduino neschimbate + mesajele
+     motorului (alerta, stare_camera...) - tabelul din interfata/README.md
+ [ ] Backend: tabel + rute pentru remindere (interfata le are deja, merg in simulator)
+ [ ] "persoana" / "sonerie" de la viziune ajung pe WebSocket (dupa 3.3)
+
+5.2 Motorul de reguli (algoritm)
+ [x] Motorul: profiluri, scor de risc, escaladare, fail-safe, anti-alarma falsa,
+     releele corecte (1 ventilator, 2 lumini), mesajele de control ignorate
+ [x] Backend: locatarii din baza de date ajung in motor (seteaza_locatari)
+ [ ] [MVP] Pragurile din algoritm/config.py (gaz_baza, gaz_prag) = valorile din
+     etapa 1/2 (sau backend-ul apeleaza seteaza_calibrare() cu "prag_gaz" din
+     mesajul "sistem" - inca NU face asta)
+ [ ] [MVP] CASA_MOD_DEMO=1 pentru demo (timpi comprimati), 0 in rest
+
+5.3 Documente de aliniat
+ [x] docs/protocol.md marcat "mutat"; simulatorul backend-ului vorbeste formatul
+     real; docs/integrare.md rescris (pe ramura backend, ajung pe main la merge)
+ [ ] Dupa 5.1: interfata/README.md si docs/ cu rutele finale
+
+
+--------------------------------------------------------------------
+6. ETAPA 6 - TESTELE CAP-COADA (tot sistemul pe Pi)
+--------------------------------------------------------------------
+ [x] Teste automate scrise: algoritm (28 + 19 scenarii), backend (9 fisiere pytest),
+     viziune (test_logica), securitate API (algoritm/teste_securitate_api.py)
+ [ ] [MVP] Pornire la rece: priza -> Pi + Arduino pornesc, display-ul arata planul
+     in < 2 min
+ [ ] [MVP] Datele reale pe plan: temperatura living, gazul bucatarie, miscare baie
+ [ ] [MVP] Camera fara date 10 s -> gri; senzor scos -> gri + alerta "senzor defect"
+ [ ] [MVP] Gaz (bricheta neaprinsa): ecran de urgenta portocaliu, voce, ventilator
+     pornit, "Sunt bine" opreste vocea; alerta dispare cand gazul scade
+ [ ] [MVP] Cadere in baie (PIR baie, apoi nemiscat): urgenta dupa 30 s (MOD_DEMO);
+     neconfirmata -> escaladare la contact
+ [ ] [MVP] Pi oprit brusc (scos din priza): Arduino trece singur in autonom,
+     pagina ESP devine activa in ~15 s, alarma de gaz merge
+ [ ] [MVP] Pi repornit: reconectare automata, display-ul revine singur
+ [ ] [MVP] PIN: tastatura amestecata, PIN gresit de 5 ori -> blocare;
+     blocare automata dupa 2 min
+ [ ] SOS de pe display: 5 s, apoi cererea ajunge la contact (Telegram)
+ [ ] Sonerie (cand e montat butonul): flux video + numele pe display; "Deschide usa"
+ [ ] Reminder la ora fixata: ecran mare + voce; "Peste 10 minute" il amana
+ [ ] Pana de curent (cu UPS): "curent":0 -> Pi se opreste controlat, Arduino taie
+     Pi-ul dupa 45 s, ESP-ul ramane pe baterie; la revenire: raportul din jurnal
+ [ ] Securitate: algoritm/teste_securitate_api.py pe backend-ul pornit pe Pi
+ [ ] [MVP] Repetati demo-ul MVP de 3 ori la rand, cronometrat
+
+
+--------------------------------------------------------------------
+7. HARDWARE: DE CUMPARAT / MONTAT (in ordinea importantei)
+--------------------------------------------------------------------
+ [ ] BUZZER activ (~3 lei, D26, BUZZER_MONTAT=true): fara el, cu Pi-ul cazut,
+     NIMENI NU AUDE alarma de gaz. Primul lucru dupa MVP (sau chiar in MVP,
+     daca il aveti: e doar un fir si o linie in config.h).
+ [ ] UPS 18650 + 2 divizoare 10k/10k (A5 curent, A6 baterie), apoi in config.h
+     DETECTIE_CURENT 1 si MASURARE_BATERIE 1 - pentru demo-ul de pana de curent
+ [ ] MQ-7 (CO), A1 - altfel nu detectam monoxidul (se spune onest la juriu)
+ [ ] Buton sonerie (D2), LED alb intrare (D27, prin tranzistor), servo usa (D3,
+     5V separat + condensator 470 uF)
+ [ ] Releu pentru lumini (D24) - pentru alertele vizuale (clipire)
+ [ ] Rezistente 100k pe iesirile tuturor senzorilor MQ
+
+
+--------------------------------------------------------------------
+8. GIT: CUM ADUCEM TOTUL IMPREUNA
+--------------------------------------------------------------------
+ [x] .gitignore: node_modules, build-ul Next.js, .env, secrets.h, chei, baze de date
+ [x] Ramurile algoritm, backend, interfata urcate pe GitHub
+ [ ] [MVP] Merge in "develop" in ordinea: algoritm -> backend -> interfata; testele
+     verzi dupa fiecare merge (python -m unittest ..., pytest in backend,
+     npm run build in interfata)
+ [ ] [MVP] develop -> main cand demo-ul MVP a mers pe Pi
+ [ ] [MVP] Pe Pi: git pull pe main + copiat interfata/out/ (out/ nu e in git)
+
+
+--------------------------------------------------------------------
+9. CINE CE FACE
+--------------------------------------------------------------------
+ Persoana 1 (Arduino):   [MVP] etapele 1 -> 2 -> 3.1 -> 3.2
+                         apoi hardware-ul din etapa 7 (buzzerul primul)
+ Persoana 2 (backend):   [MVP] prefix /api + StaticFiles (5.1), serviciul systemd (4)
+                         apoi rutele de remindere, calibrarea din "prag_gaz"
+ Persoana 3 (algoritm):  [MVP] pragurile reale + MOD_DEMO (5.2), merge-urile (8),
+                         ajuta la 5.1 si la testele din etapa 6
+ Persoana 4 (viziune):   dupa MVP: instalarea pe Pi (3.3), inrolarea fetelor
+ Persoana 5 (interfata): [MVP] legarea de backend (5.1), testul pe display-ul de 7"
+                         (atingere, lizibilitate, kiosk)
+
+ Daca ramane timp dupa toate: modul simplu, ecranul de veghe, camera live in
+ detaliile camerei, deblocarea cu fata pe display.
+
+====================================================================
