@@ -50,6 +50,7 @@ class Setari:
     camere: tuple[str, ...]
     camere_simulate: tuple[str, ...]
     interfata_dir: Path
+    cors_origini: tuple[str, ...]
     telegram_bot_token: str
     telegram_chat_id: str
 
@@ -102,6 +103,8 @@ def incarca_setari() -> Setari:
         ),
         # Interfața Anei, construită (npm run build -> out/). Backend-ul o servește la "/".
         interfata_dir=_cale(os.getenv("INTERFATA_DIR", "../interfata/out")),
+        # Pagini servite de alt server de pe Pi (ex. puntea de pe :3000) care cer API-ul. Gol = niciuna.
+        cors_origini=tuple(o.strip() for o in os.getenv("CORS_ORIGINI", "").split(",") if o.strip()),
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
     )

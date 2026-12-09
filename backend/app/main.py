@@ -19,6 +19,7 @@ from typing import Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from jose import jwt
@@ -670,6 +671,9 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     else:
         log.info("Interfața nu e construită (%s): doar API-ul", setari.interfata_dir)
 
+    if setari.cors_origini:  # doar adresele din .env (ex. http://localhost:3000), niciodată "*"
+        app.add_middleware(CORSMiddleware, allow_origins=list(setari.cors_origini),
+                           allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
     app.add_middleware(FaraPrefixApi)
     return app
 
