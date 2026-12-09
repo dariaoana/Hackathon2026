@@ -12,6 +12,22 @@ La pornirea Pi-ului, fara nicio comanda:
 
 Fisierele presupun utilizatorul `fourtrace` si proiectul in `/home/fourtrace/casa`.
 
+## Camera de la usa (serviciul de viziune)
+
+- Ruleaza ca serviciu al utilizatorului (fara sudo), pornit la login:
+  `~/.config/systemd/user/casa-viziune.service` (copie: `deploy/casa-viziune.user.service`).
+- `server_interfata.py` face puntea dintre pagina si viziune (`/viziune/*`): imaginea live,
+  scanarea fetei, evenimentele. DOAR de pe ecranul Pi-ului; din retea raspunde 403.
+- Fetele: `~/casa/viziune/date/fete.enc`, criptate cu `date/cheie.key` (chmod 600), doar pe Pi.
+
+```bash
+cd ~/casa/viziune && python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -r requirements.txt && .venv/bin/python descarca_modele.py
+mkdir -p ~/.config/systemd/user && cp ~/casa/deploy/casa-viziune.user.service ~/.config/systemd/user/casa-viziune.service
+systemctl --user daemon-reload && systemctl --user enable --now casa-viziune
+journalctl --user -u casa-viziune -f      # ce face camera
+```
+
 ## Instalare (o singura data)
 
 ```bash

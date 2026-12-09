@@ -1,0 +1,12 @@
+[Unit]
+Description=Casa Sigura - viziune (camera de la usa, recunoastere faciala ArcFace)
+After=default.target
+
+[Service]
+WorkingDirectory=/home/fourtrace/casa/viziune
+ExecStart=/home/fourtrace/casa/viziune/.venv/bin/python serviciu.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target
