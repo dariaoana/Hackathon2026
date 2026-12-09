@@ -38,9 +38,9 @@
 const DefSenzor SENZORI[] = {
   //  tip        camera     pin  montat
   // ================= MONTATE ACUM =================
-  { S_DHT22,   LIVING,     4,  true  },
+  { S_DHT11,   BUCATARIE, A1,  true  },   // DHT11 albastru (montat)
   { S_MQ2,     BUCATARIE, A0,  true  },
-  { S_PIR,     BAIE,      43,  true  },   // baie = detectarea căderii (demo pas 3)
+  { S_PIR,     HOL,       A2,  true  },   // ușa de la intrare: pornește camera (recunoaștere facială)
 
   // ============ PLACEHOLDER: pune true când îl montezi ============
   // temperatură / umiditate în fiecare cameră
@@ -59,12 +59,12 @@ const DefSenzor SENZORI[] = {
   // gaz: al doilea senzor în bucătărie = redundanță
   { S_MQ2,     BUCATARIE, A8,  false },
   // monoxid de carbon (MQ-7): bucătărie + dormitor (sobe, centrală)
-  { S_MQ7,     BUCATARIE, A1,  false },
+  { S_MQ7,     BUCATARIE, A9,  false },   // A1 e DHT-ul montat
   { S_MQ7,     DORMITOR,  A7,  false },
   // flacără
   { S_FLACARA, BUCATARIE, 45,  false },
   // calitatea aerului
-  { S_MQ135,   LIVING,    A2,  false },
+  { S_MQ135,   LIVING,   A10,  false },   // A2 e PIR-ul montat
   // inundație
   { S_APA,     BAIE,      A4,  false },
   // prezență în pat (persoane imobilizate)
@@ -79,11 +79,12 @@ const uint8_t NR_SENZORI = sizeof(SENZORI) / sizeof(SENZORI[0]);
 // canalul 2 pe contactul NC -> Pi + display (dacă Arduino se resetează,
 // releul se relaxează și Pi-ul RĂMÂNE alimentat).
 const bool RELEU_ACTIV_LOW = true;   // modulele albastre: LOW = acționat
-// Montat ACUM: un singur releu, pe D22 = comutatorul retea -> baterie (RELEU:5).
-//   COM = consumatorii protejati, NC = sursa de la retea, NO = acumulatorul.
+// Montat ACUM: un singur releu, pe D3 = comutatorul retea -> baterie (RELEU:5).
+//   COM = consumatorii protejati (Pi-ul), NC = sursa de la retea, NO = acumulatorul.
 //   In repaus casa e pe retea; la pana de curent Arduino actioneaza releul -> baterie;
-//   cand curentul revine (stabil 3 s) comuta inapoi. Are nevoie de DETECTIE_CURENT 1.
-//   Daca releul vostru e pe alt pin, schimbati DOAR numarul 22 de mai jos.
+//   cand curentul revine (stabil SURSA_PI_REVENIRE_MS) comuta inapoi.
+//   Are nevoie de DETECTIE_CURENT 1 si de ordinul Pi-ului (SURSA:ON, master-slave).
+//   Daca releul vostru e pe alt pin, schimbati DOAR numarul 3 de mai jos.
 // Restul: placeholdere. Un releu nou = pinul lui + "true" la montat.
 const DefReleu RELEE[NR_FUNCTII] = {
   //  pin  peNC   initial montat
@@ -91,7 +92,7 @@ const DefReleu RELEE[NR_FUNCTII] = {
   {  24,  false, false,  false },   // RELEU:2  lumini, toata casa (placeholder; alertele vizuale)
   {  23,  true,  true,   false },   // RELEU:3  Pi + display   (placeholder, pe NC)
   {  25,  false, true,   false },   // RELEU:4  electrovalva   (placeholder)
-  {  22,  false, false,  true  },   // RELEU:5  retea -> baterie (MONTAT, automat)
+  {   3,  false, false,  true  },   // RELEU:5  retea -> baterie (MONTAT, automat)
 };
 
 // ---------------------------------------------------------------------
@@ -123,7 +124,7 @@ const DefLumina LUMINI[] = {
 const uint8_t NR_LUMINI = sizeof(LUMINI) / sizeof(LUMINI[0]);
 const int8_t PIN_LUMINA_INTRARE = 27; const bool LUMINA_INTRARE_MONTATA = false;
 const int8_t PIN_SONERIE = 2;   const bool SONERIE_MONTATA = false;  // buton la GND
-const int8_t PIN_USA = 3;       const bool USA_MONTATA = false;      // servo SG90
+const int8_t PIN_USA = 9;       const bool USA_MONTATA = true;       // servo SG90 (D3 e releul de baterie). Activă și fără servo: ușa apare roșie pe display
 #define USA_CU_SERVO 1             // 0 = releu/electromagnet pe PIN_USA
 const int8_t PIN_CURENT = A5;      // divizor 10k/10k pe 5V de la rețea
 const int8_t PIN_BATERIE = A6;     // divizor 10k/10k pe acumulator
@@ -159,6 +160,50 @@ const uint16_t BAT_LIPSA_MV     = 2500;
 const uint8_t  BAT_CRITIC_PCT   = 20;
 const bool          TAIE_PI_LA_STANDBY = true;
 const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
+
+// ---------------------------------------------------------------------
+// COMUTATORUL RETEA -> BATERIE (RELEU:5, în tabelul de relee de mai sus)
+// ---------------------------------------------------------------------
+// Divizorul de pe A5 măsoară sursa de la REȚEA (înainte de releu), nu bateria.
+// La prima citire sub PRAG_CADERE_MV trece pe baterie (verificat la fiecare tură
+// de loop); înapoi pe rețea după SURSA_PI_REVENIRE_MS de tensiune stabilă.
+// Comutarea durează ~10-100 ms: fără un condensator mare pe 5V (supercondensator
+// ~0.5 F), Pi 4 poate reporni o dată. Sistemul își revine singur.
+// MASTER-SLAVE: comutarea e OPRITĂ până când Pi-ul trimite SURSA:ON (la conectare).
+// Arduino ține minte ultimul ordin în EEPROM (rămâne valabil și după un reset).
+const unsigned long SURSA_PI_REVENIRE_MS = 3000;
+
+// ---------------------------------------------------------------------
+// WATCHDOG PENTRU RASPBERRY PI (prin releul 3, care alimentează Pi-ul)
+// ---------------------------------------------------------------------
+// Dacă Pi-ul nu mai trimite HEARTBEAT (s-a blocat sau backend-ul a murit),
+// Arduino îi taie curentul PI_TAIERE_MS și îl repornește. După
+// PI_RESTARTURI_MAX încercări fără niciun HEARTBEAT se oprește (e o
+// defecțiune, nu un blocaj) și rămâne în modul autonom.
+// Merge doar cu curent de la rețea (pe baterie Pi-ul e oprit intenționat).
+// MASTER-SLAVE: watchdog-ul e OPRIT până când Pi-ul trimite WATCHDOG:ON (la
+// conectare). Arduino ține minte ultimul ordin în EEPROM. Oprire pentru
+// mentenanță: WATCHDOG:OFF. Placa nouă / EEPROM șters = oprit (fără „clic” pe laptop).
+#define WATCHDOG_PI 1
+const unsigned long PI_BLOCAT_DUPA_MS = 120000UL;  // fără HEARTBEAT, după ce Pi-ul a mers
+const unsigned long PI_PORNIRE_MAX_MS = 240000UL;  // cât îi lăsăm să pornească (boot + backend)
+const unsigned long PI_TAIERE_MS      = 10000UL;   // cât stă fără curent la o repornire
+const uint8_t       PI_RESTARTURI_MAX = 3;
+
+// ---------------------------------------------------------------------
+// CITITOR RFID (MFRC522, pe SPI) - cartela de acces de la intrare
+// ---------------------------------------------------------------------
+// ATENȚIE: modulul RC522 se alimentează la 3.3V, NU la 5V.
+// SPI pe Mega: MISO 50, MOSI 51, SCK 52. Pinul 53 rămâne liber (e SS-ul plăcii).
+// Arduino doar citește cartela și trimite UID-ul Pi-ului; backend-ul decide
+// dacă deschide ușa (ca la recunoașterea facială). Nu se trimite la ESP.
+// Biblioteca: "MFRC522" (GithubCommunity), din Library Manager.
+#define RFID_MONTAT 1
+const uint8_t RFID_SS_PIN  = 48;
+const uint8_t RFID_RST_PIN = 49;
+const unsigned long RFID_INTERVAL_MS  = 150;    // cât de des caută o cartelă
+const unsigned long RFID_PAUZA_MS     = 3000;   // aceeași cartelă nu se trimite de 2 ori în 3 s
+const unsigned long RFID_VERIFICARE_MS = 30000; // verifică dacă modulul mai răspunde
 
 // ---------------------------------------------------------------------
 // TIMPI

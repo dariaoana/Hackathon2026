@@ -1,0 +1,239 @@
+import sqlite3
+import time
+
+import pytest
+from cryptography.fernet import Fernet
+
+from app.criptare import Criptor, EroareCriptare
+from app.db import BazaDate, EroareDate
+
+MEDICAL = {"afectiuni": ["diabet"], "medicatie": ["metformin"]}
+CONTACT = {"nume": "Maria", "telefon": "+40700000000"}
+
+
+@pytest.fixture
+def cheie():
+    return Fernet.generate_key()
+
+
+@pytest.fixture
+def db(tmp_path, cheie):
+    baza = BazaDate(tmp_path / "casa.db", Criptor(cheie), secret_pin="secret-test")
+    yield baza
+    baza.inchide()
+
+
+def adauga_ion(db, pin="1234"):
+    return db.adauga_locatar("Ion", "locatar", pin=pin, categorii=["varstnic", "astm"], varsta=78,
+                             date_medicale=MEDICAL, contact_urgenta=CONTACT)
+
+
+# ---------------------------------------------------------------- 2.5 WAL
+
+def test_mod_wal(db):
+    assert db.mod_jurnal == "wal"
+
+
+# ---------------------------------------------------------------- 2.11 criptare
+
+def test_datele_sensibile_sunt_criptate_pe_disc(db, tmp_path):
+    adauga_ion(db)
+    db.salveaza_fata(1, [0.125, -0.5, 0.75])
+    brut = sqlite3.connect(tmp_path / "casa.db")
+    rand = brut.execute("SELECT date_medicale, contact_urgenta, pin_hash FROM locatari").fetchone()
+    fata = brut.execute("SELECT embedding FROM fete").fetchone()[0]
+    brut.close()
+    for camp in (*rand[:2], fata):
+        assert b"diabet" not in camp and b"Maria" not in camp and b"0.125" not in camp
+    assert "1234" not in rand[2] and rand[2].startswith("$argon2id$")
+
+
+def test_datele_se_decripteaza_doar_la_cerere(db):
+    lid = adauga_ion(db)
+    public = db.locatar(lid)
+    assert "date_medicale" not in public and "contact_urgenta" not in public
+    complet = db.locatar(lid, cu_date_sensibile=True)
+    assert complet["date_medicale"] == MEDICAL and complet["contact_urgenta"] == CONTACT
+
+
+def test_cheie_gresita_nu_decripteaza(db, tmp_path):
+    adauga_ion(db)
+    db.inchide()
+    furata = BazaDate(tmp_path / "casa.db", Criptor(Fernet.generate_key()), secret_pin="secret-test")
+    with pytest.raises(EroareCriptare):
+        furata.locatar(1, cu_date_sensibile=True)
+    furata.inchide()
+
+
+def test_lista_locatari_fara_date_sensibile(db):
+    adauga_ion(db)
+    (ion,) = db.lista_locatari()
+    assert ion == {"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "astm"],
+                   "varsta": 78, "are_fata": False, "are_cartela": False}
+
+
+# ---------------------------------------------------------------- PIN
+
+def test_login_cu_pin(db):
+    adauga_ion(db, pin="4321")
+    assert db.gaseste_dupa_pin("4321")["nume"] == "Ion"
+    assert db.gaseste_dupa_pin("0000") is None
+
+
+def test_pin_unic_si_valid(db):
+    adauga_ion(db, pin="1234")
+    with pytest.raises(EroareDate, match="deja folosit"):
+        db.adauga_locatar("Maria", "admin", pin="1234")
+    for gresit in ("12", "abcd", "123456789"):
+        with pytest.raises(EroareDate):
+            db.adauga_locatar("X", "locatar", pin=gresit)
+
+
+def test_rol_invalid(db):
+    with pytest.raises(EroareDate):
+        db.adauga_locatar("X", "hacker")
+
+
+# ---------------------------------------------------------------- dreptul de a fi uitat
+
+def test_stergerea_locatarului_sterge_tot_si_anonimizeaza(db):
+    lid = adauga_ion(db)
+    db.salveaza_fata(lid, [0.1, 0.2])
+    db.salveaza_alerta({"id": 7, "nivel": "urgenta", "camera": "baie", "locatar_id": lid,
+                        "mesaj": "Ion nu s-a mai mișcat în baie"})
+    assert db.sterge_locatar(lid)
+    assert db.locatar(lid) is None and db.toate_fetele() == []
+    alerta = db.alerta(7)
+    assert alerta["locatar_id"] is None and "Ion" not in alerta["mesaj"]
+    assert db.gaseste_dupa_pin("1234") is None
+    assert not db.sterge_locatar(lid)
+
+
+# ---------------------------------------------------------------- fețe
+
+def test_fete(db):
+    lid = adauga_ion(db)
+    db.salveaza_fata(lid, [0.1, 0.2, 0.3])
+    assert db.toate_fetele() == [{"locatar_id": lid, "embedding": [0.1, 0.2, 0.3]}]
+    assert db.locatar(lid)["are_fata"]
+    with pytest.raises(EroareDate):
+        db.salveaza_fata(99, [0.1])
+    with pytest.raises(EroareDate):
+        db.salveaza_fata(lid, ["x"])
+
+
+# ---------------------------------------------------------------- citiri
+
+def test_citiri_si_istoric(db):
+    acum = time.time()
+    for i in range(100):
+        db.salveaza_citire({"camera": "baie", "t": 25.0, "h": 60, "gaz": 180 + i, "pir": 1}, timp=acum - 100 + i)
+    db.salveaza_citire({"camera": "hol", "t": 20.0}, timp=acum)
+    puncte = db.istoric("baie", de_la=acum - 3600)
+    assert 1 <= len(puncte) <= 500
+    assert all(p["t"] == 25.0 for p in puncte)
+    assert db.istoric("dormitor", de_la=acum - 3600) == []
+
+
+def test_curata_citiri_vechi(db):
+    db.salveaza_citire({"camera": "hol"}, timp=time.time() - 10 * 86400)
+    db.salveaza_citire({"camera": "hol"})
+    assert db.curata_citiri_vechi(zile=7) == 1
+
+
+# ---------------------------------------------------------------- alerte
+
+def test_alerte_din_motor(db):
+    db.salveaza_alerta({"tip": "alerta", "id": 17, "regula": "gaz", "nivel": "urgenta",
+                        "camera": "bucatarie", "locatar_id": None, "mesaj": "Gaz!", "timp": 1000.0})
+    db.salveaza_alerta({"id": 18, "nivel": "info", "mesaj": "x", "locatar_id": 999})  # locatar inexistent
+    assert db.max_id_alerta() == 18
+    assert db.alerta(18)["locatar_id"] is None
+    assert [a["id"] for a in db.lista_alerte(neconfirmate=True)] == [18, 17]
+
+    a = db.confirma_alerta(17, "Maria")
+    assert a["confirmata"] and a["confirmata_de"] == "Maria"
+    assert [a["id"] for a in db.lista_alerte(neconfirmate=True)] == [18]
+    assert db.confirma_alerta(17, "Altcineva")["confirmata_de"] == "Maria"  # nu se suprascrie
+    assert db.confirma_alerta(404, "Maria") is None
+
+
+# ---------------------------------------------------------------- 2.12 jurnal cu lanț de hash-uri
+
+def test_jurnal_lant_intact(db):
+    for i in range(5):
+        db.adauga_jurnal("Ion", f"GET /locatari/{i}", "permis")
+    assert db.verifica_jurnal() == (True, None)
+    assert db.jurnal(limita=2)[0]["actiune"] == "GET /locatari/4"
+
+
+@pytest.mark.parametrize("atac", [
+    "UPDATE jurnal_acces SET rezultat = 'permis' WHERE id = 3",
+    "DELETE FROM jurnal_acces WHERE id = 3",
+    "UPDATE jurnal_acces SET utilizator = 'admin' WHERE id = 1",
+])
+def test_jurnal_modificat_e_detectat(db, tmp_path, atac):
+    for i in range(5):
+        db.adauga_jurnal("necunoscut", f"GET /locatari/{i}", "refuzat")
+    brut = sqlite3.connect(tmp_path / "casa.db")
+    brut.execute(atac)
+    brut.commit()
+    brut.close()
+    valid, primul_compromis = db.verifica_jurnal()
+    assert not valid and primul_compromis is not None
+
+
+# ---------------------------------------------------------------- pene de curent
+
+def test_pana_de_curent(db):
+    db.incepe_pana(timp=100.0)
+    pana = db.termina_pana({"intrari": [{"s": 0, "ev": "CURENT_OFF"}], "incidente": 0}, timp=160.0)
+    assert pana["inceput"] == 100.0 and pana["sfarsit"] == 160.0
+    assert pana["jurnal_arduino"]["incidente"] == 0
+    assert db.termina_pana(None) is None  # nicio pană deschisă
+
+
+# ---------------------------------------------------------------- injecție SQL
+
+def test_injectie_sql_e_doar_text(db):
+    adauga_ion(db)
+    rau = "x'); DROP TABLE locatari; --"
+    db.adauga_locatar(rau, "vizitator")
+    db.salveaza_citire({"camera": rau})
+    assert db.istoric(rau, de_la=0)
+    assert len(db.lista_locatari()) == 2
+
+
+# ---------------------------------------------------------------- cartele RFID
+
+def test_cartela_se_salveaza_doar_ca_amprenta(db, tmp_path):
+    ion = adauga_ion(db)
+    db.adauga_cartela(ion, "04a1b2c3")  # literele mici sunt acceptate
+    assert db.gaseste_dupa_cartela("04A1B2C3")["nume"] == "Ion"
+    assert db.lista_locatari()[0]["are_cartela"] is True
+    continut = (tmp_path / "casa.db").read_bytes() + (tmp_path / "casa.db-wal").read_bytes()
+    assert b"04A1B2C3" not in continut.upper()
+
+
+def test_cartela_unica_si_validata(db):
+    ion = adauga_ion(db)
+    maria = db.adauga_locatar("Maria", "admin", pin="2222")
+    db.adauga_cartela(ion, "04A1B2C3")
+    with pytest.raises(EroareDate, match="deja"):
+        db.adauga_cartela(maria, "04A1B2C3")
+    for gresit in ("", "XYZ", "04A1", "04A1B2C3'; DROP TABLE cartele;--"):
+        with pytest.raises(EroareDate):
+            db.adauga_cartela(ion, gresit)
+        assert db.gaseste_dupa_cartela(gresit) is None
+    with pytest.raises(EroareDate, match="inexistent"):
+        db.adauga_cartela(999, "AABBCCDD")
+
+
+def test_cartelele_dispar_cu_locatarul(db):
+    ion = adauga_ion(db)
+    db.adauga_cartela(ion, "04A1B2C3")
+    db.adauga_cartela(ion, "11223344556677")
+    assert db.sterge_cartele(ion) == 2
+    db.adauga_cartela(ion, "04A1B2C3")
+    db.sterge_locatar(ion)
+    assert db.gaseste_dupa_cartela("04A1B2C3") is None

@@ -19,10 +19,13 @@ ENV = BACKEND_DIR / ".env"
 GENERATOARE = {
     "FERNET_KEY": lambda: Fernet.generate_key().decode(),
     "JWT_SECRET": lambda: secrets.token_urlsafe(48),
+    "CHEIE_INTERNA": lambda: secrets.token_urlsafe(32),
 }
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # diacritice în consola Windows
     sursa = ENV if ENV.exists() else EXEMPLU
     linii = sursa.read_text(encoding="utf-8").splitlines()
 

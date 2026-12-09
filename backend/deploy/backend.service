@@ -1,0 +1,23 @@
+# Backend-ul casei, ca serviciu systemd, cu watchdog.
+# Instalare: vezi deploy/README.md. Schimbă User și căile dacă proiectul e în altă parte.
+[Unit]
+Description=Casa sigura - backend (FastAPI)
+After=network-online.target
+Wants=network-online.target
+# repornește oricât de des: o casă pentru persoane vulnerabile nu are voie să rămână fără backend
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=pi
+WorkingDirectory=/home/pi/Hackathon2026/backend
+ExecStart=/home/pi/Hackathon2026/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=3
+# backend-ul trimite WATCHDOG=1 la fiecare secundă; 30 s de tăcere = blocat -> repornit
+WatchdogSec=30
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

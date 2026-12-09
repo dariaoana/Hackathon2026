@@ -4,6 +4,14 @@ Pentru: Persoana 2 (backend). Conține informații utile și pentru Persoanele 3
 Firmware: `arduino/casa_arduino/` (Mega 2560) și `arduino/casa_esp/` (ESP8266 de pe aceeași placă).
 Testare fără backend: `arduino/test_serial.py`.
 
+## Master–slave
+
+**Pi-ul e masterul, Arduino e slave.** Arduino execută comenzile Pi-ului și confirmă fiecare
+comandă cu `ack`. Acționează singur doar ca reflex de siguranță, când Pi-ul nu poate:
+alarma locală de gaz/CO/flacără și modul autonom. Releul Pi-ului (watchdog-ul și comutarea
+pe baterie) îl acționează **doar după ce Pi-ul i-a cerut** (`WATCHDOG:ON`, `SURSA:ON`).
+Arduino ține minte ultimul ordin în EEPROM, ca să rămână valabil și după un reset.
+
 ## Arhitectura
 
 ```
@@ -119,8 +127,13 @@ mesaje de cameră. Restul camerelor apar singure când se montează senzorii.
 
 ```json
 {"seq":2,"tip":"config","senzori":"dht@living,mq2@bucatarie,pir@baie",
- "relee":"ventilator,pi_display","buzzer":0,"sonerie":0,"usa":0,"lumina_intrare":0}
+ "relee":"ventilator,pi_display","buzzer":0,"sonerie":0,"usa":0,"lumina_intrare":0,
+ "rfid":1,"sursa_pi":0,"watchdog_pi":1}
 ```
+
+`rfid`: 1 = firmware-ul are cititorul de cartele activ. `sursa_pi`: 1 = există releul care
+mută Pi-ul pe baterie (releul 5, vezi „Releul de sursă” mai jos). `watchdog_pi`: 1 = Arduino poate
+reporni Pi-ul prin releul 3 (vezi „Watchdog pentru Pi” mai jos).
 
 Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 
@@ -129,7 +142,8 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 ```json
 {"seq":7,"tip":"sistem","curent":1,"baterie":-1,"mod":"normal","pi":1,"esp":1,
  "autonom":0,"alarma":"","apa":0,"apa_blocata":0,"erori":"","incalzire":0,"calib_invalida":0,
- "prag_gaz":330,"relee":"----0","crc_gresit":0,"uptime_s":1234}
+ "prag_gaz":330,"relee":"----0","sursa_pi":"retea","sursa_activa":1,"watchdog_pi":1,"restart_pi":0,"rfid":1,
+ "crc_gresit":0,"uptime_s":1234}
 ```
 
 - `mod`: `normal` | `standby` (pe baterie) | `critic` (baterie sub 20%).
@@ -146,6 +160,22 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 - `incalzire`: 1 = MQ-urile se încălzesc (2 min). Între timp alarma folosește pragul
   absolut 750.
 - `relee`: starea reală a releelor 1–5 (`1` = pornit, `0` = oprit, `-` = nu e montat). Releul 5 = comutatorul rețea → baterie: `1` = casa e pe acumulator.
+- `watchdog_pi`: 1 = activ, 0 = oprit cu `WATCHDOG:OFF`. `restart_pi`: câte reporniri la
+  rând a făcut fără niciun HEARTBEAT (revine la 0 la primul HEARTBEAT).
+- `rfid`: 1 = cititorul de cartele răspunde, 0 = nelegat / fără 3.3V (verificat la 30 s).
+- `sursa_pi`: `retea` | `baterie`, aceeași informație ca releul 5. `sursa_activa`: 1 =
+  Pi-ul a cerut comutarea automată (`SURSA:ON`). Apar doar dacă releul 5 e montat.
+
+### `tip: "rfid"` (o cartelă apropiată de cititorul de la intrare)
+
+```json
+{"seq":12,"tip":"rfid","uid":"04A1B2C3"}
+```
+
+- `uid`: 4, 7 sau 10 octeți, în hex cu majuscule.
+- **Doar la Pi**, nu și la ESP. Aceeași cartelă nu se retrimite mai des de o dată la 3 s.
+- Arduino **nu** deschide ușa: Pi-ul (backend-ul) caută cartela, decide, scrie în jurnalul
+  de acces și trimite `USA:DESCHIDE`. Activ doar ca ușa: cu curent și cu Pi-ul viu.
 
 ### `tip: "pornire"` și `tip: "config_gresita"`
 
@@ -169,7 +199,7 @@ ack-urile cu `"sursa":"esp"`.**
 
 Valori pentru `motiv`: `alarma_locala_activa`, `standby`, `rezervat`, `releu_inexistent`,
 `apa_detectata`, `autonom` (luminile nu merg fără Pi), `automat` (RELEU:5), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
-`interzis_esp`, `pi_activ`.
+`interzis_esp`, `pi_activ`, `fara_watchdog`, `fara_sursa`.
 Dacă nu vine ack în 1 s, retrimiteți comanda: în timpul citirii unui DHT se pot pierde
 caractere.
 
@@ -190,6 +220,8 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 | `LOG:CITESTE` / `LOG:STERGE` | jurnalul EEPROM (vezi mai jos) |
 | `STARE` | retrimite imediat `config`, toate camerele și `sistem` |
 | `CALIBREAZA` | recalibrează MQ-urile. **Doar în aer curat**, cu senzorii calzi |
+| `WATCHDOG:ON\|OFF` | pornește / oprește watchdog-ul pentru Pi. **Oprit până îl pornește Pi-ul**; ținut minte în EEPROM. Backend-ul îl trimite la fiecare conectare (`WATCHDOG_PI` din `.env`) |
+| `SURSA:ON\|OFF` | pornește / oprește comutarea automată a Pi-ului pe baterie. Tot oprită până o pornește Pi-ul (`SURSA_PI` din `.env`). `fara_sursa` dacă releul nu e montat |
 
 Reguli de siguranță aplicate de Arduino:
 
@@ -198,6 +230,30 @@ Reguli de siguranță aplicate de Arduino:
 - Pe baterie, releele 2 și 4 rămân oprite. Comanda se reține pentru revenirea curentului.
 - Apă detectată → electrovalva se închide. Se redeschide doar cu `RELEU:4:ON`, după ce
   senzorul s-a uscat.
+
+## Releul de sursă (Pi-ul pe baterie)
+
+Releul 5 (`RELEU:5`, D3): NC = sursa de la rețea, NO = acumulatorul, COM = Pi-ul și ceilalți
+consumatori protejați. Arduino măsoară sursa de la rețea (divizorul de pe A5) la fiecare
+trecere prin buclă și, la prima citire sub prag, trece pe acumulator. Înapoi pe rețea după
+3 s de tensiune stabilă. Comutarea durează zeci de ms: fără un condensator mare pe 5V-ul
+Pi-ului, Pi 4 poate reporni o dată. Cere `DETECTIE_CURENT 1`, iar Arduino comută abia
+după ce Pi-ul trimite `SURSA:ON`. Dacă Pi-ul trimite `SURSA:OFF` cât e pe baterie,
+rămâne pe baterie până revine rețeaua (nu-l lasă fără curent).
+
+## Watchdog pentru Pi
+
+Doar după `WATCHDOG:ON` (backend-ul îl trimite la conectare). Dacă Pi-ul nu mai trimite
+nicio comandă, Arduino îi taie curentul **10 s** prin releul 3 (contact NC) și îl repornește:
+
+- după **4 min** de la pornirea Pi-ului, dacă n-a venit niciun HEARTBEAT (boot + backend);
+- după **2 min** fără HEARTBEAT, dacă Pi-ul a mers înainte.
+
+După 3 reporniri la rând fără niciun HEARTBEAT renunță (e o defecțiune) și rămâne în modul
+autonom. Doar cu curent de la rețea. Fiecare repornire se scrie în jurnalul EEPROM
+(`restart_pi`); Pi-ul o găsește la `LOG:CITESTE` după ce pornește.
+Timpii sunt în `config.h` (`PI_BLOCAT_DUPA_MS`, `PI_PORNIRE_MAX_MS`, `PI_TAIERE_MS`,
+`PI_RESTARTURI_MAX`).
 
 ## ESP → Arduino (pentru informare)
 
@@ -223,7 +279,7 @@ linia de final:
   (valabil pentru înregistrările de după ultima `pornire`).
 - `ev`: `pornire`, `cadere_curent`, `periodic` (1/minut pe baterie), `alarma_gaz`,
   `alarma_co`, `alarma_flacara`, `alarma_apa`, `alarma_stop`, `baterie_critica`,
-  `senzor_defect`, `revenire_curent`.
+  `senzor_defect`, `revenire_curent`, `restart_pi` (cu `incercare`: 1, 2, 3).
 - `gaz` și `co` = valoarea cea mai mare din casă la momentul respectiv.
 - **Raportul de la pasul 7 al demo-ului:** „Pauză de curent: `ultima_pauza_min` minute,
   `incidente_pauza` incidente”. Valoarea `-1` înseamnă că n-a existat nicio pauză.

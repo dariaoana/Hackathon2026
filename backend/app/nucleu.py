@@ -1,0 +1,630 @@
+"""Nucleul backend-ului: leagă Arduino, baza de date, motorul de reguli, viziunea și display-urile.
+
+Protocoale: docs/protocol_arduino_pi.md (Arduino) și docs/protocol_viziune.md (viziune).
+
+Fluxul unei citiri:
+    Arduino --serial--> CititorSerial (fir separat) --coadă--> Nucleu.proceseaza (bucla asyncio)
+        -> salvează în baza de date, trimite {"tip":"senzori"} pe WebSocket
+        -> o trimite viziunii (sonerie, pir)
+        -> motor.analizeaza() -> alerte / comenzi / escaladări -> distribuie()
+
+Totul se execută în bucla asyncio, deci motorul și baza de date nu sunt atinse din mai multe fire deodată.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import sys
+import time
+from collections import deque
+from dataclasses import dataclass, field
+
+from app.config import BACKEND_DIR, Setari
+from app.db import BazaDate
+from app.systemd import notifica
+
+log = logging.getLogger("nucleu")
+
+# Motorul lui Ștefan stă în /algoritm, lângă /backend
+if str(BACKEND_DIR.parent) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR.parent))
+
+DURATA_USA_S = 5
+TIMEOUT_ACK_S = 1.0
+TIMEOUT_JURNAL_S = 8.0
+# Comenzile fără ack, conform protocolului
+FARA_ACK = ("HEARTBEAT", "STARE", "LOG:CITESTE")
+# Singurele comenzi pe care viziunea are voie să le ceară
+COMENZI_VIZIUNE = ("LUMINA:INTRARE:ON", "LUMINA:INTRARE:OFF")
+# Cartele RFID: după CARTELE_GRESITE_MAX cartele necunoscute în FEREASTRA_CARTELE_S,
+# orice cartelă e refuzată BLOCARE_CARTELE_S (încercări de ghicire / clonare).
+CARTELE_GRESITE_MAX = 5
+FEREASTRA_CARTELE_S = 60
+BLOCARE_CARTELE_S = 120
+TIMEOUT_INROLARE_CARTELA_S = 20
+ROLURI_USA = ("locatar", "admin")
+CAMPURI_CAMERA_PUBLICE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa", "pat", "usa",
+                          "alarma", "eroare", "economie", "curent")
+
+# Ce câmpuri dă fiecare tip de senzor (numele din mesajul `config` al plăcii)
+CAMPURI_SENZOR = {"dht": ("t", "h"), "mq2": ("gaz",), "mq7": ("co",), "mq135": ("aer",),
+                  "flacara": ("flacara",), "pir": ("pir",), "apa": ("apa",), "pat": ("pat",)}
+SIMULARE_PAS_S = 2.0
+
+
+def creeaza_motor(db: BazaDate):
+    from algoritm import Config, MotorReguli
+
+    return MotorReguli(Config(), locatari=db.lista_locatari(), id_start=db.max_id_alerta() + 1)
+
+
+@dataclass
+class ClientWS:
+    """Un display conectat: are coada lui, ca un client lent să nu-i încetinească pe ceilalți."""
+
+    utilizator: object
+    coada: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=500))
+
+
+class Nucleu:
+    def __init__(self, setari: Setari, db: BazaDate, cititor, viziune, motor=None):
+        self.setari = setari
+        self.db = db
+        self.cititor = cititor
+        self.viziune = viziune
+        self.motor = motor if motor is not None else creeaza_motor(db)
+
+        self.clienti_ws: dict = {}  # WebSocket -> ClientWS
+        self.ultimele: dict[str, dict] = {}  # camera -> ultimul mesaj (+ "timp")
+        self.sistem_arduino: dict = {}  # ultimul mesaj "sistem"
+        self.config_arduino: dict | None = None  # ce senzori sunt montați
+        self.camera_video: dict | None = None  # ultimul "camera_stare" de la viziune
+        self.curent = 1
+        self.raport_pana: dict | None = None
+        self.timeout_ack = TIMEOUT_ACK_S
+        self.timeout_inrolare_cartela = TIMEOUT_INROLARE_CARTELA_S
+        self.raport_watchdog: dict | None = None
+
+        self._nume: dict[int, str] = {}
+        self._pozitii_trimise: dict[int, str | None] = {}
+        self._coada: asyncio.Queue | None = None
+        self._bucla: asyncio.AbstractEventLoop | None = None
+        self._sarcini: list[asyncio.Task] = []
+        self._acks: dict[str, list[asyncio.Future]] = {}
+        self._jurnal_arduino: list[dict] | None = None
+        self._jurnal_gata: asyncio.Future | None = None
+        self._oprire: asyncio.Task | None = None
+        self._inrolare_cartela: asyncio.Future | None = None
+        self._cartele_gresite: deque[float] = deque()
+        self._cartele_blocate_pana = 0.0
+        self._fundal: set[asyncio.Task] = set()
+        self.reincarca_locatari()
+
+    # ------------------------------------------------------------ pornire / oprire
+
+    async def porneste(self) -> None:
+        self._bucla = asyncio.get_running_loop()
+        self._coada = asyncio.Queue(maxsize=1000)
+        self.cititor.la_mesaj = self.primeste_din_fir
+        self.cititor.la_conectare = lambda: self.primeste_din_fir({"tip": "_conectat"})
+        self._sarcini = [
+            asyncio.create_task(self._proceseaza_coada(), name="coada-arduino"),
+            asyncio.create_task(self._tick(), name="tick"),
+        ]
+        camere_sim = [c for c in self.setari.camere_simulate if c in self.setari.camere]
+        if camere_sim:
+            self._sarcini.append(asyncio.create_task(self._simuleaza_camere(camere_sim), name="camere-simulate"))
+        self.cititor.porneste()
+        self.in_fundal(self.sincronizeaza_fete())
+        notifica("READY=1")
+
+    async def opreste(self) -> None:
+        self.cititor.opreste()
+        for s in [*self._sarcini, *self._fundal]:
+            s.cancel()
+        await asyncio.gather(*self._sarcini, *self._fundal, return_exceptions=True)
+
+    def in_fundal(self, corutina) -> asyncio.Task:
+        """Pornește o sarcină și păstrează referința (altfel Python o poate șterge)."""
+        sarcina = asyncio.create_task(corutina)
+        self._fundal.add(sarcina)
+        sarcina.add_done_callback(self._fundal.discard)
+        return sarcina
+
+    def primeste_din_fir(self, mesaj: dict) -> None:
+        """Apelat din firul serialului: mută mesajul în bucla asyncio."""
+        if self._bucla and self._coada:
+            self._bucla.call_soon_threadsafe(self._pune_in_coada, mesaj)
+
+    def _pune_in_coada(self, mesaj: dict) -> None:
+        try:
+            self._coada.put_nowait(mesaj)
+        except asyncio.QueueFull:
+            log.warning("Coada de mesaje e plină; mesaj aruncat")
+
+    async def _proceseaza_coada(self) -> None:
+        while True:
+            mesaj = await self._coada.get()
+            try:
+                await self.proceseaza(mesaj)
+            except Exception:
+                log.exception("Eroare la procesarea mesajului %s", mesaj)
+
+    async def _tick(self) -> None:
+        secunde = 0
+        while True:
+            await asyncio.sleep(1)
+            secunde += 1
+            notifica("WATCHDOG=1")  # bucla asyncio e vie (systemd WatchdogSec)
+            try:
+                await self.distribuie(self.motor.tick())
+                self._inchide_ws_expirate()
+                if secunde % 3600 == 0:
+                    self.db.curata_citiri_vechi()
+            except Exception:
+                log.exception("Eroare în tick")
+
+    # ------------------------------------------------------------ camere simulate
+
+    def _campuri_reale(self, camera: str) -> set[str]:
+        """Câmpurile pe care placa reală le măsoară în `camera` (din mesajul `config`)."""
+        reale: set[str] = set()
+        for senzor in str(self.config_arduino.get("senzori", "")).split(","):
+            tip, _, loc = senzor.strip().partition("@")
+            if loc == camera:
+                reale.update(CAMPURI_SENZOR.get(tip, ()))
+        return reale
+
+    async def _simuleaza_camere(self, camere: list[str]) -> None:
+        """Valori simulate pentru camerele fără senzori montați (CAMERE_SIMULATE).
+        Ce măsoară placa în aceeași cameră rămâne real; `curent` vine doar de la placă."""
+        from simulator.casa import Casa
+
+        casa = Casa("normal")
+        log.info("Camere simulate: %s", ", ".join(camere))
+        while True:
+            await asyncio.sleep(SIMULARE_PAS_S)
+            casa.pas(SIMULARE_PAS_S)
+            for camera in camere:
+                try:
+                    excluse = self._campuri_reale(camera) | {"curent"}
+                    mesaj = {k: v for k, v in casa.citire(camera).items() if k not in excluse}
+                    if len(mesaj) > 1:
+                        await self._mesaj_camera(mesaj, simulat=True)
+                except Exception:
+                    log.exception("Eroare la camera simulată %s", camera)
+
+    # ------------------------------------------------------------ comenzi către Arduino
+
+    async def comanda(self, cmd: str) -> dict | None:
+        """Trimite o comandă și așteaptă ack-ul. Fără ack în 1 s, o retrimite o dată
+        (în timpul citirii unui DHT se pot pierde caractere). None = Arduino nu a răspuns."""
+        cmd = cmd.strip().upper()
+        if cmd.split(":")[0] in FARA_ACK or cmd in FARA_ACK:
+            self.cititor.trimite_comanda(cmd)
+            return {"ok": 1}
+        for _ in range(2):
+            viitor = asyncio.get_running_loop().create_future()
+            self._acks.setdefault(cmd, []).append(viitor)
+            if not self.cititor.trimite_comanda(cmd):
+                self._acks[cmd].remove(viitor)
+                return None
+            try:
+                return await asyncio.wait_for(viitor, self.timeout_ack)
+            except asyncio.TimeoutError:
+                log.info("Fără ack pentru %s; retrimit", cmd)
+            finally:
+                if viitor in self._acks.get(cmd, []):
+                    self._acks[cmd].remove(viitor)
+        log.warning("Arduino nu a confirmat comanda %s", cmd)
+        return None
+
+    def comanda_in_fundal(self, cmd: str) -> None:
+        self.in_fundal(self.comanda(cmd))
+
+    def trimite_ordine_arduino(self) -> None:
+        """Master-slave: Arduino nu acționează singur releul Pi-ului până nu i-o cere Pi-ul.
+        Se trimit doar pentru funcțiile pe care placa le are (din mesajul config)."""
+        config = self.config_arduino or {}
+        if config.get("watchdog_pi"):
+            self.comanda_in_fundal("WATCHDOG:ON" if self.setari.watchdog_pi else "WATCHDOG:OFF")
+        if config.get("sursa_pi"):
+            self.comanda_in_fundal("SURSA:ON" if self.setari.sursa_pi else "SURSA:OFF")
+
+    # ------------------------------------------------------------ mesaje de la Arduino
+
+    async def proceseaza(self, mesaj: dict) -> None:
+        tip = mesaj.get("tip")
+        if tip is None and "camera" in mesaj:
+            await self._mesaj_camera({k: v for k, v in mesaj.items() if k != "seq"})
+        elif tip == "sistem":
+            await self._mesaj_sistem(mesaj)
+        elif tip == "ack":
+            self._ack(mesaj)
+        elif tip == "config":
+            self.config_arduino = {k: v for k, v in mesaj.items() if k != "seq"}
+            self.trimite_ordine_arduino()
+            await self.difuzeaza(self.config_arduino)
+            self.in_fundal(self.viziune.mesaj_arduino(self.config_arduino))
+        elif tip == "log":
+            if self._jurnal_arduino is not None:
+                self._jurnal_arduino.append({k: v for k, v in mesaj.items() if k not in ("seq", "tip")})
+        elif tip == "log_sfarsit":
+            if self._jurnal_gata and not self._jurnal_gata.done():
+                self._jurnal_gata.set_result(mesaj)
+        elif tip == "pornire":
+            log.warning("Arduino a (re)pornit: %s", mesaj.get("motiv"))
+            self.db.adauga_jurnal("arduino", "PORNIRE", str(mesaj.get("motiv")))
+        elif tip == "rfid":
+            # separat: _cartela așteaptă ack-ul ușii, care vine tot prin coada asta
+            self.in_fundal(self._cartela(str(mesaj.get("uid", ""))))
+        elif tip == "config_gresita":
+            log.error("Configurație greșită pe Arduino: %s", mesaj)
+        elif tip == "_conectat":
+            # portul a fost (re)deschis: citim jurnalul EEPROM (poate a fost o pană cât Pi-ul era oprit)
+            self.in_fundal(self.citeste_jurnal_arduino())
+
+    async def _mesaj_camera(self, mesaj: dict, simulat: bool = False) -> None:
+        camera = mesaj["camera"]
+        acum = time.time()
+        if not mesaj.get("economie"):
+            self.db.salveaza_citire(mesaj, acum)
+        if camera in self.setari.camere_simulate:
+            # cameră pe jumătate reală (ex. PIR-ul din hol): valorile reale și cele simulate se completează
+            self.ultimele[camera] = {**self.ultimele.get(camera, {}), **mesaj, "timp": acum}
+        else:
+            self.ultimele[camera] = {**mesaj, "timp": acum}
+        # camerele pe jumătate reale se trimit întregi (interfața înlocuiește valorile camerei la fiecare mesaj)
+        trimis = self.ultimele[camera] if camera in self.setari.camere_simulate else mesaj
+        await self.difuzeaza({"tip": "senzori", "camera": camera,
+                              "date": {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}})
+        if not simulat:  # viziunea (tracking, soneria) primește doar ce vine de la placă
+            self.in_fundal(self.viziune.mesaj_arduino(mesaj))
+        if "curent" in mesaj and mesaj["curent"] != self.curent:
+            await self._schimbare_curent(int(mesaj["curent"]))
+        await self.distribuie(self.motor.analizeaza(mesaj))
+
+    async def _mesaj_sistem(self, mesaj: dict) -> None:
+        anterior = self.sistem_arduino
+        self.sistem_arduino = {k: v for k, v in mesaj.items() if k != "seq"}
+        if "curent" in mesaj and mesaj["curent"] != self.curent:
+            await self._schimbare_curent(int(mesaj["curent"]))
+        if mesaj.get("alarma") and mesaj.get("alarma") != anterior.get("alarma"):
+            log.warning("ALARMĂ LOCALĂ pe Arduino: %s (ventilatorul e deja pornit)", mesaj["alarma"])
+        await self.difuzeaza(self.mesaj_sistem())
+        await self.distribuie(self.motor.analizeaza(mesaj))
+
+    def _ack(self, mesaj: dict) -> None:
+        if mesaj.get("sursa", "pi") != "pi":
+            return  # ack-urile pentru ESP nu ne privesc
+        cmd = str(mesaj.get("cmd", "")).upper()
+        if not mesaj.get("ok"):
+            log.warning("Arduino a refuzat %s: %s", cmd, mesaj.get("motiv"))
+        asteptari = self._acks.get(cmd)
+        if asteptari:
+            viitor = asteptari.pop(0)
+            if not viitor.done():
+                viitor.set_result(mesaj)
+
+    # ------------------------------------------------------------ pana de curent (2.16, 2.17)
+
+    async def _schimbare_curent(self, curent: int) -> None:
+        self.curent = curent
+        if not curent:
+            log.warning("PANĂ DE CURENT: sistemul e pe baterie")
+            self.db.incepe_pana()
+            self.db.checkpoint()  # totul scris pe card, în caz că Pi-ul se oprește
+            if self.setari.oprire_la_pana and self._oprire is None:
+                self._oprire = self.in_fundal(self._oprire_controlata())
+        else:
+            log.info("Curentul a revenit")
+            if self._oprire is not None:
+                self._oprire.cancel()
+                self._oprire = None
+                log.info("Oprirea Pi-ului a fost anulată")
+            self.in_fundal(self.citeste_jurnal_arduino())
+        await self.difuzeaza(self.mesaj_sistem())
+
+    async def _oprire_controlata(self) -> None:
+        """Pi fără UPS: Arduino îi taie alimentarea la 45 s, deci ne oprim curat înainte."""
+        await asyncio.sleep(self.setari.oprire_dupa_s)
+        if self.curent:
+            return
+        log.warning("Încă pe baterie după %ss: opresc Pi-ul (%s)", self.setari.oprire_dupa_s,
+                    self.setari.oprire_comanda)
+        self.db.adauga_jurnal("sistem", "OPRIRE PI (pană de curent)", "pornită")
+        self.db.checkpoint()
+        proces = await asyncio.create_subprocess_shell(self.setari.oprire_comanda)
+        await proces.wait()
+
+    async def citeste_jurnal_arduino(self) -> dict | None:
+        """LOG:CITESTE -> linii "log" -> "log_sfarsit". Dacă a fost o pană, face raportul (pasul 7 din demo)."""
+        if self._jurnal_gata and not self._jurnal_gata.done():
+            return None  # o citire e deja în curs
+        self._jurnal_arduino = []
+        self._jurnal_gata = asyncio.get_running_loop().create_future()
+        if not self.cititor.trimite_comanda("LOG:CITESTE"):
+            return None
+        try:
+            sfarsit = await asyncio.wait_for(self._jurnal_gata, TIMEOUT_JURNAL_S)
+        except asyncio.TimeoutError:
+            log.warning("Arduino nu a trimis jurnalul la timp")
+            return None
+        intrari, self._jurnal_arduino = self._jurnal_arduino, None
+
+        restarturi = [i for i in intrari if i.get("ev") == "restart_pi"]
+        if restarturi:
+            await self._raport_watchdog(len(restarturi))
+
+        pauza_min = sfarsit.get("ultima_pauza_min", -1)
+        if sfarsit.get("total", 0) <= 0 or pauza_min is None or pauza_min < 0 or sfarsit.get("pauza_in_curs"):
+            if restarturi and not sfarsit.get("pauza_in_curs"):
+                await self.comanda("LOG:STERGE")  # repornirile au fost raportate o dată
+            return None  # nicio pauză încheiată de raportat
+
+        incidente = int(sfarsit.get("incidente_pauza", 0))
+        detalii = "fără incidente" if incidente == 0 else f"{incidente} incidente"
+        jurnal = {"intrari": intrari, "sfarsit": sfarsit}
+        if self.db.termina_pana(jurnal) is None:  # Pi-ul a fost oprit în timpul penei
+            acum = time.time()
+            self.db.adauga_pana(acum - pauza_min * 60, acum, jurnal)
+        self.raport_pana = {
+            "tip": "raport_curent",
+            "durata_min": pauza_min,
+            "incidente": incidente,
+            "incompleta": bool(sfarsit.get("pauza_incompleta")),
+            "intrari": intrari,
+            "mesaj": f"În timpul pauzei de curent: {pauza_min} minute, {detalii}.",
+        }
+        log.info(self.raport_pana["mesaj"])
+        await self.difuzeaza(self.raport_pana)
+        await self.comanda("LOG:STERGE")
+        return self.raport_pana
+
+    async def _raport_watchdog(self, numar: int) -> None:
+        """Arduino a tăiat și a redat curentul Pi-ului, pentru că nu mai trimitea HEARTBEAT."""
+        self.db.adauga_jurnal("arduino", "RESTART PI (watchdog)",
+                              f"Pi-ul nu mai răspundea; repornit automat de Arduino ({numar}x)")
+        self.raport_watchdog = {
+            "tip": "restart_pi",
+            "numar": numar,
+            "mesaj": "Sistemul s-a blocat și a fost repornit automat"
+                     + (f" ({numar} încercări)." if numar > 1 else "."),
+        }
+        log.warning(self.raport_watchdog["mesaj"])
+        await self.difuzeaza(self.raport_watchdog)
+
+    # ------------------------------------------------------------ cartele RFID
+
+    @property
+    def inrolare_cartela_activa(self) -> bool:
+        return self._inrolare_cartela is not None and not self._inrolare_cartela.done()
+
+    async def asteapta_cartela(self) -> str | None:
+        """Înrolare: următoarea cartelă apropiată de cititor e a locatarului ales (nu deschide ușa)."""
+        self._inrolare_cartela = asyncio.get_running_loop().create_future()
+        await self.difuzeaza({"tip": "cartela_inrolare", "stare": "asteapta"})
+        try:
+            return await asyncio.wait_for(self._inrolare_cartela, self.timeout_inrolare_cartela)
+        except asyncio.TimeoutError:
+            return None
+        finally:
+            self._inrolare_cartela = None
+
+    async def _cartela(self, uid: str) -> None:
+        """O cartelă la cititorul de la intrare. UID-ul nu ajunge în loguri sau în jurnal."""
+        if self.inrolare_cartela_activa:
+            self._inrolare_cartela.set_result(uid)
+            return
+        actiune = "USA:DESCHIDE (cartelă)"
+        acum = time.time()
+        if acum < self._cartele_blocate_pana:
+            self.db.adauga_jurnal("cartelă", actiune, "refuzat (cititor blocat: prea multe cartele greșite)")
+            await self.difuzeaza({"tip": "cartela", "rezultat": "blocat"})
+            return
+
+        locatar = self.db.gaseste_dupa_cartela(uid)
+        if locatar is None:
+            self._cartele_gresite.append(acum)
+            while self._cartele_gresite and acum - self._cartele_gresite[0] > FEREASTRA_CARTELE_S:
+                self._cartele_gresite.popleft()
+            self.db.adauga_jurnal("necunoscut (cartelă)", actiune, "refuzat (cartelă necunoscută)")
+            if len(self._cartele_gresite) >= CARTELE_GRESITE_MAX:
+                self._cartele_gresite.clear()
+                self._cartele_blocate_pana = acum + BLOCARE_CARTELE_S
+                self.db.adauga_jurnal("cartelă", "BLOCARE CITITOR",
+                                      f"{CARTELE_GRESITE_MAX} cartele necunoscute într-un minut")
+            await self.difuzeaza({"tip": "cartela", "rezultat": "refuzat"})
+            return
+
+        cine = f"{locatar['nume']} (#{locatar['id']})"
+        await self.distribuie(self.motor.actualizeaza_persoana(locatar["id"], "hol"))
+        if locatar["rol"] not in ROLURI_USA:
+            self.db.adauga_jurnal(cine, actiune, f"refuzat (rol {locatar['rol']})")
+            await self.difuzeaza({"tip": "cartela", "rezultat": "refuzat", "id": locatar["id"],
+                                  "nume": locatar["nume"]})
+            return
+        ack = await self.deschide_usa()
+        ok = bool(ack and ack.get("ok"))
+        self.db.adauga_jurnal(cine, actiune, "permis" if ok else f"eșuat ({(ack or {}).get('motiv', 'fără răspuns')})")
+        await self.difuzeaza({"tip": "cartela", "rezultat": "permis" if ok else "esuat", "id": locatar["id"],
+                              "nume": locatar["nume"]})
+
+    # ------------------------------------------------------------ viziune (docs/protocol_viziune.md)
+
+    async def eveniment_viziune(self, ev: dict) -> None:
+        tip = ev.get("tip")
+        if tip == "identificare":
+            await self._identificare(ev)
+        elif tip == "necunoscut":
+            self.db.adauga_jurnal("necunoscut", f"FAȚĂ NECUNOSCUTĂ ({ev.get('camera')})",
+                                  "ușa rămâne închisă" if ev.get("la_sonerie") else "notat")
+            await self.difuzeaza(ev)
+        elif tip == "persoana":
+            if ev.get("id") is not None:
+                await self.distribuie(self.motor.actualizeaza_persoana(int(ev["id"]), ev.get("camera")))
+        elif tip == "cerere_comanda":
+            cmd = str(ev.get("cmd", "")).upper()
+            if cmd in COMENZI_VIZIUNE:
+                self.comanda_in_fundal(cmd)
+            else:
+                self.db.adauga_jurnal("viziune", cmd, "refuzat (comandă nepermisă)")
+        elif tip == "camera_stare":
+            self.camera_video = ev
+            await self.difuzeaza(ev)
+        elif tip in ("sonerie", "prezenta_usa", "cere_miscare_cap", "clip_salvat", "miscare_camera"):
+            await self.difuzeaza(ev)
+        else:
+            log.info("Eveniment de viziune necunoscut: %s", tip)
+
+    async def _identificare(self, ev: dict) -> None:
+        pid = ev.get("id")
+        locatar = self.db.locatar(int(pid)) if pid is not None else None
+        if locatar is None:
+            return
+        cine = f"{locatar['nume']} (#{locatar['id']})"
+        if ev.get("camera"):
+            await self.distribuie(self.motor.actualizeaza_persoana(locatar["id"], ev["camera"]))
+        if not ev.get("viu"):
+            self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", "refuzat (fără vivacitate)")
+        elif locatar["rol"] not in ("locatar", "admin"):
+            self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", f"refuzat (rol {locatar['rol']})")
+        else:
+            ack = await self.deschide_usa()
+            rezultat = "permis" if ack and ack.get("ok") else f"eșuat ({(ack or {}).get('motiv', 'fără răspuns')})"
+            self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", rezultat)
+        await self.difuzeaza(ev)
+
+    async def deschide_usa(self) -> dict | None:
+        ack = await self.comanda("USA:DESCHIDE")
+        if ack and ack.get("ok"):
+            await self.distribuie(self.motor.eveniment_usa(True))
+
+            async def inchide():
+                await asyncio.sleep(DURATA_USA_S)
+                await self.distribuie(self.motor.eveniment_usa(False))
+
+            self.in_fundal(inchide())
+        return ack
+
+    async def sincronizeaza_fete(self) -> bool:
+        """Viziunea ține embedding-urile doar în RAM: i le trimitem la pornire și după orice schimbare."""
+        fete = [{**f, "nume": self._nume.get(f["locatar_id"], "?"), "id": f["locatar_id"]}
+                for f in self.db.toate_fetele()]
+        return await self.viziune.seteaza_fete(fete)
+
+    # ------------------------------------------------------------ ieșirile motorului
+
+    async def distribuie(self, mesaje: list[dict]) -> None:
+        """Trimite fiecare mesaj al motorului unde trebuie (vezi algoritm/README.md)."""
+        for m in mesaje:
+            tip = m.get("tip")
+            if tip == "comanda":
+                self.comanda_in_fundal(m["comanda"])
+                if m.get("durata_s") and m["comanda"] == "BUZZER:ON":
+                    asyncio.get_running_loop().call_later(m["durata_s"], self._opreste_bip)
+                continue
+            if tip == "escaladare":
+                await self.escaladeaza(m)
+                continue
+            if tip == "alerta":
+                self.db.salveaza_alerta(m)
+                log.warning("ALERTĂ %s [%s] %s", m.get("nivel"), m.get("camera"), m.get("mesaj"))
+                if m.get("nivel") == "urgenta":
+                    self.in_fundal(self.viziune.alerta(m.get("camera"), m.get("regula")))
+            elif tip == "alerta_rezolvata":
+                self.db.rezolva_alerta(m["id"])
+            await self.difuzeaza(m)
+        await self._trimite_pozitii()
+
+    def _opreste_bip(self) -> None:
+        if not self.motor.buzzer_pornit:
+            self.comanda_in_fundal("BUZZER:OFF")
+
+    async def escaladeaza(self, m: dict) -> None:
+        """Contactul de urgență. Telegram (2.18) e opțional; fără token, doar se notează."""
+        log.warning("ESCALADARE către contactul de urgență: %s", m.get("mesaj"))
+        self.db.adauga_jurnal("sistem", f"ESCALADARE alerta #{m.get('alerta_id')}", "trimisă")
+
+    # ------------------------------------------------------------ persoane
+
+    def reincarca_locatari(self) -> None:
+        self._nume = {l["id"]: l["nume"] for l in self.db.lista_locatari()}
+
+    def locatari_schimbati(self) -> None:
+        self.reincarca_locatari()
+        self.motor.seteaza_locatari(self.db.lista_locatari())
+
+    async def _trimite_pozitii(self) -> None:
+        pozitii = self.motor.pozitii()
+        for pid in set(pozitii) | set(self._pozitii_trimise):
+            camera = pozitii.get(pid)
+            if self._pozitii_trimise.get(pid, "?") != camera:
+                self._pozitii_trimise[pid] = camera
+                if pid in self._nume:
+                    await self.difuzeaza(self.mesaj_persoana(pid, camera))
+
+    def mesaj_persoana(self, pid: int, camera: str | None) -> dict:
+        return {"tip": "persoana", "id": pid, "nume": self._nume.get(pid, f"Locatar {pid}"), "camera": camera,
+                "avatar": f"/avatar/{pid}"}
+
+    # ------------------------------------------------------------ WebSocket
+
+    def mesaj_sistem(self) -> dict:
+        s = self.sistem_arduino
+        baterie = s.get("baterie")
+        return {
+            "tip": "sistem",
+            "curent": self.curent,
+            "baterie": baterie if isinstance(baterie, (int, float)) and baterie >= 0 else None,
+            "mod": s.get("mod", "normal" if self.curent else "standby"),
+            "autonom": s.get("autonom", 0),
+            "alarma": s.get("alarma", ""),
+            "sursa_pi": s.get("sursa_pi"),
+            "sursa_activa": s.get("sursa_activa"),
+            "watchdog_pi": s.get("watchdog_pi"),
+            "rfid": s.get("rfid"),
+            "arduino_conectat": self.cititor.conectat,
+        }
+
+    def instantaneu(self) -> list[dict]:
+        """Ce primește un display imediat ce se conectează."""
+        mesaje = [self.mesaj_sistem()]
+        if self.config_arduino:
+            mesaje.append(self.config_arduino)
+        pozitii = self.motor.pozitii()
+        mesaje += [self.mesaj_persoana(pid, pozitii.get(pid)) for pid in self._nume]
+        mesaje += [
+            {"tip": "senzori", "camera": c, "date": {k: v for k, v in m.items() if k in CAMPURI_CAMERA_PUBLICE}}
+            for c, m in self.ultimele.items()
+        ]
+        mesaje += self.motor.stare_camere()
+        mesaje += [{**a, "tip": "alerta"} for a in self.motor.alerte_active()]
+        if self.camera_video:
+            mesaje.append(self.camera_video)
+        return mesaje
+
+    def inscrie_ws(self, ws, utilizator) -> ClientWS:
+        """Starea inițială și înscrierea se fac în același pas (fără await între ele),
+        deci niciun mesaj nu se pierde și niciun mesaj vechi nu ajunge după unul nou."""
+        client = ClientWS(utilizator)
+        for mesaj in self.instantaneu():
+            client.coada.put_nowait(mesaj)
+        self.clienti_ws[ws] = client
+        return client
+
+    async def difuzeaza(self, mesaj: dict) -> None:
+        for ws, client in list(self.clienti_ws.items()):
+            try:
+                client.coada.put_nowait(mesaj)
+            except asyncio.QueueFull:
+                log.warning("Display prea lent; îl deconectez")
+                self.clienti_ws.pop(ws, None)
+                self.in_fundal(ws.close(code=1013))
+
+    def _inchide_ws_expirate(self) -> None:
+        acum = time.time()
+        for ws, client in list(self.clienti_ws.items()):
+            if client.utilizator.expira and client.utilizator.expira < acum:
+                self.clienti_ws.pop(ws, None)
+                self.in_fundal(ws.close(code=4401))

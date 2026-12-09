@@ -41,10 +41,51 @@ pentru siguranță:
 - Firmware-ul nu a fost compilat în această sesiune (fără Arduino IDE): compilați și
   rulați testul „Pi deconectat” de mai jos.
 
+## Master–slave
+
+Pi-ul e masterul: Arduino execută comenzile și le confirmă. Singur face doar alarma locală
+(gaz/CO/flacără) și modul autonom. **Releul Pi-ului îl atinge doar la ordinul Pi-ului:**
+watchdog-ul și comutarea pe baterie sunt oprite până când Pi-ul trimite `WATCHDOG:ON` și
+`SURSA:ON` (backend-ul le trimite la fiecare conectare). Ordinul rămâne în EEPROM.
+Pe o placă nouă sau după ștergerea EEPROM-ului, ambele sunt oprite.
+
+## Comutatorul rețea → baterie (RELEU:5, D3)
+
+Releul montat mută consumatorii (Pi-ul) de pe rețea pe acumulator când cade curentul și
+înapoi după 3 s de tensiune stabilă. Arduino verifică tensiunea la fiecare tură de `loop()`
+și comută din prima citire sub prag. Cablajul e în `docs/pini.txt`. Merge cu
+`DETECTIE_CURENT 1` (după montarea divizorului pe sursa de la rețea) și pornește la
+`SURSA:ON` de la Pi. `RELEU:5` dat manual e refuzat (`automat`).
+`sistem` arată `"sursa_pi":"retea"|"baterie"` și `"sursa_activa"`.
+
+Limită: comutarea durează 10–100 ms. Fără un supercondensator pe 5V-ul Pi-ului, Pi 4 poate
+reporni o dată la o pană; backend-ul pornește singur și citește jurnalul.
+
+## Watchdog pentru Pi
+
+Dacă Pi-ul nu mai trimite HEARTBEAT 2 minute (4 minute după pornire), Arduino îi taie
+curentul 10 s prin releul 3 și îl repornește. După 3 încercări fără succes renunță și
+rămâne în modul autonom. Repornirile se scriu în jurnalul EEPROM (`restart_pi`).
+Pornește doar la `WATCHDOG:ON` de la Pi; se scoate complet cu `#define WATCHDOG_PI 0`.
+
+**Testele pe laptop:** pe o placă pe care Pi-ul nu a pornit încă watchdog-ul, releul nu face
+nimic. Dacă placa a fost legată la Pi înainte (ordinul e în EEPROM), scrie `WATCHDOG:OFF`
+în Serial Monitor cât testezi.
+
+## Cititorul de cartele (RFID)
+
+Modul MFRC522 pe SPI: SS = D48, RST = D49, MOSI 51, MISO 50, SCK 52, **alimentat la 3.3V**
+(cablajul e în `docs/pini.txt`). La o cartelă, Arduino trimite `{"tip":"rfid","uid":"04A1B2C3"}`
+doar Pi-ului, face un bip scurt și aprinde lumina de la intrare. **Nu deschide ușa singur**:
+backend-ul decide. Fără modul legat, `sistem` arată `"rfid":0` și restul merge normal.
+Se oprește cu `#define RFID_MONTAT 0`.
+
+Test rapid: Serial Monitor (115200), scrie `HEARTBEAT`, apropie o cartelă → apare linia `rfid`.
+
 ## Instalare și încărcare
 
 1. Arduino IDE → Library Manager: **DHT sensor library** (Adafruit), **Adafruit Unified
-   Sensor**, **Servo**. Board Manager: **esp8266** (URL:
+   Sensor**, **Servo**, **MFRC522** (GithubCommunity, pentru cititorul de cartele). Board Manager: **esp8266** (URL:
    `https://arduino.esp8266.com/stable/package_esp8266com_index.json`).
 2. **Mega:** DIP 1–4 ON, placa „Arduino Mega or Mega 2560”, deschizi
    `casa_arduino.ino` → Upload.
@@ -57,7 +98,7 @@ pentru siguranță:
 4. Serial Monitor (115200, „Newline”) pe Mega: vezi mesajele și poți scrie comenzi
    (`STARE`, `RELEU:1:ON`).
 
-Compilat și verificat: Mega 9% flash / 34% RAM, ESP 28% flash / 38% RAM.
+Compilat și verificat: Mega 11% flash / 38% RAM (RFID, watchdog, releul de baterie, lumini), ESP 28% flash / 38% RAM.
 
 ## Primul lucru de verificat pe placa voastră
 
@@ -75,7 +116,7 @@ de două ori.
 
 | Ce | Pin | Stare |
 |---|---|---|
-| **Comutator retea -> baterie** (`RELEU:5`) | D22 | **MONTAT**. NC = retea, NO = acumulator, COM = consumatorii. Arduino il actioneaza singur la pana de curent (cu `DETECTIE_CURENT 1`) |
+| **Comutator retea -> baterie** (`RELEU:5`) | D3 | **MONTAT**. NC = retea, NO = acumulator, COM = consumatorii. Arduino il actioneaza la pana de curent (cu `DETECTIE_CURENT 1`, dupa `SURSA:ON` de la Pi) |
 | Ventilator (`RELEU:1`) | D28 | placeholder |
 | Lumini toata casa (`RELEU:2`, alerte vizuale) | D24 | placeholder |
 | Pi + display (`RELEU:3`, pe NC) | D23 | placeholder |
