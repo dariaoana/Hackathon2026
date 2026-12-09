@@ -324,6 +324,11 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     @limiter.limit("5/minute")
     def auth_pin(request: Request, cerere: CererePin):
         sursa = sursa_cererii(request)
+        if setari.demo_fara_pin and display_local(request):
+            # DEMO: orice PIN deblochează, doar de pe ecranul Pi-ului; rămâne în jurnalul de acces
+            utilizator = Utilizator(id=None, nume="Demo (fără PIN)", rol="admin")
+            jurnal(request, utilizator, "permis (DEMO_FARA_PIN)", "LOGIN PIN")
+            return raspuns_token(utilizator)
         ramas = blocare.ramas_blocat(sursa)
         if ramas:
             jurnal(request, None, "refuzat (blocat)", "LOGIN PIN")

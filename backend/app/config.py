@@ -51,6 +51,7 @@ class Setari:
     camere_simulate: tuple[str, ...]
     interfata_dir: Path
     cors_origini: tuple[str, ...]
+    demo_fara_pin: bool
     telegram_bot_token: str
     telegram_chat_id: str
 
@@ -105,6 +106,8 @@ def incarca_setari() -> Setari:
         interfata_dir=_cale(os.getenv("INTERFATA_DIR", "../interfata/out")),
         # Pagini servite de alt server de pe Pi (ex. puntea de pe :3000) care cer API-ul. Gol = niciuna.
         cors_origini=tuple(o.strip() for o in os.getenv("CORS_ORIGINI", "").split(",") if o.strip()),
+        # DEMO: ecranul de pe Pi se deblochează fără PIN (admin). Oprit implicit; se stinge înainte de juriu.
+        demo_fara_pin=os.getenv("DEMO_FARA_PIN", "0").strip() == "1",
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
     )
