@@ -8,6 +8,19 @@ import { useEffect } from 'react';
 
 const PRAG_PX = 8; // sub atat e o atingere (clic), peste e tragere (scroll)
 
+/** Modul kiosk se tine minte pe toata durata ferestrei (sessionStorage): o reincarcare a
+ *  paginii (refresh, versiune noua a interfetei) pierde ?kiosk din adresa, dar nu si modul. */
+export function esteKiosk(): boolean {
+  const dinAdresa = new URLSearchParams(window.location.search).has('kiosk');
+  try {
+    if (dinAdresa) sessionStorage.setItem('kiosk', '1');
+    return dinAdresa || sessionStorage.getItem('kiosk') === '1';
+  } catch {
+    return dinAdresa;   // sessionStorage blocat: ramane doar adresa
+  }
+}
+
+
 function zonaDerulabila(el: Element | null): Element {
   for (let x = el; x && x !== document.body; x = x.parentElement) {
     const st = getComputedStyle(x);
