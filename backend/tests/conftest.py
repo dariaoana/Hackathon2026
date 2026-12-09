@@ -12,4 +12,4 @@ os.environ["FERNET_KEY"] = Fernet.generate_key().decode()
 os.environ["JWT_SECRET"] = "secret-doar-pentru-teste"
 os.environ["SERIAL_URL"] = "socket://127.0.0.1:1"  # nimic nu ascultă acolo
 os.environ["DB_PATH"] = ":memory:"  # testele nu ating baza de date reală
-os.environ["INTERN_TOKEN"] = "intern-test"
+os.environ["CHEIE_INTERNA"] = "intern-test"

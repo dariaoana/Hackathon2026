@@ -17,27 +17,72 @@ def citeste_mesaje(port_serial: serial.Serial, n: int) -> list[dict]:
     return mesaje
 
 
+def asteapta_mesaj(port_serial, conditie, maxim: int = 200) -> dict:
+    for _ in range(maxim):
+        (m,) = citeste_mesaje(port_serial, 1)
+        if conditie(m):
+            return m
+    raise AssertionError("mesajul așteptat nu a venit")
+
+
 def test_arduino_fals_prin_pyserial():
+    """La conectare: pornire (seq 0), config, apoi camere + sistem, ca firmware-ul real."""
     a = ArduinoInFundal()
     try:
         port = serial.serial_for_url(a.url, timeout=3)
-        mesaje = citeste_mesaje(port, 10)
-        citiri = [m for m in mesaje if "camera" in m and "tip" not in m]
-        assert {m["camera"] for m in citiri} <= set(CAMERE)
+        mesaje = citeste_mesaje(port, 14)
+        assert mesaje[0]["tip"] == "pornire" and mesaje[0]["seq"] == 0
+        assert mesaje[1]["tip"] == "config"
+        camere = [m for m in mesaje if "camera" in m and "tip" not in m]
+        assert {m["camera"] for m in camere} <= set(CAMERE)
+        assert any(m.get("tip") == "sistem" and m["mod"] == "normal" for m in mesaje)
         seq = [m["seq"] for m in mesaje]
-        assert seq == list(range(seq[0], seq[0] + len(seq))), "seq consecutiv, fără pierderi"
+        assert seq == list(range(len(seq))), "seq consecutiv de la 0, fără pierderi"
 
-        port.write(b"HEARTBEAT\n")
-        for _ in range(50):
-            (m,) = citeste_mesaje(port, 1)
-            if m.get("tip") == "ack":
-                assert m == {"seq": m["seq"], "tip": "ack", "cmd": "HEARTBEAT", "ok": 1}
-                break
-        else:
-            raise AssertionError("nu a venit ack la HEARTBEAT")
+        port.write(b"RELEU:1:ON\n")
+        ack = asteapta_mesaj(port, lambda m: m.get("tip") == "ack")
+        assert ack == {"seq": ack["seq"], "tip": "ack", "cmd": "RELEU:1:ON", "ok": 1, "sursa": "pi"}
+        port.write(b"RELEU:3:OFF*00\n")  # CRC opțional: e ignorat
+        assert asteapta_mesaj(port, lambda m: m.get("tip") == "ack")["motiv"] == "rezervat"
         port.close()
     finally:
         a.opreste()
+
+
+def test_arduino_fals_stare_si_jurnal():
+    a = ArduinoInFundal(interval=10)
+    try:
+        port = serial.serial_for_url(a.url, timeout=3)
+        asteapta_mesaj(port, lambda m: m.get("tip") == "config")
+        port.write(b"HEARTBEAT\nSTARE\n")
+        stare = [asteapta_mesaj(port, lambda m: m.get("tip") == "config")] + citeste_mesaje(port, 6)
+        assert [m.get("tip") for m in stare] == ["config", None, None, None, None, None, "sistem"]
+        assert a.arduino.heartbeaturi == 1
+
+        port.write(b"LOG:CITESTE\n")
+        sfarsit = asteapta_mesaj(port, lambda m: m.get("tip") == "log_sfarsit")
+        assert sfarsit["ultima_pauza_min"] == -1 and sfarsit["total"] == 0
+        port.close()
+    finally:
+        a.opreste()
+
+
+def test_arduino_fals_pe_baterie_trimite_doar_esentialul():
+    from simulator.arduino_fals import ArduinoFals
+    arduino = ArduinoFals(Casa("pana_curent", seed=1))
+    arduino.casa.pas(20)
+    assert arduino.casa.curent == 0
+    assert set(arduino.mesaj_camera("baie")) == {"camera", "gaz", "co", "flacara", "t", "h", "curent"}
+    sistem = arduino.mesaj_sistem()
+    assert sistem["mod"] == "standby" and sistem["curent"] == 0
+
+
+def test_arduino_fals_mod_autonom_fara_heartbeat(monkeypatch):
+    import simulator.arduino_fals as af
+    monkeypatch.setattr(af, "PAUZA_AUTONOM_S", -1)
+    arduino = af.ArduinoFals(Casa("normal", seed=1))
+    assert arduino.autonom and arduino.mesaj_sistem()["pi"] == 0
+    assert "pir" not in arduino.mesaj_camera("baie")
 
 
 def test_arduino_fals_corupe_si_pierde_la_cerere():

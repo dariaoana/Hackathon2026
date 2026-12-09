@@ -19,7 +19,7 @@ ENV = BACKEND_DIR / ".env"
 GENERATOARE = {
     "FERNET_KEY": lambda: Fernet.generate_key().decode(),
     "JWT_SECRET": lambda: secrets.token_urlsafe(48),
-    "INTERN_TOKEN": lambda: secrets.token_urlsafe(32),
+    "CHEIE_INTERNA": lambda: secrets.token_urlsafe(32),
 }
 
 

@@ -81,12 +81,11 @@ class Simulare:
         if nume == "ALARMA_GAZ_OPRITA":
             return [_alerta("info", "bucatarie", "Nivelul gazului a revenit la normal.")]
         if nume == "CURENT_OFF":
-            return [_alerta("avertizare", None, "Pană de curent: sistemul funcționează pe baterie.")]
+            return [_alerta("atentie", None, "Pană de curent: sistemul funcționează pe baterie.")]
         if nume == "CURENT_ON":
-            jurnal = self.casa.comanda("LOG:CITESTE")
-            durata = max((i["s"] for i in jurnal["intrari"]), default=0)
-            minute = round(durata / 60, 1)
-            incidente = "fără incidente" if not jurnal["incidente"] else f"{jurnal['incidente']} incidente"
+            jurnal = self.casa.raport_jurnal()
+            minute = round((jurnal["ultima_pauza_s"] or 0) / 60, 1)
+            incidente = "fără incidente" if not jurnal["incidente_pauza"] else f"{jurnal['incidente_pauza']} incidente"
             return [_alerta("info", None, f"Curentul a revenit. În timpul pauzei de curent: {minute} minute, {incidente}.")]
         return []
 

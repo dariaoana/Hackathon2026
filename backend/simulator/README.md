@@ -39,7 +39,7 @@ python -m simulator.ws_simulator --scenariu demo
 {"tip":"sonerie","stream":"/video/usa","identificat":"Ion"}
 ```
 
-- `nivel`: `info`, `avertizare`, `urgenta`.
+- `nivel`: `info`, `atentie`, `urgenta` (ca în motorul lui Ștefan).
 - `camera` poate fi `null`: o alertă generală, sau Ion care e afară, la ușă.
 
 ## Scenarii (`--scenariu`)
@@ -64,7 +64,7 @@ Te conectezi cu pyserial **exact ca la placa reală**:
 
 ```python
 import serial
-port = serial.serial_for_url("socket://localhost:7000", timeout=3)  # pe Pi: "/dev/ttyACM0"
+port = serial.serial_for_url("socket://localhost:7000", timeout=3)  # pe Pi: "/dev/ttyUSB0" (CH340)
 print(port.readline())          # {"seq":1,"camera":"hol",...}*3F
 port.write(b"BUZZER:ON\n")      # -> {"seq":7,"tip":"ack","cmd":"BUZZER:ON","ok":1}*..
 ```
@@ -77,7 +77,7 @@ python -m simulator.arduino_fals --corupt 0.05 --pierde 0.02   # 5% CRC greșit,
 
 Contractul complet pentru interfață: [docs/api.md](../../docs/api.md). Pentru algoritm și viziune: [docs/integrare.md](../../docs/integrare.md).
 
-Protocolul complet e descris în [docs/protocol.md](../../docs/protocol.md).
+Protocolul complet e descris în [docs/protocol_arduino_pi.md](../../docs/protocol_arduino_pi.md).
 
 > Regulile de alertă din simulator (cădere după 30 s, gaz ≥ 400) sunt doar pentru simulare.
 > Cele reale vin din algoritmul lui Ștefan și din pragurile calibrate de Paul.

@@ -13,7 +13,8 @@ def linie(seq: int, **extra) -> bytes:
 
 
 def cititor_rapid(url: str = "socket://127.0.0.1:1", **kwargs) -> CititorSerial:
-    implicit = dict(timeout_citire=0.05, tacere_maxima=1.0, interval_heartbeat=0, pauza_min=0.05, pauza_max=0.2)
+    implicit = dict(timeout_citire=0.05, tacere_maxima=1.0, interval_heartbeat=0, pauza_min=0.05, pauza_max=0.2,
+                    pauza_dupa_deschidere=0.05)
     return CititorSerial(url, **{**implicit, **kwargs})
 
 
@@ -106,6 +107,35 @@ def test_primeste_date_de_la_arduino_fals():
         a.opreste()
 
 
+def test_asteapta_resetarea_apoi_cere_stare():
+    """Deschiderea portului resetează Arduino: 2 s fără comenzi, apoi STARE (config + camere + sistem)."""
+    a = ArduinoInFundal(interval=10)  # citirile periodice nu vin în timpul testului
+    primite, conectari = [], []
+    c = cititor_rapid(a.url, la_mesaj=primite.append, pauza_dupa_deschidere=0.3, tacere_maxima=30)
+    c.la_conectare = lambda: conectari.append(1)
+    c.porneste()
+    try:
+        assert asteapta(lambda: c._port is not None)
+        assert not c.conectat and c.trimite_comanda("BUZZER:ON") is False  # încă în cele 2 s
+        assert asteapta(lambda: c.conectat and conectari == [1])
+        assert asteapta(lambda: sum(m.get("tip") == "config" for m in primite) >= 2)  # la pornire + STARE
+        assert primite[0]["tip"] == "pornire" and primite[0]["seq"] == 0
+        assert c.stat.resincronizari == 0 and c.stat.pierdute == 0
+    finally:
+        c.opreste()
+        a.opreste()
+
+
+def test_pornire_nu_e_mesaje_pierdute():
+    c = cititor_rapid()
+    c.proceseaza_date(linie(500) + linie(0, tip="pornire") + linie(1))
+    assert c.stat.primite == 3 and c.stat.pierdute == 0 and c.stat.resincronizari == 0
+
+
+def test_tacere_implicita_45s():
+    assert CititorSerial("socket://x:1").tacere_maxima >= 45  # pe baterie, în modul critic, vin mesaje la 30 s
+
+
 def test_comanda_primeste_ack():
     a = ArduinoInFundal()
     primite = []
@@ -114,7 +144,8 @@ def test_comanda_primeste_ack():
     try:
         assert asteapta(lambda: c.conectat)
         assert c.trimite_comanda("BUZZER:ON")
-        assert asteapta(lambda: any(m.get("cmd") == "BUZZER:ON" and m["ok"] == 1 for m in primite))
+        assert asteapta(lambda: any(m.get("cmd") == "BUZZER:ON" and m["ok"] == 1 and m["sursa"] == "pi"
+                                    for m in primite))
         assert a.arduino.casa.buzzer
     finally:
         c.opreste()
@@ -123,11 +154,10 @@ def test_comanda_primeste_ack():
 
 def test_heartbeat_periodic():
     a = ArduinoInFundal()
-    primite = []
-    c = cititor_rapid(a.url, la_mesaj=primite.append, interval_heartbeat=0.1)
+    c = cititor_rapid(a.url, interval_heartbeat=0.1)
     c.porneste()
     try:
-        assert asteapta(lambda: sum(m.get("cmd") == "HEARTBEAT" for m in primite) >= 3)
+        assert asteapta(lambda: a.arduino.heartbeaturi >= 3)  # HEARTBEAT nu are ack
     finally:
         c.opreste()
         a.opreste()

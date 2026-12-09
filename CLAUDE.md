@@ -22,9 +22,10 @@ Fiecare membru lucrează cu Claude Code. Acest fișier ține toate sesiunile ali
 
 | Legătura | Contract |
 |---|---|
-| Arduino ↔ Pi (serial, JSON + CRC-8) | `docs/protocol.md` |
+| Arduino ↔ Pi (serial, JSON + CRC-8) | `docs/protocol_arduino_pi.md` |
+| Backend ↔ viziune (HTTP intern, 127.0.0.1:8001) | `docs/protocol_viziune.md` |
 | Backend ↔ interfață (REST + WebSocket) | `docs/api.md` |
-| Backend ↔ algoritm, backend ↔ viziune | `docs/integrare.md` |
+| Cum folosește backend-ul algoritmul, viziunea și Arduino | `docs/integrare.md` |
 | Lucrul cu Git | `docs/CONTRIBUTING.md` |
 
 - Implementează **exact** formatele din contract: nume de câmpuri, tipuri, coduri de eroare. Nu „îmbunătăți” un format pe cont propriu.

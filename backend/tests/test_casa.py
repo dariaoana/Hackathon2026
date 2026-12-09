@@ -53,26 +53,31 @@ def test_cadere_persoana_nemiscata_in_baie():
 
 def test_pana_de_curent_jurnal_si_relee():
     casa = Casa("pana_curent", seed=1)
-    casa.comanda("RELEU:3:ON")
+    casa.comanda("RELEU:2:ON")
     ev = ruleaza(casa, 16)
     assert "CURENT_OFF" in nume(ev)
-    assert casa.curent == 0 and not casa.relee[3]
-    assert casa.comanda("RELEU:3:ON")["ok"] == 0  # neesențial, blocat pe baterie
-    assert casa.comanda("RELEU:1:ON")["ok"] == 1  # ventilatorul merge
+    assert casa.curent == 0 and not casa.relee[2]
+    assert casa.comanda("RELEU:2:ON") == {"tip": "ack", "cmd": "RELEU:2:ON", "ok": 0, "motiv": "standby", "sursa": "pi"}
+    assert casa.comanda("RELEU:1:ON")["ok"] == 1  # ventilatorul merge pe baterie
 
     baterie_inainte = casa.baterie
     ev = ruleaza(casa, 30)
     assert casa.baterie < baterie_inainte
     assert "CURENT_ON" in nume(ev)
 
-    log = casa.comanda("LOG:CITESTE")
-    assert log["tip"] == "log"
-    assert [i["ev"] for i in log["intrari"]] == ["CURENT_OFF", "CURENT_ON"]
-    assert log["intrari"][-1]["s"] == 30
-    assert log["incidente"] == 0
+    raport = casa.raport_jurnal()
+    assert [i["ev"] for i in raport["intrari"]] == ["CURENT_OFF", "CURENT_ON"]
+    assert raport["ultima_pauza_s"] == 30 and raport["incidente_pauza"] == 0 and not raport["pauza_in_curs"]
 
-    casa.comanda("LOG:STERGE")
-    assert casa.comanda("LOG:CITESTE")["intrari"] == []
+    assert casa.comanda("LOG:STERGE")["ok"] == 1
+    assert casa.raport_jurnal()["intrari"] == [] and casa.raport_jurnal()["incidente_pauza"] == -1
+
+
+def test_ventilatorul_nu_se_opreste_in_alarma():
+    casa = Casa("gaz", seed=1)
+    ruleaza(casa, 35)
+    assert casa.alarma_gaz
+    assert casa.comanda("RELEU:1:OFF")["motiv"] == "alarma_locala_activa"
 
 
 def test_demo_contine_toti_pasii():
@@ -82,19 +87,27 @@ def test_demo_contine_toti_pasii():
         assert asteptat in ev
 
 
-@pytest.mark.parametrize("cmd,ok", [
-    ("HEARTBEAT", 1),
-    ("BUZZER:ON", 1),
-    ("buzzer:off", 1),
-    ("RELEU:2:ON", 1),
-    ("RELEU:9:ON", 0),
-    ("RELEU:x:ON", 0),
-    ("USA:DESCHIDE", 1),
-    ("CEVA", 0),
-    ("BUZZER:POATE", 0),
+@pytest.mark.parametrize("cmd,ok,motiv", [
+    ("BUZZER:ON", 1, None),
+    ("RELEU:2:ON", 1, None),
+    ("RELEU:2:CLIPESTE", 1, None),
+    ("RELEU:1:CLIPESTE", 0, "format"),
+    ("RELEU:3:OFF", 0, "rezervat"),
+    ("RELEU:9:ON", 0, "releu_inexistent"),
+    ("RELEU:x:ON", 0, "releu_inexistent"),
+    ("USA:DESCHIDE", 1, None),
+    ("LUMINA:INTRARE:ON", 1, None),
+    ("CEVA", 0, "necunoscuta"),
+    ("BUZZER:POATE", 0, "format"),
 ])
-def test_comenzi(cmd, ok):
-    assert Casa("normal").comanda(cmd)["ok"] == ok
+def test_comenzi(cmd, ok, motiv):
+    ack = Casa("normal").comanda(cmd)
+    assert ack["ok"] == ok and ack.get("motiv") == motiv and ack["sursa"] == "pi"
+
+
+@pytest.mark.parametrize("cmd", ["HEARTBEAT", "STARE", "LOG:CITESTE"])
+def test_comenzi_fara_ack(cmd):
+    assert Casa("normal").comanda(cmd) is None
 
 
 def test_usa_se_inchide_singura():

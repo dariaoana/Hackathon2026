@@ -16,8 +16,12 @@ CAMERE = ("hol", "living", "bucatarie", "baie", "dormitor")
 # Praguri ale logicii locale de pe Arduino (valori analogice MQ, 0-1023)
 PRAG_GAZ = 400
 PRAG_GAZ_OPRIRE = 350  # histerezis: alarma se oprește doar sub acest prag
+# Releele, ca pe placa reală (docs/protocol_arduino_pi.md)
 RELEU_VENTILATOR = 1
-RELEE_NEESENTIALE = (2, 3, 4)  # tăiate la pana de curent
+RELEU_LUMINI = 2
+RELEU_PI = 3  # alimentarea Pi-ului: comanda e refuzată
+RELEU_VALVA = 4
+RELEE_NEESENTIALE = (RELEU_LUMINI, RELEU_VALVA)  # oprite pe baterie
 
 # (temperatură, umiditate) de bază pe cameră
 _BAZA = {
@@ -128,6 +132,9 @@ class Casa:
         self.timp = 0.0
         self.stare = self._functie(0.0)
         self.relee = {n: False for n in range(1, 5)}
+        self.relee[RELEU_PI] = True
+        self.lumini_clipesc = False
+        self.lumina_intrare = False
         self.buzzer = False
         self.alarma_gaz = False
         self.baterie = 100.0
@@ -136,6 +143,8 @@ class Casa:
         # Jurnalul "EEPROM": ce s-a întâmplat în timpul ultimei pene de curent
         self.jurnal: list[dict] = []
         self._inceput_pana: float | None = None
+        self.ultima_pauza_s: float | None = None
+        self.incidente_pauza = 0
 
     @property
     def curent(self) -> int:
@@ -165,6 +174,8 @@ class Casa:
             evenimente.append(self._eveniment("CURENT_OFF"))
         elif not anterior.curent and self.stare.curent:
             self._in_jurnal("CURENT_ON")
+            self.ultima_pauza_s = self.timp - self._inceput_pana
+            self.incidente_pauza = sum(1 for i in self.jurnal if not i["ev"].startswith("CURENT_"))
             self._inceput_pana = None
             evenimente.append(self._eveniment("CURENT_ON"))
 
@@ -226,44 +237,72 @@ class Casa:
 
     # ------------------------------------------------------------ comenzi
 
-    def comanda(self, text: str) -> dict:
-        """Execută o comandă Pi -> Arduino și întoarce răspunsul."""
+    def raport_jurnal(self) -> dict:
+        """Ce ar întoarce LOG:CITESTE: intrările și rezumatul ultimei pauze."""
+        return {
+            "intrari": list(self.jurnal),
+            "ultima_pauza_s": self.ultima_pauza_s,
+            "incidente_pauza": self.incidente_pauza if self.ultima_pauza_s is not None else -1,
+            "pauza_in_curs": int(self._inceput_pana is not None),
+        }
+
+    def comanda(self, text: str) -> dict | None:
+        """Execută o comandă Pi -> Arduino. Întoarce ack-ul (formatul real) sau None
+        pentru comenzile fără ack (HEARTBEAT, STARE, LOG:CITESTE)."""
         text = text.strip()
         parti = text.split(":")
-        nume = parti[0].upper()
+        nume = parti[0]
 
-        def ack(ok: bool = True, eroare: str | None = None) -> dict:
+        def ack(ok: bool = True, motiv: str | None = None) -> dict:
             r = {"tip": "ack", "cmd": text, "ok": int(ok)}
-            if eroare:
-                r["eroare"] = eroare
+            if motiv:
+                r["motiv"] = motiv
+            r["sursa"] = "pi"
             return r
 
-        if nume == "HEARTBEAT" and len(parti) == 1:
+        if text in ("HEARTBEAT", "STARE", "LOG:CITESTE"):
+            return None
+
+        if nume == "BUZZER" and len(parti) == 2 and parti[1] in ("ON", "OFF"):
+            self.buzzer = parti[1] == "ON" or self.alarma_gaz
             return ack()
 
-        if nume == "BUZZER" and len(parti) == 2 and parti[1].upper() in ("ON", "OFF"):
-            self.buzzer = parti[1].upper() == "ON"
-            return ack()
-
-        if nume == "RELEU" and len(parti) == 3 and parti[2].upper() in ("ON", "OFF"):
+        if nume == "RELEU" and len(parti) == 3 and parti[2] in ("ON", "OFF", "CLIPESTE"):
             if not parti[1].isdigit() or int(parti[1]) not in self.relee:
-                return ack(False, "releu inexistent")
-            nr, pornit = int(parti[1]), parti[2].upper() == "ON"
-            if pornit and not self.curent and nr in RELEE_NEESENTIALE:
-                return ack(False, "pe baterie: releu neesential blocat")
-            self.relee[nr] = pornit
+                return ack(False, "releu_inexistent")
+            nr, stare = int(parti[1]), parti[2]
+            if nr == RELEU_PI:
+                return ack(False, "rezervat")
+            if stare == "CLIPESTE" and nr != RELEU_LUMINI:
+                return ack(False, "format")
+            if nr == RELEU_VENTILATOR and stare == "OFF" and self.alarma_gaz:
+                return ack(False, "alarma_locala_activa")
+            if nr in RELEE_NEESENTIALE and stare != "OFF" and not self.curent:
+                return ack(False, "standby")
+            self.relee[nr] = stare != "OFF"
+            if nr == RELEU_LUMINI:
+                self.lumini_clipesc = stare == "CLIPESTE"
             return ack()
 
-        if nume == "USA" and len(parti) == 2 and parti[1].upper() == "DESCHIDE":
+        if text == "USA:DESCHIDE":
             self.usa_deschisa_pana = self.timp + 5
             return ack()
-
-        if nume == "LOG" and len(parti) == 2 and parti[1].upper() == "CITESTE":
-            incidente = sum(1 for i in self.jurnal if not i["ev"].startswith("CURENT_"))
-            return {"tip": "log", "intrari": list(self.jurnal), "incidente": incidente}
-
-        if nume == "LOG" and len(parti) == 2 and parti[1].upper() == "STERGE":
-            self.jurnal = []
+        if text == "USA:INCHIDE":
+            self.usa_deschisa_pana = -1.0
             return ack()
 
-        return ack(False, "comanda necunoscuta")
+        if nume == "LUMINA" and len(parti) == 3 and parti[1] == "INTRARE" and parti[2] in ("ON", "OFF"):
+            self.lumina_intrare = parti[2] == "ON"
+            return ack()
+
+        if text == "LOG:STERGE":
+            self.jurnal = []
+            self.ultima_pauza_s = None
+            self.incidente_pauza = 0
+            return ack()
+
+        if text == "CALIBREAZA":
+            return ack()
+
+        return ack(False, "necunoscuta" if ":" not in text or nume not in ("BUZZER", "RELEU", "USA", "LUMINA", "LOG")
+                   else "format")
