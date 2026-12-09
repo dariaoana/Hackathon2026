@@ -1,0 +1,17 @@
+{
+  "nume": "Imobilizat: în pat fără mișcare peste 2 ore ziua -> verificare (atenție)",
+  "ora_start": "2026-12-10T09:00:00",
+  "config": {"mod_demo": false},
+  "pas_tick": 10,
+  "locatari": [{"id": 2, "nume": "Maria", "categorii": ["imobilizat"], "camera": "dormitor"}],
+  "pasi": [
+    {"repeta": {"citire": {"camera": "dormitor", "t": 22.0, "h": 45, "pat": 1, "pir": 0}}, "de_la": 0, "pana_la": 7300, "la_fiecare": 2}
+  ],
+  "durata": 7300,
+  "asteptat": {
+    "alerte": ["pat_fara_miscare"],
+    "nivel": {"pat_fara_miscare": "atentie"},
+    "alerte_dupa": {"pat_fara_miscare": 7200},
+    "fara": ["pat_gol_noapte", "inactivitate"]
+  }
+}

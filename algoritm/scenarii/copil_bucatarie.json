@@ -1,0 +1,24 @@
+{
+  "nume": "Copil singur în bucătărie -> atenție; vine un adult -> se rezolvă",
+  "ora_start": "2026-12-10T17:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [
+    {"id": 8, "nume": "Matei", "categorii": ["copil"]},
+    {"id": 9, "nume": "Ana", "categorii": []}
+  ],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 8, "camera": "bucatarie"}},
+    {"t": 0, "persoana": {"id": 9, "camera": "living"}},
+    {"repeta": {"citire": {"camera": "bucatarie", "t": 23.0, "h": 50, "gaz": 160, "co": 90, "flacara": 0, "pir": 1}}, "de_la": 0, "pana_la": 120, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 120, "la_fiecare": 2},
+    {"t": 90, "persoana": {"id": 9, "camera": "bucatarie"}}
+  ],
+  "durata": 120,
+  "asteptat": {
+    "alerte": ["copil_singur_bucatarie"],
+    "nivel": {"copil_singur_bucatarie": "atentie"},
+    "alerte_dupa": {"copil_singur_bucatarie": 60},
+    "alerte_inainte_de": {"copil_singur_bucatarie": 62},
+    "rezolvate": ["copil_singur_bucatarie"]
+  }
+}

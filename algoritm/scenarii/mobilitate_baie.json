@@ -1,0 +1,20 @@
+{
+  "nume": "Mobilitate redusă: 15 min fără mișcare în baie -> URGENȚĂ (timp real)",
+  "ora_start": "2026-12-10T11:00:00",
+  "config": {"mod_demo": false},
+  "pas_tick": 2,
+  "locatari": [{"id": 4, "nume": "Elena", "categorii": ["mobilitate_redusa"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 4, "camera": "baie"}},
+    {"repeta": {"citire": {"camera": "baie", "t": 24.0, "h": 60, "apa": 0, "pir": 0}}, "de_la": 0, "pana_la": 1000, "la_fiecare": 2},
+    {"t": 1, "citire": {"camera": "baie", "pir": 1}}
+  ],
+  "durata": 1000,
+  "asteptat": {
+    "alerte": ["inactivitate_baie"],
+    "nivel": {"inactivitate_baie": "urgenta"},
+    "alerte_dupa": {"inactivitate_baie": 901},
+    "alerte_inainte_de": {"inactivitate_baie": 905},
+    "escaladari": 0
+  }
+}

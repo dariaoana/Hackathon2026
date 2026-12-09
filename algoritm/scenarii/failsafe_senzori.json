@@ -1,0 +1,22 @@
+{
+  "nume": "Fail-safe: DHT defect -> cameră gri; valoare imposibilă de gaz -> senzor defect",
+  "ora_start": "2026-12-10T13:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [{"id": 1, "nume": "Ion", "categorii": []}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 1, "camera": "living"}},
+    {"repeta": {"citire": {"camera": "baie", "h": 50, "pir": 0, "eroare": "dht"}}, "de_la": 0, "pana_la": 10, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "baie", "t": 23.0, "h": 50, "pir": 0}}, "de_la": 12, "pana_la": 30, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "bucatarie", "t": 23.0, "h": 50, "gaz": 2000, "co": 90}}, "de_la": 0, "pana_la": 30, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 30, "la_fiecare": 2}
+  ],
+  "durata": 30,
+  "asteptat": {
+    "alerte": ["senzor_defect"],
+    "numar": {"senzor_defect": 2},
+    "fara": ["gaz", "temperatura"],
+    "rezolvate": ["senzor_defect"],
+    "culori_vazute": {"baie": "gri"},
+    "culori_final": {"baie": "verde", "bucatarie": "gri"}
+  }
+}
