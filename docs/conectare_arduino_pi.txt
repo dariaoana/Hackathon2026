@@ -1,0 +1,182 @@
+====================================================================
+  CASA SIGURA - OPRIREA SIMULARII SI CONECTAREA ARDUINO <-> RASPBERRY PI
+  Starea: 9 decembrie 2026, verificat pe placa la 22:21.
+  Pentru: toata echipa. Comenzile "Pi:" se dau in terminalul Raspberry Pi-ului
+  (pe ecran sau prin ssh fourtrace@<adresa Pi>), NU in PowerShell pe laptop.
+====================================================================
+
+--------------------------------------------------------------------
+0. CE E DEJA FACUT (verificat pe placa)
+--------------------------------------------------------------------
+ [x] Arduino Mega e legat prin USB la Pi si e vazut ca /dev/ttyACM0
+     (cip USB Arduino original, NU CH340 -> ttyACM0, nu ttyUSB0 cum scria in documente).
+     Nume stabil: /dev/serial/by-id/usb-Arduino__www.arduino.cc__0042_8573130343335130A100-if00
+ [x] Pe placa ruleaza firmware-ul proiectului, versiunea 2.1 (ramura "backend":
+     RFID, releul de baterie, lumini pe camere). Trimite linii corecte, cu CRC:
+       living: t 30.4 °C, h 19 %   |   bucatarie: gaz 82   |   baie: pir 0
+ [x] Utilizatorul fourtrace e in grupul dialout (are voie pe portul serial).
+ [ ] Backend-ul citeste inca Arduino-ul SIMULAT (serviciul casa-arduino-fals).
+     Pasii de mai jos il muta pe placa reala.
+ [ ] ESP-ul nu raspunde ("esp":0 in mesajul sistem) -> vezi punctul 9.
+
+ IMPORTANT: firmware-ul de pe placa e cel de pe ramura "backend" (FW 2.1).
+ Modificati config.h DE PE RAMURA "backend", nu de pe "algoritm" (acolo e 2.0, cu alti pini).
+
+
+--------------------------------------------------------------------
+1. SENZORII: CATE UNUL DIN FIECARE TIP, RESTUL RAMAN PLACEHOLDER
+--------------------------------------------------------------------
+Fisier: arduino/casa_arduino/config.h (ramura backend), tabelul SENZORI.
+Pentru fiecare senzor pe care il aveti: legati-l la pinul din tabel si puneti
+"true" la montat. TOATE celelalte randuri raman "false" (placeholdere): asa se vede
+ca sistemul e scalabil - un senzor nou = un rand.
+
+ Tip          | Camera    | Pin  | Acum   | Ce faceti
+--------------|-----------|------|--------|-------------------------------------------
+ DHT22/DHT11  | living    | A1   | true   | albastru = S_DHT11, alb = S_DHT22
+ MQ-2 (gaz)   | bucatarie | A0   | true   | rezistenta 100k de la A0 la GND
+ PIR          | baie      | A2   | true   | potentiometrul de timp la minim
+ MQ-7 (CO)    | bucatarie | A9   | false  | -> true; 100k de la A9 la GND
+ MQ-135 (aer) | living    | A10  | false  | -> true; 100k de la A10 la GND
+ Flacara (DO) | bucatarie | D45  | false  | -> true; iesirea DO a modulului
+ Apa          | baie      | A4   | false  | -> true; iesirea analogica S
+ FSR pat      | dormitor  | A3   | false  | -> true; FSR + 10k ca divizor
+ Prezenta usa | hol       | D46  | -      | vezi 1.1 (nu e inca pe ramura backend)
+
+ Raman PLACEHOLDER (false): DHT in hol/bucatarie/baie/dormitor (D5-D8), PIR in
+ hol/living/bucatarie/dormitor (D40-D44), al doilea MQ-2 (A8), MQ-7 dormitor (A7),
+ toate luminile (D33-D39, D29), releele 1-4 (ventilator, lumini, Pi, valva).
+ Releul de baterie (D3, RELEU:5) ramane "true".
+
+ Atentie la alimentare: fiecare MQ consuma ~150 mA (incalzitorul). Cu 3 MQ-uri,
+ alimentati-le din 5V extern, cu GND comun cu Arduino-ul (nu din pinul 5V al placii).
+ MQ-urile au nevoie de 2 minute de incalzire; pana atunci "incalzire":1.
+
+1.1 Senzorul de prezenta de la usa (camera porneste singura)
+ Randul { S_PREZENTA, HOL, 46, false } e pe ramura "algoritm" (commit 4ca1095),
+ impreuna cu recunoasterea faciala ArcFace. Ca sa ajunga in firmware-ul de pe placa:
+   git checkout backend && git merge algoritm
+ (conflicte posibile in config.h: pastrati pinii de pe "backend": A1, A2, D3, RFID D48/D49.)
+ Pana atunci: la demo, butonul Test -> "Cineva la usa" simuleaza senzorul; camera
+ reala de pe Pi porneste si recunoaste fata exact ca la senzorul adevarat.
+
+1.2 Incarcarea firmware-ului (de pe laptop)
+ 1. Mutati cablul USB al Arduino-ului de la Pi in laptop (portul il poate folosi
+    un singur program; cat timp e in Pi, backend-ul il tine ocupat).
+ 2. git checkout backend  ->  Arduino IDE: deschideti arduino/casa_arduino/casa_arduino.ino
+ 3. Placa "Arduino Mega or Mega 2560", DIP 1-4 ON, restul OFF -> Upload.
+ 4. Serial Monitor 115200, "Newline": la pornire apar "pornire" si "config";
+    in "config" -> "senzori" trebuie sa vedeti TOTI senzorii pusi pe true.
+    Nicio linie "config_gresita" (altfel: doi senzori pe acelasi pin).
+ 5. Test rapid fara Pi: python arduino/test_serial.py COM5   (CRC, seq, valori)
+
+
+--------------------------------------------------------------------
+2. LEGAREA LA PI SI VERIFICAREA PORTULUI
+--------------------------------------------------------------------
+ 1. Cablul USB inapoi in Pi.
+ 2. Pi:  ls -l /dev/serial/by-id/        -> trebuie sa apara usb-Arduino...0042... -> ../../ttyACM0
+ 3. Daca nu apare: alt cablu (unele cabluri USB au doar alimentare, fara date).
+
+
+--------------------------------------------------------------------
+3. OPRIREA SIMULARII SI PORNIREA CITIRII REALE (Pi, cere parola o data)
+--------------------------------------------------------------------
+ # 1) opreste Arduino-ul simulat si nu-l mai porni la boot
+ sudo systemctl disable --now casa-arduino-fals
+
+ # 2) backend-ul citeste placa reala (numele stabil, nu se schimba la repornire)
+ sed -i 's|^SURSA_DATE=.*|SURSA_DATE=serial|' ~/casa/backend/.env
+ sed -i 's|^SERIAL_URL=.*|SERIAL_URL=/dev/serial/by-id/usb-Arduino__www.arduino.cc__0042_8573130343335130A100-if00|' ~/casa/backend/.env
+
+ # 3) reporneste backend-ul
+ sudo systemctl restart casa-backend
+
+ Viziunea (camera de la usa) NU trebuie schimbata: primeste mesajele Arduino de la
+ backend (SURSA_ARDUINO=backend in ~/casa/viziune/.env).
+
+
+--------------------------------------------------------------------
+4. VERIFICAREA (Pi)
+--------------------------------------------------------------------
+ curl localhost:8000/health
+   -> "arduino_conectat": true
+
+ journalctl -u casa-backend -f          (Ctrl+C iese)
+   -> "Conectat la Arduino: /dev/serial/by-id/...", fara "crc_invalid" repetat
+
+ sqlite3 ~/casa/backend/data/casa.db ".tables"
+   -> istoricul senzorilor se salveaza in baza de date de pe Pi
+
+ De pe laptop (aceeasi retea): http://<adresa Pi>:8000/docs -> rutele API (PIN demo 2222)
+
+ Teste fizice, cu tot sistemul pornit:
+ [ ] bricheta NEAPRINSA la MQ-2: gazul urca in jurnal, Arduino da alarma locala
+ [ ] mana in fata PIR-ului din baie: "pir":1 in jurnal
+ [ ] firul DHT scos: in ~6 s "eroare":"dht"
+ [ ] apa pe senzorul de apa: "apa":1, alarma de inundatie
+ [ ] apasare pe FSR: "pat":1
+ [ ] Pi oprit (sudo shutdown -h now): dupa 15 s Arduino trece in mod autonom
+     ("autonom":1), alarma de gaz merge in continuare; la pornire revine singur
+
+
+--------------------------------------------------------------------
+5. CE SE VEDE PE ECRAN LA DEMO (spus onest)
+--------------------------------------------------------------------
+ ACUM interfata de pe display ruleaza SIMULATORUL ei pentru TOATE camerele: datele
+ reale ale placii ajung in backend, in baza de date si pe pagina ESP, dar NU inca pe
+ ecran. Motivul: interfata nu e legata de backend (docs/plan_mai_departe.txt, 5.1:
+ prefix /api, token pe WebSocket, servirea paginii de catre backend).
+
+ Ce merge deja REAL pe ecran: camera de la usa (imaginea live de la camera Pi-ului),
+ recunoasterea faciala ArcFace si scanarea fetei.
+
+ Pentru demo-ul dorit (camerele cu senzori reali = date reale, restul = simulate) mai
+ trebuie, in ordinea asta:
+   a) legarea interfetei de backend (5.1 din plan);
+   b) "modul mixt" in interfata: pentru camerele care au senzori in mesajul "config"
+      al Arduino-ului, valorile vin de la placa; pentru restul, de la simulator.
+ Pana atunci, la demo: aratati valorile reale in jurnal / pe pagina ESP / in /docs,
+ iar scenariile (gaz, cadere, pana de curent) din butonul Test.
+
+
+--------------------------------------------------------------------
+6. INAPOI LA SIMULARE (daca placa lipseste la o proba)
+--------------------------------------------------------------------
+ sed -i 's|^SURSA_DATE=.*|SURSA_DATE=simulator|; s|^SERIAL_URL=.*|SERIAL_URL=socket://localhost:7000|' ~/casa/backend/.env
+ sudo systemctl enable --now casa-arduino-fals
+ sudo systemctl restart casa-backend
+
+
+--------------------------------------------------------------------
+7. PROBLEME FRECVENTE
+--------------------------------------------------------------------
+ "permission denied" pe /dev/ttyACM0  -> groups (trebuie sa contina dialout); logout/login
+ "device busy" / nu vine nimic        -> un singur program pe port: opriti Serial Monitor,
+                                         test_serial.py sau alt script (sudo fuser /dev/ttyACM0)
+ "eroare":"dht" imediat               -> tipul gresit: albastru = S_DHT11 in config.h
+ gazul sta pe 750 la pornire          -> e pragul de incalzire (2 min), normal
+ la fiecare conectare "motiv":"watchdog" in mesajul "pornire" -> bootloader-ul Mega-ului;
+                                         nu e o problema (placa se reseteaza la deschiderea portului)
+ "arduino_conectat": false            -> journalctl -u casa-backend -n 50; verificati SERIAL_URL
+
+
+--------------------------------------------------------------------
+8. DE STIUT
+--------------------------------------------------------------------
+ - La deschiderea portului, Arduino se reseteaza (normal). Calibrarea MQ ramane in EEPROM.
+ - Backend-ul trimite HEARTBEAT la 5 s. Daca backend-ul se opreste, dupa 15 s Arduino
+   trece singur in mod autonom (doar senzorii de siguranta) si porneste pagina ESP.
+ - Releul de baterie (D3) comuta abia cu DETECTIE_CURENT 1 (divizorul pe A5) si la
+   ordinul Pi-ului (SURSA:ON, master-slave). Pana atunci sta pe retea.
+
+
+--------------------------------------------------------------------
+9. ESP-UL NU RASPUNDE ("esp":0)
+--------------------------------------------------------------------
+ - Comutatoarele DIP: 1-4 ON, 5-8 OFF; comutatorul glisant pe RXD3/TXD3.
+ - Firmware-ul ESP incarcat? (arduino/casa_esp, DIP 5,6,7 ON la upload; secrets.h completat)
+ - Dupa schimbarea comutatoarelor: butonul RESET de pe placa.
+ - Verificare: "esp":1 in mesajul "sistem"; cu backend-ul oprit 15 s, pagina de urgenta
+   apare pe http://casa-urgenta.local sau pe reteaua CasaSigura-Urgenta (192.168.4.1).
+====================================================================
