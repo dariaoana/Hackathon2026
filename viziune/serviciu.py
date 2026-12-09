@@ -287,14 +287,14 @@ def _deseneaza(cadru) -> None:
         return
     x, y, w, h = f["box"]
     if f["nume"] and f["viu"]:
-        culoare, text = (134, 172, 164), f"{f['nume']} ({f['scor']:.2f})"           # salvie: recunoscut
+        culoare, text = (143, 157, 42), f"{f['nume']} ({f['scor']:.2f})"            # 2a9d8f: recunoscut
     elif f["nume"]:
-        culoare, text = (100, 138, 166), f"{f['nume']}? intoarceti capul"            # tan: verific viata
+        culoare, text = (106, 196, 233), f"{f['nume']}? intoarceti capul"            # e9c46a: verific viata
     else:
-        culoare, text = (40, 94, 235), f"necunoscut ({f['scor']:.2f})"               # portocaliu
+        culoare, text = (81, 111, 231), f"necunoscut ({f['scor']:.2f})"               # e76f51: necunoscut
     cv2.rectangle(cadru, (x, y), (x + w, y + h), culoare, 2)
     cv2.rectangle(cadru, (x, max(0, y - 26)), (x + max(w, 12 * len(text)), y), culoare, -1)
-    cv2.putText(cadru, text, (x + 4, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (34, 36, 37), 2, cv2.LINE_AA)
+    cv2.putText(cadru, text, (x + 4, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (83, 70, 38), 2, cv2.LINE_AA)   # 264653
 
 
 def _flux_live(sfarsit: float, cutii: bool = False):
