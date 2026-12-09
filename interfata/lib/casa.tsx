@@ -7,7 +7,7 @@ import { reducer, stareInitiala, type Mesaj } from './stare';
 import { Simulator, type Scenariu } from './simulator';
 import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
-import type { Fereastra, IntrareJurnal, Locatar, Reminder, Sesiune, StareCasa } from './tipuri';
+import { CAMERE, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
 //   nesetat     -> `npm run dev`: simulator | `npm run build` (pe Pi): WebSocket-ul backend-ului, /ws pe aceeasi adresa
@@ -19,12 +19,40 @@ import type { Fereastra, IntrareJurnal, Locatar, Reminder, Sesiune, StareCasa } 
 const WS_CONFIG = process.env.NEXT_PUBLIC_WS_URL || 'simulator';
 const SIMULATOR = WS_CONFIG === 'simulator';
 // API-ul backend-ului: aceeasi adresa, sub /api (backend-ul serveste si interfata, deci fara CORS)
-const API = process.env.NEXT_PUBLIC_API_URL ?? '/api';
+const API_CONFIG = process.env.NEXT_PUBLIC_API_URL ?? '/api';
+
+// Ecranul Pi-ului deschide pagina pe localhost si vorbeste direct cu backend-ul (localhost:8000).
+// Pe telefon (https prin Tailscale) "localhost" ar fi chiar telefonul: acolo folosim adresa paginii,
+// iar Tailscale trimite /api si /ws mai departe la backend (deploy/README.md).
+const eLocalhost = (u: string) => /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(u);
+export const peEcranulCasei = () =>
+  typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+function adresaApi(): string {
+  return eLocalhost(API_CONFIG) && !peEcranulCasei() ? '/api' : API_CONFIG;
+}
 
 function adresaWs(): string {
-  if (WS_CONFIG !== 'auto') return WS_CONFIG;
+  if (WS_CONFIG !== 'auto' && !(eLocalhost(WS_CONFIG) && !peEcranulCasei())) return WS_CONFIG;
   const { protocol, host } = window.location;
   return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
+}
+
+// Dispozitivele pe care placa nu le are montate ('-' in "relee" / "lumini") raman pe ecran,
+// simulate local, ca demo-ul sa arate casa intreaga. Ce e montat merge mereu prin Arduino.
+const montat = (x: string | undefined) => x === '0' || x === '1';
+const DEMO_INITIAL = { relee: '00110', lumini: '00000' };   // ventilator, lumini, Pi, valva, baterie
+
+function cuDemo(s: StareCasa, d: typeof DEMO_INITIAL): StareCasa {
+  if (s.sursa !== 'live') return s;
+  const imbina = (real: string, demo: string) =>
+    Array.from(demo, (x, i) => (montat(real[i]) ? real[i] : x)).join('');
+  let relee = imbina(s.sistem.relee, d.relee);
+  // ca pe Arduino: in alarma de gaz ventilatorul porneste singur
+  if (!montat(s.sistem.relee[0]) && s.sistem.alarma) relee = '1' + relee.slice(1);
+  const lumini = imbina(s.sistem.lumini, d.lumini);
+  if (relee === s.sistem.relee && lumini === s.sistem.lumini) return s;
+  return { ...s, sistem: { ...s.sistem, relee, lumini } };
 }
 const BLOCARE_MS = 2 * 60_000;
 
@@ -76,7 +104,7 @@ export function useCasa() {
 
 async function cerere(metoda: 'GET' | 'POST', cale: string, corp?: unknown, token?: string) {
   try {
-    const r = await fetch(`${API}/${cale}`, {
+    const r = await fetch(`${adresaApi()}/${cale}`, {
       method: metoda,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: metoda === 'POST' ? JSON.stringify(corp ?? {}) : undefined,
@@ -113,9 +141,15 @@ function remindereDemo(): Reminder[] {
 const idNou = () => Math.random().toString(36).slice(2, 10);
 
 export function CasaProvider({ children }: { children: ReactNode }) {
-  const [stare, dispatch] = useReducer(reducer, undefined, stareInitiala);
+  const [stareBruta, dispatch] = useReducer(reducer, undefined, stareInitiala);
+  const [demo, setDemo] = useState(DEMO_INITIAL);
+  const stare = useMemo(() => cuDemo(stareBruta, demo), [stareBruta, demo]);
+  const brutaRef = useRef(stareBruta);
+  brutaRef.current = stareBruta;
   const [acum, setAcum] = useState(() => Date.now());
   const [sesiune, setSesiune] = useState<Sesiune | null>(null); // DOAR in memorie
+  // pe telefon (prin Tailscale) backend-ul cere token si pe WebSocket: ne conectam dupa PIN
+  const tokenWs = peEcranulCasei() ? null : sesiune?.token ?? null;
   const [fereastra, deschide] = useState<Fereastra>(null);
   const [simulat, setSimulat] = useState(SIMULATOR);
   const [remindere, setRemindere] = useState<Reminder[]>(() => (SIMULATOR ? remindereDemo() : []));
@@ -202,8 +236,19 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     let oprit = false;
     let pauza = 500;
     let timer: ReturnType<typeof setTimeout>;
+    const ecran = peEcranulCasei();
+    if (!ecran && !tokenWs) {   // telefon, inca blocat: datele casei vin dupa PIN
+      dispatch({ tip: 'conectat', conectat: false, sursa: 'live' });
+      return;
+    }
     const conecteaza = () => {
-      ws = new WebSocket(adresaWs());
+      try {
+        ws = new WebSocket(adresaWs() + (tokenWs ? `?token=${encodeURIComponent(tokenWs)}` : ''));
+      } catch {   // adresa refuzata de browser: reincercam, fara sa cada pagina
+        dispatch({ tip: 'conectat', conectat: false, sursa: 'live' });
+        timer = setTimeout(conecteaza, (pauza = Math.min(pauza * 2, 10_000)));
+        return;
+      }
       ws.onopen = () => { pauza = 500; dispatch({ tip: 'conectat', conectat: true, sursa: 'live' }); };
       ws.onmessage = (e) => {
         try {
@@ -224,7 +269,12 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       if (ws) { ws.onopen = ws.onmessage = ws.onclose = null; ws.close(); }
     };
-  }, [simulat, primeste]);
+  }, [simulat, primeste, tokenWs]);
+
+  // dispozitivele simulate: la pana de curent luminile se sting si raman stinse (ca pe Arduino)
+  useEffect(() => {
+    if (!stareBruta.sistem.curent) setDemo((d) => ({ relee: d.relee[0] + '0' + d.relee.slice(2), lumini: '00000' }));
+  }, [stareBruta.sistem.curent]);
 
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
   useEffect(() => {
@@ -259,7 +309,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       return s ? 'ok' : 'gresit';
     }
     try {
-      const r = await fetch(`${API}/auth/pin`, {
+      const r = await fetch(`${adresaApi()}/auth/pin`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
       });
       if (r.status === 401) return 'gresit';
@@ -278,6 +328,21 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (sim.current) {
       sim.current.comanda(cmd);
       scrieJurnal(cmd === 'USA:DESCHIDE' ? 'Usa deschisa' : `Comanda ${cmd}`);
+      return true;
+    }
+    // live: lumina / releul nemontat pe placa -> il comutam doar pe ecran (demo)
+    const { relee, lumini, curent } = brutaRef.current.sistem;
+    const l = /^LUMINA:([A-Z]+):(ON|OFF)$/.exec(cmd);
+    const il = l ? CAMERE.indexOf(l[1].toLowerCase() as CameraId) : -1;
+    if (l && il >= 0 && !montat(lumini[il])) {
+      if (!curent) return false;
+      setDemo((d) => ({ ...d, lumini: d.lumini.slice(0, il) + (l[2] === 'ON' ? '1' : '0') + d.lumini.slice(il + 1) }));
+      return true;
+    }
+    const r = /^RELEU:([1-5]):(ON|OFF)$/.exec(cmd);
+    const ir = r ? Number(r[1]) - 1 : -1;
+    if (r && !montat(relee[ir])) {
+      setDemo((d) => ({ ...d, relee: d.relee.slice(0, ir) + (r[2] === 'ON' ? '1' : '0') + d.relee.slice(ir + 1) }));
       return true;
     }
     return Boolean(await cerere('POST', 'comenzi', { comanda: cmd }, sesRef.current?.token));

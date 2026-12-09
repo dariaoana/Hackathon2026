@@ -5,7 +5,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import Logo from './Logo';
 
@@ -100,11 +100,15 @@ export function Antet() {
         </div>
       </div>
 
-      {!stare.conectat && (
+      {!stare.conectat && (stare.sursa === 'live' && !sesiune && !peEcranulCasei() ? (
+        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-2xl bg-primar/15 px-4 py-1.5 text-center text-xs font-medium text-primar">
+          Apasati Deblocheaza si introduceti PIN-ul ca sa vedeti casa in timp real.
+        </div>
+      ) : (
         <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-2xl bg-accent/15 px-4 py-1.5 text-center text-xs font-medium text-accent">
           Conexiunea cu sistemul s-a pierdut. Reincerc automat...
         </div>
-      )}
+      ))}
       {!stare.sistem.curent && (
         <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-2xl bg-atentie/30 px-4 py-1.5 text-center text-xs font-medium text-scris">
           Casa functioneaza pe baterie{stare.sistem.baterie >= 0 ? ` (${stare.sistem.baterie}%)` : ''}. Se vad doar gazul, CO-ul si temperatura; camera e oprita.
