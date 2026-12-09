@@ -34,8 +34,8 @@ export function EcranUrgenta() {
   const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata);
   return (
     <Ecran eticheta="Alerta de urgenta" className={`bg-accent ${clipeste ? 'animate-[clipire_1s_steps(2)_infinite]' : ''}`}>
-      <div className="flex w-full max-w-3xl flex-col gap-5 text-fond">
-        <div className="flex items-center justify-between font-mono text-xs uppercase tracking-[0.2em] text-fond/70">
+      <div className="flex w-full max-w-3xl flex-col gap-5 text-pe-atentie">
+        <div className="flex items-center justify-between font-mono text-xs uppercase tracking-[0.2em] text-pe-atentie/70">
           <span>Urgenta{a.camera ? ` · ${NUME_CAMERA[a.camera]}` : ''}</span>
           {urgente.length > 1 && <span>1 din {urgente.length}</span>}
         </div>
@@ -47,7 +47,7 @@ export function EcranUrgenta() {
           ))}
         </ol>
         <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <button type="button" onClick={() => confirma(a.id)} className="min-h-16 rounded-2xl bg-fond text-xl font-bold text-crem active:scale-[.98]">
+          <button type="button" onClick={() => confirma(a.id)} className="min-h-16 rounded-2xl bg-fond text-xl font-bold text-scris active:scale-[.98]">
             Sunt bine
           </button>
           <button
@@ -81,13 +81,13 @@ export function ToastAtentie() {
 
   if (!toast) return null;
   return (
-    <div role="status" className="aparitie fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl rounded-2xl border border-tan/40 bg-panou p-4">
+    <div role="status" className="aparitie fixed inset-x-3 bottom-3 z-40 mx-auto max-w-xl rounded-2xl border border-atentie/40 bg-panou p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <span className="text-sm font-semibold text-nisip">{TITLU[toast.regula] ?? 'Atentie'}</span>
-          <p className="mt-0.5 text-sm text-crem/85">{toast.mesaj}</p>
+          <span className="text-sm font-semibold text-atentie-scris">{TITLU[toast.regula] ?? 'Atentie'}</span>
+          <p className="mt-0.5 text-sm text-scris">{toast.mesaj}</p>
         </div>
-        <button type="button" onClick={() => setToast(null)} aria-label="Inchide" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-piatra/60">✕</button>
+        <button type="button" onClick={() => setToast(null)} aria-label="Inchide" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-estompat">✕</button>
       </div>
     </div>
   );

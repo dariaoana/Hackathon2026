@@ -21,7 +21,7 @@ npm run preview    # verifica out/ local: http://localhost:3000 (fara backend ap
                    #   "Conexiunea s-a pierdut"; adauga ?simulator in adresa pentru demo)
 ```
 
-Simulator: butonul **Test** (dreapta jos) ruleaza scenariile (sonerie, cadere, gaz, senzor
+Simulator: Setari (rotita din bara de sus) -> Test ruleaza scenariile (sonerie, cadere, gaz, senzor
 defect, pana de curent, reminder, scenariul complet). PIN-uri: `123456` Ion (locatar),
 `000000` Maria (admin), `111111` vizitator. PIN-ul are 4-6 cifre: la 6 se verifica singur,
 mai scurt se confirma cu OK (PIN-urile demo din backend au 4 cifre: 1111, 2222).
@@ -107,9 +107,18 @@ apar doar iconitele.
 **Usor pe Raspberry Pi:** animatiile folosesc doar `opacity` si `transform` (fara blur,
 fara umbre animate), iar `prefers-reduced-motion` le opreste complet.
 
-**Paleta:** `#252422` fond, `#403d39` panouri, `#fffcf2` text, `#ccc5b9` secundar,
-`#eb5e28` alerta / SOS; salvie `#a4ac86` = in regula, tan `#a68a64` = atentie
-(vezi `app/globals.css`). Textele sunt fara diacritice.
+**Teme (Setari):** luminoasa (coolors `264653 · 2a9d8f · e9c46a · f4a261 · e76f51`),
+intunecata (coolors `0d1b2a · 1b263b · 415a77 · 778da9 · e0e1dd`) sau automata
+(intunecata intre 20:00 si 07:00), plus luminozitate 60-130%. Culorile de stare sunt
+aceleasi in ambele teme: `2a9d8f` in regula, `e9c46a` atentie, `e76f51` alerta / SOS.
+Componentele folosesc doar numele din `app/globals.css` (bg-panou, text-scris, bg-ok...).
+Textele sunt fara diacritice.
+
+**Navigare:** dock-ul de jos (indicatorul aluneca sub pagina activa); paginile intra cu
+slide in directia in care mergi; glisare stanga/dreapta pe ecran = pagina urmatoare/anterioara.
+
+**Ecranul de pornire:** logo animat + numele aplicatiei; apare la `?pornire` (kiosk.sh, la
+pornirea Pi-ului) si o data pe fereastra, nu la fiecare reincarcare.
 
 ## Inca de facut
 

@@ -8,7 +8,7 @@ export default function Blocat({ text = 'Deblocati ecranul ca sa vedeti aceasta 
   const { deschide } = useCasa();
   return (
     <Card className="flex flex-col items-start gap-4 p-6">
-      <p className="text-sm text-piatra/75">{text}</p>
+      <p className="text-sm text-estompat">{text}</p>
       <button type="button" className={btnPrimar} onClick={() => deschide('pin')}>Deblocheaza</button>
     </Card>
   );
