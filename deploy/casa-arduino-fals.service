@@ -1,0 +1,13 @@
+[Unit]
+Description=Casa Sigura - Arduino SIMULAT (doar cat placa reala nu e legata)
+After=network.target
+
+[Service]
+User=fourtrace
+WorkingDirectory=/home/fourtrace/casa/backend
+ExecStart=/home/fourtrace/casa/backend/.venv/bin/python -m simulator.arduino_fals --scenariu normal
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
