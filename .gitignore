@@ -34,3 +34,10 @@ Thumbs.db
 
 # --- Arduino ---
 arduino/**/build/
+
+# --- Node / Next.js (interfata): se regenereaza cu npm install / npm run build ---
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
