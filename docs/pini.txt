@@ -23,9 +23,9 @@ MONTAT ACUM (pune pinii reali în config.h dacă i-ați legat altfel)
 --------------------------------------------------------------------
  Ce                          | Pin | Cameră     | Note
 -----------------------------|-----|------------|---------------------------------
- DHT (temp + umiditate)      | A1  | living     | albastru = DHT11 -> schimbă în config.h
+ DHT11 (temp + umiditate)    | A1  | bucatarie  | albastru = DHT11 (S_DHT11 în config.h)
  MQ-2 (gaz, ieșirea AO)      | A0  | bucatarie  | + rezistență 100k de la A0 la GND
- PIR (mișcare)               | A2  | baie       | detectarea căderii (demo pas 3)
+ PIR (mișcare)               | A2  | hol        | ușa de la intrare: pornește camera
  Releu RETEA -> BATERIE      | D3  | -          | RELEU:5, automat: COM = consumatori,
                              |     |            | NC = retea, NO = acumulator
  LED de stare                | D13 | -          | LED-ul de pe placă
@@ -42,8 +42,8 @@ REZERVAT PENTRU SENZORII VIITORI (rândurile cu "false" din config.h)
 --------------------------------------------------------------------
  Ce                      | hol | living | bucatarie | baie | dormitor
 -------------------------|-----|--------|-----------|------|---------
- DHT (temp + umiditate)  | D5  | A1 *   | D6        | D7   | D8
- PIR (mișcare)           | D40 | D41    | D42       | A2 * | D44
+ DHT (temp + umiditate)  | D5  | -      | A1 *      | D7   | D8
+ PIR (mișcare)           | A2 *| D41    | D42       | -    | D44
  MQ-2 (gaz)              |     |        | A0 * + A8 |      |
  MQ-7 (CO)               |     |        | A9        |      | A7
  Flacără (DO)            |     |        | D45       |      |
