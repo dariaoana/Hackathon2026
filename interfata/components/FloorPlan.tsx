@@ -32,9 +32,10 @@ interface Props {
   arataValori: boolean;
   lumini: Partial<Record<CameraId, boolean>>;   // lumina aprinsa, pe fiecare camera
   onCameraUsa?: () => void;                     // iconita camerei de la intrare
+  usaDeschisa?: boolean;                        // usa de la intrare: rosie cat e deschisa
 }
 
-export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini, onCameraUsa }: Props) {
+export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini, onCameraUsa, usaDeschisa }: Props) {
   return (
     <svg viewBox="0 0 600 400" className="h-full w-full select-none" role="group" aria-label="Planul casei">
       <defs>
@@ -123,11 +124,12 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
         <path d="M120 220A40 40 0 0 0 160 260" />
         <path d="M480 220A40 40 0 0 1 520 180" />
       </g>
-      <g pointerEvents="none">
-        <rect x="575" y="165" width="10" height="40" rx="2" style={{ fill: 'var(--c-panou)' }} />
-        <path d="M580 165A40 40 0 0 0 540 205" fill="none" style={{ stroke: 'var(--c-secundar)' }} />
-        <text x="592" y="185" style={{ fill: 'var(--c-secundar)' }} fontSize="8" fontWeight="700" fontFamily="var(--font-geist-mono)" transform="rotate(90 592 185)" textAnchor="middle">
-          INTRARE
+      {/* usa de la intrare: rosie cat timp e deschisa (cartela, buton, recunoastere faciala) */}
+      <g pointerEvents="none" aria-label={usaDeschisa ? 'Usa de la intrare: deschisa' : 'Usa de la intrare: inchisa'}>
+        <rect x="575" y="165" width="10" height="40" rx="2" fill={usaDeschisa ? '#eb5e28' : '#252422'} className={usaDeschisa ? 'animate-pulse' : undefined} />
+        <path d="M580 165A40 40 0 0 0 540 205" fill="none" stroke={usaDeschisa ? '#eb5e28' : '#a68a64'} strokeOpacity={usaDeschisa ? 1 : 0.6} strokeWidth={usaDeschisa ? 2.5 : 1} />
+        <text x="592" y="185" fill={usaDeschisa ? '#eb5e28' : '#a68a64'} fillOpacity=".9" fontSize="8" fontWeight={usaDeschisa ? 700 : 400} fontFamily="var(--font-geist-mono)" transform="rotate(90 592 185)" textAnchor="middle">
+          {usaDeschisa ? 'DESCHISA' : 'INTRARE'}
         </text>
       </g>
 
