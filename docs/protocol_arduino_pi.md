@@ -128,7 +128,7 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 ```json
 {"seq":7,"tip":"sistem","curent":1,"baterie":-1,"mod":"normal","pi":1,"esp":1,
  "autonom":0,"alarma":"","apa":0,"apa_blocata":0,"erori":"","incalzire":0,"calib_invalida":0,
- "prag_gaz":330,"relee":"0-1-","crc_gresit":0,"uptime_s":1234}
+ "prag_gaz":330,"relee":"----0","crc_gresit":0,"uptime_s":1234}
 ```
 
 - `mod`: `normal` | `standby` (pe baterie) | `critic` (baterie sub 20%).
@@ -144,7 +144,7 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
   brute; alarma Arduino e plasa de siguranță.
 - `incalzire`: 1 = MQ-urile se încălzesc (2 min). Între timp alarma folosește pragul
   absolut 750.
-- `relee`: starea reală a releelor 1–4 (`1` = pornit, `0` = oprit, `-` = nu e montat).
+- `relee`: starea reală a releelor 1–5 (`1` = pornit, `0` = oprit, `-` = nu e montat). Releul 5 = comutatorul rețea → baterie: `1` = casa e pe acumulator.
 
 ### `tip: "pornire"` și `tip: "config_gresita"`
 
@@ -167,7 +167,7 @@ ack-urile cu `"sursa":"esp"`.**
 ```
 
 Valori pentru `motiv`: `alarma_locala_activa`, `standby`, `rezervat`, `releu_inexistent`,
-`apa_detectata`, `autonom` (luminile nu merg fără Pi), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
+`apa_detectata`, `autonom` (luminile nu merg fără Pi), `automat` (RELEU:5), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
 `interzis_esp`, `pi_activ`.
 Dacă nu vine ack în 1 s, retrimiteți comanda: în timpul citirii unui DHT se pot pierde
 caractere.
@@ -180,7 +180,7 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 | Comandă | Efect |
 |---|---|
 | `HEARTBEAT` | la fiecare **5 s**. Lipsă 15 s → Pi offline, iar ESP-ul pornește pagina de urgență |
-| `RELEU:<1-4>:ON\|OFF` | 1 = ventilator, 2 = lumini, 3 = Pi/display (**refuzat**), 4 = electrovalvă |
+| `RELEU:<1-4>:ON\|OFF` | 1 = ventilator, 2 = lumini (toată casa), 3 = Pi/display (**refuzat**), 4 = electrovalvă. `RELEU:5` (rețea → baterie) e **refuzat** cu `automat`: îl comută doar Arduino |
 | `LUMINA:<CAMERA>:ON\|OFF` | lumina dintr-o singura camera: `LUMINA:LIVING:ON`. Camerele: HOL, LIVING, BUCATARIE, BAIE, DORMITOR. `fara_lumina` daca nu e montata (tabelul `LUMINI` din config.h). Pe baterie: `standby` |
 | `RELEU:2:CLIPESTE` | luminile clipesc (alerte vizuale pentru deficiențe de auz) până la `RELEU:2:OFF` |
 | `BUZZER:ON\|OFF` | buzzerul (acum `ok:0`, `fara_buzzer`, până se montează) |
