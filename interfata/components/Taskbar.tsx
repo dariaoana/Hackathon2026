@@ -12,6 +12,11 @@ const I = ({ d }: { d: ReactNode }) => (
   <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
 );
 
+// TEMPORAR, pentru teste pe Raspberry Pi: o atingere pe logo inchide interfata (kiosk)
+// si ramane desktop-ul. Serverul de pe Pi (deploy/server_interfata.py) face inchiderea.
+// La final: puneti false.
+const LOGO_IESE_IN_OS = true;
+
 export const PAGINI = [
   { href: '/', nume: 'Acasa', icon: <I d={<><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M3 12h18M12 3v18" /></>} /> },
   { href: '/remindere', nume: 'Remindere', icon: <I d={<><path d="M9 6h11M9 12h11M9 18h11" /><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M4 18h2" /></>} /> },
@@ -37,8 +42,13 @@ export default function Taskbar() {
   useEffect(() => () => clearTimeout(apasare.current), []);
 
   // PLANUL B: apasare lunga (3 s) pe logo -> scenariul de demo cu date simulate
-  const start = () => { apasare.current = setTimeout(planB, 3000); };
+  const lunga = useRef(false);
+  const start = () => { lunga.current = false; apasare.current = setTimeout(() => { lunga.current = true; planB(); }, 3000); };
   const stop = () => clearTimeout(apasare.current);
+  const atingere = () => {
+    if (lunga.current) { lunga.current = false; return; } // a fost apasare lunga (planul B)
+    if (LOGO_IESE_IN_OS) void fetch('/__iesi', { method: 'POST' }).catch(() => {});
+  };
 
   const insigne: Record<string, number> = {
     '/alerte': stare.alerte.filter((a) => !a.confirmata).length,
@@ -50,8 +60,9 @@ export default function Taskbar() {
     <header className="sticky top-0 z-30 border-b border-crem/[.06] bg-fond">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-1 px-2 sm:gap-2 sm:px-4">
         <button
-          type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop}
-          className="flex min-h-12 shrink-0 items-center gap-2 px-1 select-none" aria-label="Casa Sigura (apasare lunga: demo)"
+          type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onClick={atingere}
+          className="flex min-h-12 shrink-0 items-center gap-2 px-1 select-none"
+          aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Casa Sigura (apasare lunga: demo)'}
         >
           <svg viewBox="0 0 24 24" className="h-5 w-5 text-accent" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
             <path d="M3 10.5 12 3l9 7.5V21H3z" /><path d="M9 21v-6h6v6" />
