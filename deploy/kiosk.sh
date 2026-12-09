@@ -3,6 +3,18 @@
 # Adresa: cu ?simulator cat timp interfata nu e legata de backend (plan, punctul 5.1).
 URL="http://localhost:3000/?simulator&kiosk"   # kiosk = scroll cu degetul, fara bare de scroll
 for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:3000/ && break; sleep 1; done
-exec chromium --kiosk --ozone-platform=wayland --touch-events=enabled --noerrdialogs --disable-infobars \
+# fara bara Google Translate (acoperea butoanele SOS / Deblocheaza): preferinta din profilul kiosk
+python3 - <<'PY'
+import json, os
+p = os.path.expanduser("~/.config/casa-kiosk/Default/Preferences")
+try:
+    d = json.load(open(p))
+except Exception:
+    d = {}
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+d.setdefault("translate", {})["enabled"] = False
+json.dump(d, open(p, "w"))
+PY
+exec chromium --kiosk --ozone-platform=wayland --touch-events=enabled --disable-features=Translate,TranslateUI --lang=ro --noerrdialogs --disable-infobars \
   --disable-session-crashed-bubble --no-first-run --password-store=basic \
   --check-for-update-interval=31536000 --user-data-dir="$HOME/.config/casa-kiosk" "$URL"
