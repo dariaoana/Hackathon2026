@@ -1,7 +1,7 @@
 #!/bin/bash
 # Deschide interfata pe ecranul Pi-ului, pe tot ecranul (fara F11).
 # Adresa: cu ?simulator cat timp interfata nu e legata de backend (plan, punctul 5.1).
-URL="http://localhost:3000/?simulator&kiosk&pornire"   # kiosk = scroll cu degetul, fara bare de scroll
+URL="http://localhost:3000/?kiosk&pornire"   # kiosk = scroll cu degetul, fara bare de scroll
 for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:3000/ && break; sleep 1; done
 # fara bara Google Translate (acoperea butoanele SOS / Deblocheaza): preferinta din profilul kiosk
 python3 - <<'PY'
