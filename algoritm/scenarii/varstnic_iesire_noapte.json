@@ -1,0 +1,21 @@
+{
+  "nume": "Vârstnic: ieșire din casă la 23:30 -> atenție",
+  "ora_start": "2026-12-10T23:30:00",
+  "config": {"mod_demo": false},
+  "locatari": [{"id": 1, "nume": "Ion", "categorii": ["varstnic"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 1, "camera": "hol"}},
+    {"repeta": {"citire": {"camera": "hol", "t": 21.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 30, "la_fiecare": 2},
+    {"t": 5, "usa": 1},
+    {"t": 10, "usa": 0},
+    {"t": 20, "confirma": "iesire_noapte"}
+  ],
+  "durata": 30,
+  "asteptat": {
+    "alerte": ["iesire_noapte"],
+    "nivel": {"iesire_noapte": "atentie"},
+    "rezolvate": ["iesire_noapte"],
+    "fara": ["usa_deschisa"],
+    "escaladari": 0
+  }
+}

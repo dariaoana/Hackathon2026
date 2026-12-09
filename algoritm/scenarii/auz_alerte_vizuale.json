@@ -1,0 +1,18 @@
+{
+  "nume": "Deficiențe de auz: alertele fac luminile să clipească; confirmarea le oprește",
+  "ora_start": "2026-12-10T12:00:00",
+  "config": {"mod_demo": true},
+  "locatari": [{"id": 10, "nume": "Gheorghe", "categorii": ["deficiente_auz"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 10, "camera": "living"}},
+    {"repeta": {"citire": {"camera": "bucatarie", "gaz": 500, "co": 90, "flacara": 0}}, "de_la": 0, "pana_la": 20, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 20, "la_fiecare": 2},
+    {"t": 10, "confirma": "gaz"}
+  ],
+  "durata": 20,
+  "asteptat": {
+    "alerte": ["gaz"],
+    "comenzi": ["RELEU:2:CLIPESTE", "RELEU:2:OFF", "BUZZER:ON", "BUZZER:OFF"],
+    "escaladari": 0
+  }
+}

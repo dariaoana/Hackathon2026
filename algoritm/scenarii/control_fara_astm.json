@@ -1,0 +1,18 @@
+{
+  "nume": "Control: aceleași valori, fără astm -> gazul 270 NU e alertă, aerul prost e doar info",
+  "ora_start": "2026-12-10T15:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [{"id": 6, "nume": "Ana", "categorii": []}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 6, "camera": "living"}},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 50, "aer": 420, "pir": 1}}, "de_la": 0, "pana_la": 40, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "bucatarie", "gaz": 270, "co": 90, "flacara": 0}}, "de_la": 0, "pana_la": 40, "la_fiecare": 2}
+  ],
+  "durata": 40,
+  "asteptat": {
+    "alerte": ["aer"],
+    "nivel": {"aer": "info"},
+    "fara": ["gaz"],
+    "fara_comenzi": ["RELEU:1:ON", "BUZZER:ON"]
+  }
+}

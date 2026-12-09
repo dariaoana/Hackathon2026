@@ -1,0 +1,13 @@
+{
+  "nume": "Vârstnic: noaptea doarme, inactivitatea NU e alertă",
+  "ora_start": "2026-12-10T00:30:00",
+  "config": {"mod_demo": false},
+  "pas_tick": 5,
+  "locatari": [{"id": 1, "nume": "Ion", "categorii": ["varstnic"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 1, "camera": "dormitor"}},
+    {"repeta": {"citire": {"camera": "dormitor", "t": 21.0, "h": 45, "pat": 1, "pir": 0}}, "de_la": 0, "pana_la": 4000, "la_fiecare": 2}
+  ],
+  "durata": 4000,
+  "asteptat": {"fara": ["inactivitate", "pat_gol_noapte", "temperatura"], "escaladari": 0}
+}
