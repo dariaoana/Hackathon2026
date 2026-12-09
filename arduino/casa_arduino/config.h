@@ -94,6 +94,18 @@ const int8_t PIN_LED_GALBEN = 31; const bool LED_GALBEN_MONTAT = false;
 const int8_t PIN_LED_VERDE = 32; const bool LED_VERDE_MONTAT = false;
 // LED alb la intrare (prin tranzistor sau releu): îl aprinde PIR-ul din hol,
 // soneria sau camera (Persoana 4) când e prea întuneric pentru recunoașterea feței.
+// LUMINILE PE CAMERA: cate o iesire pentru fiecare camera (releu sau tranzistor).
+// Comanda: LUMINA:<CAMERA>:ON|OFF (ex. LUMINA:LIVING:ON). Se sting singure pe baterie
+// si cand Pi-ul cade. Pune "true" la montat cand legi lumina din camera respectiva.
+const bool LUMINA_ACTIV_LOW = true;   // modul de relee albastru: LOW = aprins
+const DefLumina LUMINI[NR_CAMERE] = {
+  //  pin  montat
+  {  33,  false },   // hol
+  {  34,  false },   // living
+  {  35,  false },   // bucatarie
+  {  36,  false },   // baie
+  {  37,  false },   // dormitor
+};
 const int8_t PIN_LUMINA_INTRARE = 27; const bool LUMINA_INTRARE_MONTATA = false;
 const int8_t PIN_SONERIE = 2;   const bool SONERIE_MONTATA = false;  // buton la GND
 const int8_t PIN_USA = 3;       const bool USA_MONTATA = false;      // servo SG90

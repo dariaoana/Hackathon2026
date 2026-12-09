@@ -104,6 +104,7 @@ bool sonerieBrut = HIGH, sonerieStabil = HIGH, sonerieDeTrimis = false, bipSoner
 unsigned long sonerieSchimbare = 0, ultimaSonerie = 0, bipSonerieStart = 0;
 
 bool luminaIntrare = false;
+bool luminaCamera[NR_CAMERE];   // cererea pentru lumina din fiecare camera
 unsigned long luminaIntrareStart = 0;
 
 bool usaDeschisa = false, detasareServo = false;
@@ -201,6 +202,8 @@ void jTrimite() {
 bool piOnline(unsigned long acum)  { return piVazut && (acum - ultimHeartbeat < HEARTBEAT_TIMEOUT_MS); }
 bool espOnline(unsigned long acum) { return espVazut && (acum - ultimPingEsp < ESP_TIMEOUT_MS); }
 bool alarmaActiva() { return alarmaGaz || alarmaCo || alarmaFlacara; }
+// lumina dintr-o camera e aprinsa doar cu curent de la retea si cu Pi-ul viu
+bool luminaAprinsa(uint8_t c) { return luminaCamera[c] && mod == MOD_NORMAL && !autonom; }
 bool releuExista(uint8_t f) { return RELEE[f].montat && RELEE[f].pin != NIMIC; }
 
 bool incalzire() {
@@ -500,6 +503,12 @@ void trimiteSistem(unsigned long acum) {
   jNr(F("baterie"), bateriePct);
   jText(F("mod"), textMod());
   jNr(F("autonom"), autonom ? 1 : 0);
+  {
+    char l[NR_CAMERE + 1];   // "01---": hol, living, bucatarie, baie, dormitor; '-' = nemontata
+    for (uint8_t c = 0; c < NR_CAMERE; c++) l[c] = LUMINI[c].montat ? (luminaAprinsa(c) ? '1' : '0') : '-';
+    l[NR_CAMERE] = 0;
+    jText(F("lumini"), l);
+  }
   jNr(F("pi"), piOnline(acum) ? 1 : 0);
 #if ESP_INTEGRAT
   jNr(F("esp"), espOnline(acum) ? 1 : 0);
@@ -586,6 +595,8 @@ void actualizeazaIesiri(unsigned long acum) {
   // lumina de la intrare: se stinge singură; pe baterie e neesențială
   if (luminaIntrare && acum - luminaIntrareStart >= LUMINA_INTRARE_MS) luminaIntrare = false;
   scrieLed(PIN_LUMINA_INTRARE, LUMINA_INTRARE_MONTATA, normal && !autonom && luminaIntrare);
+  for (uint8_t c = 0; c < NR_CAMERE; c++)
+    if (LUMINI[c].montat) digitalWrite(LUMINI[c].pin, luminaAprinsa(c) ^ LUMINA_ACTIV_LOW ? HIGH : LOW);
 
   bool alarma = alarmaActiva();
   bool online = piOnline(acum);
@@ -679,6 +690,7 @@ void actualizeazaAutonom(unsigned long acum) {
   if (autonom) {
     // Pi-ul a murit: oprim tot ce ținea doar de el
     cerutReleu[R_LUMINI] = false; clipesteLumini = false;
+    for (uint8_t c = 0; c < NR_CAMERE; c++) luminaCamera[c] = false;
     luminaIntrare = false; bipSonerie = false; sonerieDeTrimis = false;
   } else {
     // senzorii opriți n-au fost citiți: să nu pară "înghețați" sau cu mișcare veche
@@ -750,6 +762,24 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
       if (!strcmp(cmd + 15, "ON")) aprindeLuminaIntrare(acum); else luminaIntrare = false;
       bool ok = LUMINA_INTRARE_MONTATA && mod == MOD_NORMAL;
       trimiteAck(cmd, ok, !LUMINA_INTRARE_MONTATA ? "fara_lumina" : (ok ? NULL : "standby"), sursa);
+      return;
+    }
+    if (!strncmp(cmd, "LUMINA:", 7)) {   // LUMINA:<CAMERA>:ON|OFF (INTRARE e tratata mai sus)
+      char *p = cmd + 7, *dp = strchr(p, ':');
+      int8_t cam = -1;
+      if (dp) {
+        *dp = 0;
+        for (uint8_t c = 0; c < NR_CAMERE; c++) if (!strcasecmp(p, NUME_CAMERA[c])) cam = c;
+        *dp = ':';
+      }
+      bool on = dp && !strcmp(dp, ":ON"), off = dp && !strcmp(dp, ":OFF");
+      if (cam < 0 || (!on && !off)) { trimiteAck(cmd, false, "format", sursa); return; }
+      if (!LUMINI[cam].montat) { trimiteAck(cmd, false, "fara_lumina", sursa); return; }
+      if (mod != MOD_NORMAL && on) { trimiteAck(cmd, false, "standby", sursa); return; }
+      luminaCamera[cam] = on;
+      actualizeazaIesiri(acum);
+      trimiteAck(cmd, true, NULL, sursa);
+      trimiteSistem(acum);   // interfata vede imediat starea noua
       return;
     }
     if (!strcmp(cmd, "LOG:CITESTE")) { incepeDump(); return; }
@@ -975,6 +1005,9 @@ void intraStandby(unsigned long acum) {
   cntBaterieCritica = 0;
   scrieJurnal(EV_CADERE_CURENT);
   ultimPeriodicJurnal = acum;
+  // luminile se sting si raman stinse la revenirea curentului (nu se aprind singure noaptea)
+  for (uint8_t c = 0; c < NR_CAMERE; c++) luminaCamera[c] = false;
+  cerutReleu[R_LUMINI] = false; clipesteLumini = false; luminaIntrare = false;
   actualizeazaIesiri(acum);
   trimiteSistem(acum);   // Pi-ul află "curent":0 și se oprește controlat
 }
@@ -1104,6 +1137,7 @@ void verificaConfig() {
   if (LED_VERDE_MONTAT) verificaPin(PIN_LED_VERDE, folosit, "led_verde");
   if (SONERIE_MONTATA) verificaPin(PIN_SONERIE, folosit, "sonerie");
   if (LUMINA_INTRARE_MONTATA) verificaPin(PIN_LUMINA_INTRARE, folosit, "lumina_intrare");
+  for (uint8_t c = 0; c < NR_CAMERE; c++) if (LUMINI[c].montat) verificaPin(LUMINI[c].pin, folosit, "lumina");
   if (USA_MONTATA) verificaPin(PIN_USA, folosit, "usa");
   if (DETECTIE_CURENT) verificaPin(PIN_CURENT, folosit, "curent");
   if (MASURARE_BATERIE) verificaPin(PIN_BATERIE, folosit, "baterie");
@@ -1123,6 +1157,10 @@ void setup() {
   if (LED_GALBEN_MONTAT) pinMode(PIN_LED_GALBEN, OUTPUT);
   if (LED_VERDE_MONTAT) pinMode(PIN_LED_VERDE, OUTPUT);
   if (LUMINA_INTRARE_MONTATA) { digitalWrite(PIN_LUMINA_INTRARE, LOW); pinMode(PIN_LUMINA_INTRARE, OUTPUT); }
+  for (uint8_t c = 0; c < NR_CAMERE; c++) {
+    luminaCamera[c] = false;
+    if (LUMINI[c].montat) { digitalWrite(LUMINI[c].pin, LUMINA_ACTIV_LOW ? HIGH : LOW); pinMode(LUMINI[c].pin, OUTPUT); }
+  }
   if (SONERIE_MONTATA) pinMode(PIN_SONERIE, INPUT_PULLUP);
 
   SERIAL_PI.begin(BAUD);

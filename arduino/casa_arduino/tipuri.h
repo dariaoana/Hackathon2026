@@ -55,6 +55,12 @@ struct DefSenzor {
 };
 
 // Un rând din tabelul de relee din config.h (poziția = funcția)
+// Lumina dintr-o camera (releu sau tranzistor), comandata cu LUMINA:<CAMERA>:ON|OFF
+struct DefLumina {
+  int8_t pin;
+  bool montat;
+};
+
 struct DefReleu {
   int8_t pin;
   bool peNC;     // consumatorul e pe contactul NC (are curent când releul e în repaus)
