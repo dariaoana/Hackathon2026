@@ -39,6 +39,11 @@
 
 * { -webkit-tap-highlight-color: transparent; }
 
+/* ecranul Pi-ului (?kiosk): fara bare de scroll, se deruleaza cu degetul */
+html.kiosk, html.kiosk * { scrollbar-width: none; }
+html.kiosk ::-webkit-scrollbar { display: none; }
+html.kiosk { overscroll-behavior: none; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

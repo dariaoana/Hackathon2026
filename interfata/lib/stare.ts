@@ -27,7 +27,7 @@ export function stareInitiala(): StareCasa {
     alerte: [],
     istoric: [],
     persoane: {},
-    sistem: { curent: true, baterie: -1, mod: 'normal', relee: '----', alarma: '' },
+    sistem: { curent: true, baterie: -1, mod: 'normal', relee: '----', lumini: '-----', alarma: '' },
     conectat: false,
     sursa: 'simulator',
     sonerie: null,
@@ -109,6 +109,7 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
           baterie: nr(m.baterie) ?? s.sistem.baterie,
           mod: (m.mod as StareCasa['sistem']['mod']) ?? s.sistem.mod,
           relee: typeof m.relee === 'string' ? m.relee : s.sistem.relee,
+          lumini: typeof m.lumini === 'string' ? m.lumini : s.sistem.lumini,
           alarma: typeof m.alarma === 'string' ? m.alarma : s.sistem.alarma,
         },
       };
@@ -155,4 +156,11 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
 }
 
 export const releuPornit = (relee: string, nr: number) => relee[nr - 1] === '1';
+
+// Luminile pe camere (mesajul "sistem", campul "lumini"). Fara curent de la retea: stinse.
+export const luminaPornita = (s: StareCasa['sistem'], c: CameraId) => s.curent && s.lumini[CAMERE.indexOf(c)] === '1';
+export const luminaMontata = (s: StareCasa['sistem'], c: CameraId) => {
+  const x = s.lumini[CAMERE.indexOf(c)];
+  return x === '0' || x === '1';
+};
 export const releuMontat = (relee: string, nr: number) => relee[nr - 1] === '0' || relee[nr - 1] === '1';

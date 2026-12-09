@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useCasa } from '@/lib/casa';
-import { culoareCamera, releuPornit } from '@/lib/stare';
+import { culoareCamera, luminaPornita, releuPornit } from '@/lib/stare';
 import { CAMERE, RELEU, type CameraId } from '@/lib/tipuri';
 import FloorPlan from '@/components/FloorPlan';
 import PanouCamera from '@/components/PanouCamera';
@@ -33,9 +33,9 @@ export default function Acasa() {
         <StatCard label="Camere" ton={ok === camere.length ? 'ok' : 'atentie'} valoare={ok} unitate={`/ ${camere.length}`} detaliu="in regula" />
       </section>
 
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_280px] lg:grid-cols-[1fr_320px]">
-        <Card className="p-3 sm:p-4">
-          <div className="mb-2 flex items-center justify-between px-1">
+      <section className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_220px] lg:grid-cols-[1fr_280px] xl:grid-cols-[1fr_320px]">
+        <Card className="p-2 sm:p-3 [@media(max-height:540px)]:p-1.5">
+          <div className="mb-1 flex items-center justify-between px-1 [@media(max-height:540px)]:hidden">
             <h2 className="text-sm font-semibold tracking-tight">Planul casei</h2>
             <div className="flex items-center gap-3 text-[10px] text-piatra/60">
               <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-salvie" />OK</span>
@@ -44,7 +44,7 @@ export default function Acasa() {
               <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-full bg-piatra/50" />Fara date</span>
             </div>
           </div>
-          <div className="aspect-[3/2] [@media(max-height:540px)]:mx-auto [@media(max-height:540px)]:aspect-auto [@media(max-height:540px)]:h-[calc(100vh-8rem)]">
+          <div className="aspect-[3/2] [@media(max-height:540px)]:mx-auto [@media(max-height:540px)]:aspect-auto [@media(max-height:540px)]:h-[calc(100vh-5.5rem)]">
             <FloorPlan
               camere={stare.camere}
               persoane={Object.values(stare.persoane)}
@@ -52,7 +52,7 @@ export default function Acasa() {
               selectata={selectata}
               onSelect={(id) => setSelectata((s) => (s === id ? null : id))}
               arataValori={valori}
-              luminiAprinse={releuPornit(stare.sistem.relee, RELEU.lumini)}
+              lumini={Object.fromEntries(CAMERE.map((c) => [c, luminaPornita(stare.sistem, c)]))}
             />
           </div>
         </Card>

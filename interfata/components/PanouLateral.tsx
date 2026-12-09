@@ -40,7 +40,7 @@ export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) =>
         : ['Totul e in regula', 'text-salvie-deschis'];
 
   return (
-    <Card className="flex flex-col gap-5 p-5">
+    <Card className="flex flex-col gap-4 p-4 xl:gap-5 xl:p-5">
       <div>
         <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-tan" suppressHydrationWarning>
           {new Date(acum).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' }).normalize('NFD').replace(/[̀-ͯ]/g, '')}

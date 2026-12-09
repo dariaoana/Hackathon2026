@@ -26,10 +26,10 @@ interface Props {
   selectata?: CameraId | null;
   onSelect?: (id: CameraId) => void;
   arataValori: boolean;
-  luminiAprinse: boolean;
+  lumini: Partial<Record<CameraId, boolean>>;   // lumina aprinsa, pe fiecare camera
 }
 
-export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, luminiAprinse }: Props) {
+export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini }: Props) {
   return (
     <svg viewBox="0 0 600 400" className="h-full w-full select-none" role="group" aria-label="Planul casei">
       <defs>
@@ -70,7 +70,7 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
             opacity={estompata ? 0.45 : 1}
           >
             <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={s.fill} className="transition-all duration-500" />
-            {luminiAprinse && <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="url(#lumina)" pointerEvents="none" />}
+            {lumini[id] && <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="url(#lumina)" pointerEvents="none" />}
             {culoare === 'rosu' && (
               <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="#eb5e28" className="animate-pulse" opacity=".12" pointerEvents="none" />
             )}
@@ -84,19 +84,20 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
               rx="6"
             />
 
-            <text x={p.x + 14} y={p.y + 26} fill="#fffcf2" fillOpacity=".92" fontSize="14" fontWeight="600">
+            <text x={p.x + 14} y={p.y + 30} fill="#fffcf2" fillOpacity=".95" fontSize="20" fontWeight="600">
               {NUME_CAMERA[id]}
             </text>
             {arataValori && c.t !== undefined && culoare !== 'gri' && (
-              <text x={p.x + 14} y={p.y + 43} fill="#ccc5b9" fillOpacity=".75" fontSize="11" fontFamily="var(--font-geist-mono)">
+              // camerele joase (holul): valorile pe acelasi rand cu numele, altfel se suprapun cu starea
+              <text x={p.h < 100 ? p.x + 75 : p.x + 14} y={p.h < 100 ? p.y + 30 : p.y + 52} fill="#ccc5b9" fillOpacity=".85" fontSize="15" fontFamily="var(--font-geist-mono)">
                 {c.t.toFixed(1)}°{c.h !== undefined ? ` · ${Math.round(c.h)}%` : ''}
               </text>
             )}
 
             {/* starea, jos-stanga */}
-            <g transform={`translate(${p.x + 16}, ${p.y + p.h - 16})`}>
-              <circle r="4" fill={s.stroke} />
-              <text x="10" y="4" fill={s.text} fontSize="11" fontWeight="500">{eticheta}</text>
+            <g transform={`translate(${p.x + 18}, ${p.y + p.h - 17})`}>
+              <circle r="5.5" fill={s.stroke} />
+              <text x="13" y="5" fill={s.text} fontSize="15" fontWeight="600">{eticheta}</text>
             </g>
 
             {miscareRecenta && (
@@ -133,14 +134,14 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
         const p = POZITII[x.camera!];
         const inCamera = toate.filter((y) => y.camera === x.camera);
         const k = inCamera.indexOf(x);
-        const px = p.x + p.w - 62 - k * 70;
+        const px = p.x + p.w - 80 - k * 86;
         const py = p.y + 12;
         return (
           <g key={x.id} style={{ transform: `translate(${px}px, ${py}px)`, transition: 'transform .9s cubic-bezier(.2,.7,.2,1)' }} pointerEvents="none">
-            <rect width="54" height="22" rx="11" fill="#252422" stroke="#b6ad90" strokeOpacity=".8" />
-            <circle cx="11" cy="11" r="8" fill="#b6ad90" />
-            <text x="11" y="15" fill="#252422" fontSize="10" fontWeight="700" textAnchor="middle">{x.nume.slice(0, 1)}</text>
-            <text x="23" y="15" fill="#fffcf2" fontSize="10" fontWeight="600">{x.nume.length > 5 ? `${x.nume.slice(0, 4)}.` : x.nume}</text>
+            <rect width="70" height="28" rx="14" fill="#252422" stroke="#b6ad90" strokeOpacity=".9" />
+            <circle cx="14" cy="14" r="10" fill="#b6ad90" />
+            <text x="14" y="19" fill="#252422" fontSize="13" fontWeight="700" textAnchor="middle">{x.nume.slice(0, 1)}</text>
+            <text x="29" y="19" fill="#fffcf2" fontSize="13" fontWeight="600">{x.nume.length > 5 ? `${x.nume.slice(0, 4)}.` : x.nume}</text>
           </g>
         );
       })}
