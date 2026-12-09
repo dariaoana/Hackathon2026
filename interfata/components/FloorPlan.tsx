@@ -124,13 +124,34 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
         <path d="M120 220A40 40 0 0 0 160 260" />
         <path d="M480 220A40 40 0 0 1 520 180" />
       </g>
-      {/* usa de la intrare: rosie cat timp e deschisa (cartela, buton, recunoastere faciala) */}
-      <g pointerEvents="none" aria-label={usaDeschisa ? 'Usa de la intrare: deschisa' : 'Usa de la intrare: inchisa'}>
-        <rect x="575" y="165" width="10" height="40" rx="2" fill={usaDeschisa ? '#eb5e28' : '#252422'} className={usaDeschisa ? 'animate-pulse' : undefined} />
-        <path d="M580 165A40 40 0 0 0 540 205" fill="none" stroke={usaDeschisa ? '#eb5e28' : '#a68a64'} strokeOpacity={usaDeschisa ? 1 : 0.6} strokeWidth={usaDeschisa ? 2.5 : 1} />
-        <text x="592" y="185" fill={usaDeschisa ? '#eb5e28' : '#a68a64'} fillOpacity=".9" fontSize="8" fontWeight={usaDeschisa ? 700 : 400} fontFamily="var(--font-geist-mono)" transform="rotate(90 592 185)" textAnchor="middle">
+      {/* usa de la intrare: ROSIE si mare cat timp e deschisa (cartela, buton, recunoastere faciala) */}
+      <g pointerEvents="none" role="img" aria-label={usaDeschisa ? 'Usa de la intrare: deschisa' : 'Usa de la intrare: inchisa'}>
+        {usaDeschisa && (
+          <>
+            {/* holul se coloreaza si el, ca ochiul sa prinda imediat ca usa e deschisa */}
+            <rect x="312" y="152" width="266" height="66" rx="8" style={{ fill: 'var(--c-accent)', animation: 'puls-usa 1.4s ease-in-out infinite' }} />
+            {/* aripa usii, rotita deschis: sectorul pe care il "matura" usa */}
+            <path d="M580 165 L540 205 A40 40 0 0 1 580 205 Z" style={{ fill: 'var(--c-accent)' }} opacity=".25" className="aparitie" />
+          </>
+        )}
+        <rect x="574" y="164" width="12" height="42" rx="3"
+          style={{ fill: usaDeschisa ? 'var(--c-accent)' : 'var(--c-panou)', stroke: usaDeschisa ? 'var(--c-accent)' : 'var(--c-scris)', transition: 'fill .3s ease' }}
+          strokeOpacity={usaDeschisa ? 1 : 0.5} strokeWidth="1.5" className={usaDeschisa ? 'animate-pulse' : undefined} />
+        <path d="M580 165A40 40 0 0 0 540 205" fill="none" style={{ stroke: usaDeschisa ? 'var(--c-accent)' : 'var(--c-secundar)', transition: 'stroke .3s ease' }}
+          strokeWidth={usaDeschisa ? 3.5 : 1.5} strokeLinecap="round" />
+        {usaDeschisa && <path d="M580 165 L540 205" style={{ stroke: 'var(--c-accent)' }} strokeWidth="3.5" strokeLinecap="round" className="aparitie" />}
+        <text x="593" y="185" style={{ fill: usaDeschisa ? 'var(--c-accent)' : 'var(--c-secundar)' }} fontSize={usaDeschisa ? 10 : 8} fontWeight="800"
+          fontFamily="var(--font-geist-mono)" transform="rotate(90 593 185)" textAnchor="middle">
           {usaDeschisa ? 'DESCHISA' : 'INTRARE'}
         </text>
+        {usaDeschisa && (
+          // eticheta mare, in hol: se vede si de la distanta
+          <g transform="translate(420 186)" className="aparitie">
+            <rect width="112" height="26" rx="13" style={{ fill: 'var(--c-accent)' }} />
+            <path d="M14 7 h7 v12 h-7 z M21 7 l4 2 v12 l-4 -2" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
+            <text x="33" y="17.5" fill="#fff" fontSize="11.5" fontWeight="800" letterSpacing=".4">USA DESCHISA</text>
+          </g>
+        )}
       </g>
 
       {/* camera de la usa (sonerie): o atingere deschide imaginea live cu recunoasterea faciala */}
