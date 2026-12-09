@@ -10,10 +10,10 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 | 2 | Arduino fals + simulator WebSocket (`simulator/`) | ✅ |
 | 3 | Cititor serial: CRC, seq, reconectare (`app/serial_arduino.py`) | ✅ |
 | - | Contractele `docs/api.md`, `docs/integrare.md` | ✅ |
-| 4 | Baza de date (2.4), WAL (2.5), criptare Fernet (2.11) | ⏳ următorul |
-| 5 | API REST + WebSocket (2.6, 2.7) | |
-| 6 | Securitate: Argon2, JWT, RBAC, blocare, slowapi, jurnal cu lanț de hash-uri (2.9–2.12, 2.15) | |
-| 7 | Pana de curent (2.16, 2.17) | |
+| 4 | Baza de date (2.4), WAL (2.5), criptare Fernet (2.11) (`app/db.py`) | ✅ |
+| 5 | API REST + WebSocket (2.6, 2.7) cu motorul lui Ștefan (`app/main.py`, `app/nucleu.py`) | ✅ |
+| 6 | Securitate: Argon2, JWT, RBAC, blocare, slowapi, jurnal cu lanț, antete (2.9–2.12, 2.15) | ✅ (HTTPS 2.13 la pasul 8) |
+| 7 | Pana de curent (2.16, 2.17) | ✅ |
 | 8 | Pi: setup, ufw, Tailscale, systemd, backup (2.2, 2.14, 2.19–2.21) | |
 
 ## Comenzi
@@ -22,7 +22,9 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 .venv\Scripts\activate
 python -m pytest -q                           # testele merg fără .env
 python -m simulator.arduino_fals              # Arduino fals pe socket://localhost:7000
-uvicorn app.main:app --reload                 # backend pe :8000; /diagnostic/serial
+python scripts/adauga_locatar.py --demo       # Ion (PIN 1111) + Maria admin (PIN 2222)
+uvicorn app.main:app --reload                 # backend pe :8000; documentație: /docs
+python -m algoritm.teste_securitate_api --url http://127.0.0.1:8000 --cheie-jwt <JWT_SECRET>   # din rădăcină
 ```
 
 ## Reguli
