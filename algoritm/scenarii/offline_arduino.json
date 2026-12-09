@@ -1,0 +1,20 @@
+{
+  "nume": "Arduino nu mai trimite date 10 s -> SENZORI OFFLINE (urgență, toate camerele gri)",
+  "ora_start": "2026-12-10T13:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [{"id": 1, "nume": "Ion", "categorii": []}],
+  "pasi": [
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 20, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 50, "pana_la": 60, "la_fiecare": 2}
+  ],
+  "durata": 60,
+  "asteptat": {
+    "alerte": ["senzori_offline"],
+    "nivel": {"senzori_offline": "urgenta"},
+    "alerte_dupa": {"senzori_offline": 30},
+    "alerte_inainte_de": {"senzori_offline": 32},
+    "rezolvate": ["senzori_offline"],
+    "culori_vazute": {"baie": "gri", "living": "gri"},
+    "culori_final": {"living": "verde"}
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "nume": "Demență: ieșire la 02:00 -> URGENȚĂ; ușa deschisă peste 2 min -> alertă",
+  "ora_start": "2026-12-10T02:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [{"id": 11, "nume": "Ioana", "categorii": ["dementa"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 11, "camera": "hol"}},
+    {"repeta": {"citire": {"camera": "hol", "t": 21.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 200, "la_fiecare": 2},
+    {"t": 10, "usa": 1}
+  ],
+  "durata": 200,
+  "asteptat": {
+    "alerte": ["iesire_noapte", "usa_deschisa"],
+    "nivel": {"iesire_noapte": "urgenta"},
+    "alerte_dupa": {"usa_deschisa": 130},
+    "alerte_inainte_de": {"usa_deschisa": 132},
+    "escaladari": 1
+  }
+}
