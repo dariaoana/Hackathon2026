@@ -1,44 +1,11 @@
 """Testele simulatoarelor, conectate exact cum se va conecta backend-ul."""
-import asyncio
-import threading
-
 import serial
 from fastapi.testclient import TestClient
 
 from app.protocol import EroareProtocol, parseaza_linie
-from simulator.arduino_fals import ArduinoFals, porneste
 from simulator.casa import CAMERE, Casa
 from simulator.ws_simulator import Simulare, creeaza_app
-
-
-class ArduinoInFundal:
-    """Pornește Arduino-ul fals într-un fir separat, pe un port liber."""
-
-    def __init__(self, **kwargs):
-        self.arduino = ArduinoFals(Casa("demo", seed=1), interval=0.05, seed=1, **kwargs)
-        self.port = None
-        self._gata = threading.Event()
-        self._loop = asyncio.new_event_loop()
-        threading.Thread(target=self._ruleaza, daemon=True).start()
-        assert self._gata.wait(5)
-
-    def _ruleaza(self):
-        asyncio.set_event_loop(self._loop)
-
-        async def start():
-            self.server, self.bucla = await porneste(self.arduino, port=0)
-            self.port = self.server.sockets[0].getsockname()[1]
-            self._gata.set()
-
-        self._loop.run_until_complete(start())
-        self._loop.run_forever()
-
-    def opreste(self):
-        def _stop():
-            self.bucla.cancel()
-            self.server.close()
-            self._loop.stop()
-        self._loop.call_soon_threadsafe(_stop)
+from tests.ajutoare import ArduinoInFundal
 
 
 def citeste_mesaje(port_serial: serial.Serial, n: int) -> list[dict]:
@@ -53,7 +20,7 @@ def citeste_mesaje(port_serial: serial.Serial, n: int) -> list[dict]:
 def test_arduino_fals_prin_pyserial():
     a = ArduinoInFundal()
     try:
-        port = serial.serial_for_url(f"socket://127.0.0.1:{a.port}", timeout=3)
+        port = serial.serial_for_url(a.url, timeout=3)
         mesaje = citeste_mesaje(port, 10)
         citiri = [m for m in mesaje if "camera" in m and "tip" not in m]
         assert {m["camera"] for m in citiri} <= set(CAMERE)
@@ -76,7 +43,7 @@ def test_arduino_fals_prin_pyserial():
 def test_arduino_fals_corupe_si_pierde_la_cerere():
     a = ArduinoInFundal(p_corupt=0.3, p_pierdut=0.3)
     try:
-        port = serial.serial_for_url(f"socket://127.0.0.1:{a.port}", timeout=3)
+        port = serial.serial_for_url(a.url, timeout=3)
         corupte, seq = 0, []
         for _ in range(60):
             try:
