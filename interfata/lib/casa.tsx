@@ -45,6 +45,7 @@ interface Context {
   planB: () => void;
   inchideSonerie: () => void;
   inchideRaport: () => void;
+  inchideCartela: () => void;
   // camera de la usa (serviciul de viziune de pe Pi)
   deschideCameraUsa: () => void;
   scaneazaFata: (id: number, nume: string) => Promise<{ ok: boolean; mesaj: string }>;
@@ -318,6 +319,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     planB: () => { setSimulat(true); setTimeout(() => sim.current?.ruleaza('complet'), 500); },
     inchideSonerie: () => dispatch({ tip: 'inchide_sonerie' }),
     inchideRaport: () => dispatch({ tip: 'inchide_raport' }),
+    inchideCartela: () => dispatch({ tip: 'inchide_cartela' }),
     deschideCameraUsa: () => dispatch({ tip: 'camera_usa', acum: Date.now() }),
     scaneazaFata: async (id, nume) => {
       try {

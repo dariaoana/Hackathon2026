@@ -13,7 +13,8 @@ export type Actiune =
   | { tip: 'inchide_sonerie' }
   | { tip: 'camera_usa'; acum: number }
   | { tip: 'viziune'; v: Viziune }
-  | { tip: 'inchide_raport' };
+  | { tip: 'inchide_raport' }
+  | { tip: 'inchide_cartela' };
 
 const esteCamera = (c: unknown): c is CameraId => typeof c === 'string' && (CAMERE as readonly string[]).includes(c);
 const nr = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -35,6 +36,7 @@ export function stareInitiala(): StareCasa {
     sonerie: null,
     viziune: { disponibil: false, ids: [] },
     raportCurent: null,
+    cartela: null,
   };
 }
 
@@ -60,6 +62,7 @@ function citire(s: StareCasa, m: Mesaj, acum: number): StareCasa {
     eroare: typeof m.eroare === 'string' && m.eroare ? m.eroare : Array.isArray(m.eroare) ? m.eroare.join(',') : undefined,
     economie: m.economie === 1,
     ultimaMiscare: m.pir === 1 ? acum : v.ultimaMiscare,
+    usa: m.usa === 1 ? true : m.usa === 0 ? false : v.usa,
     actualizat: acum,
   };
   // istoric pentru grafic: un punct la 30 s
@@ -98,6 +101,8 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       return { ...s, viziune: a.v };
     case 'inchide_raport':
       return { ...s, raportCurent: null };
+    case 'inchide_cartela':
+      return { ...s, cartela: null };
     case 'mesaj':
       break;
   }
@@ -107,6 +112,13 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
   if (m.tip === undefined || m.tip === 'citire') return citire(s, m, acum);
 
   switch (m.tip) {
+    case 'senzori':   // backend-ul: {"tip":"senzori","camera":"bucatarie","date":{...}}
+      return citire(s, { camera: m.camera, ...(m.date as Mesaj | undefined) }, acum);
+    case 'cartela': {
+      const r = m.rezultat;
+      if (r !== 'permis' && r !== 'refuzat' && r !== 'blocat' && r !== 'esuat') return s;
+      return { ...s, cartela: { la: acum, rezultat: r, nume: typeof m.nume === 'string' ? m.nume : null } };
+    }
     case 'sistem': {
       const curent = m.curent === undefined ? s.sistem.curent : m.curent === 1;
       return {

@@ -4,11 +4,12 @@
 import { CAMERE, NUME_CAMERA, type CameraId } from './tipuri';
 import type { Mesaj } from './stare';
 
-export type Scenariu = 'sonerie' | 'usa' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
+export type Scenariu = 'sonerie' | 'usa' | 'cartela' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
 
 export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'sonerie', nume: 'Sonerie' },
   { id: 'usa', nume: 'Cineva la usa' },
+  { id: 'cartela', nume: 'Cartela la usa' },
   { id: 'cadere', nume: 'Cadere in baie' },
   { id: 'gaz', nume: 'Gaz in bucatarie' },
   { id: 'senzor', nume: 'Senzor defect' },
@@ -130,7 +131,13 @@ export class Simulator {
       this.lumini[c] = l[2] === 'ON';
       this.trimiteSistem();
     }
-    if (cmd === 'USA:DESCHIDE') this.emite({ camera: 'hol', usa: 1, curent: 1 });
+    if (cmd === 'USA:DESCHIDE') this.deschideUsa();
+  }
+
+  // ca pe Arduino: usa sta deschisa 5 s (USA_DESCHISA_MS), apoi se inchide singura
+  private deschideUsa() {
+    this.emite({ camera: 'hol', usa: 1, curent: 1 });
+    this.dupa(5000, () => this.emite({ camera: 'hol', usa: 0, curent: 1 }));
   }
 
   confirma(id: number) {
@@ -165,6 +172,10 @@ export class Simulator {
         this.emite({ tip: 'prezenta_usa', camera: 'hol', stream: '/video/usa', identificat: null });
         this.dupa(1500, () => this.emite({ tip: 'cere_miscare_cap', mesaj: 'Intoarceti usor capul spre stanga.' }));
         this.dupa(4000, () => this.emite({ tip: 'prezenta_usa', camera: 'hol', identificat: ION.nume, id: ION.id }));
+        break;
+      case 'cartela':   // ca backend-ul: cartela lui Ion e valida -> USA:DESCHIDE
+        this.emite({ tip: 'cartela', rezultat: 'permis', id: ION.id, nume: ION.nume });
+        this.deschideUsa();
         break;
       case 'cadere':
         this.camera = 'baie';

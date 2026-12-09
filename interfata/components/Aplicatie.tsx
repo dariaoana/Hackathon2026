@@ -9,7 +9,8 @@ import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { TemaProvider } from '@/lib/tema';
 import { Antet, Dock, PAGINI, indexPagina } from './Navigare';
 import Pornire from './Pornire';
-import { EcranUrgenta, ToastAtentie } from './Alerte';
+import Taskbar from './Taskbar';
+import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import { Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 const GLISARE_PX = 80;    // cat trebuie tras orizontal ca sa schimbe pagina
@@ -79,6 +80,7 @@ function Schelet({ children }: { children: ReactNode }) {
       <Dock />
 
       <ToastAtentie />
+      <ToastCartela />
       <ReminderEcran />
       <SonerieEcran />
       <RaportCurent />
