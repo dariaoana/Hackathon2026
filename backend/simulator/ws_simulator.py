@@ -13,7 +13,7 @@ Apoi:
 Mesaje:
     {"tip":"senzori","camera":"baie","date":{...}}
     {"tip":"persoana","id":1,"nume":"Ion","camera":"living"}
-    {"tip":"alerta","nivel":"urgenta","camera":"baie","mesaj":"..."}
+    {"tip":"alerta","id":17,"timp":"2026-12-09T16:12:08+02:00","nivel":"urgenta","camera":"baie","mesaj":"..."}
     {"tip":"sistem","curent":0,"baterie":78,"mod":"standby"}
     {"tip":"sonerie","stream":"/video/usa","identificat":"Ion"}
 
@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import itertools
 import logging
 import sys
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
@@ -123,8 +125,18 @@ class Simulare:
         }
 
 
+_id_alerta = itertools.count(1)
+
+
 def _alerta(nivel: str, camera: str | None, mesaj: str) -> dict:
-    return {"tip": "alerta", "nivel": nivel, "camera": camera, "mesaj": mesaj}
+    return {
+        "tip": "alerta",
+        "id": next(_id_alerta),
+        "timp": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "nivel": nivel,
+        "camera": camera,
+        "mesaj": mesaj,
+    }
 
 
 # ---------------------------------------------------------------- server

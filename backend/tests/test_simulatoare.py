@@ -82,6 +82,8 @@ def test_ws_demo_produce_toate_alertele():
         mesaje += sim.pas(1.0)
     alerte = [m for m in mesaje if m["tip"] == "alerta"]
     texte = " ".join(m["mesaj"] for m in alerte)
+    assert all(set(m) == {"tip", "id", "timp", "nivel", "camera", "mesaj"} for m in alerte)
+    assert len({m["id"] for m in alerte}) == len(alerte), "id-uri unice"
     assert any(m["nivel"] == "urgenta" and m["camera"] == "baie" for m in alerte), "căderea"
     assert any(m["nivel"] == "urgenta" and m["camera"] == "bucatarie" for m in alerte), "gazul"
     assert "Pană de curent" in texte
