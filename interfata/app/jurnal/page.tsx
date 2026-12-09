@@ -2,20 +2,20 @@
 
 import { useState } from 'react';
 import { useCasa } from '@/lib/casa';
-import { verificaLant } from '@/lib/jurnal';
 import Blocat from '@/components/Blocat';
 import { Card, Pill, Titlu, btnSecundar } from '@/components/ui';
 
 export default function Jurnal() {
-  const { sesiune, jurnal } = useCasa();
+  const { sesiune, jurnal, verificaJurnal } = useCasa();
   const [rezultat, setRezultat] = useState<string | null>(null);
 
   if (!sesiune) return <Blocat text="Jurnalul de acces e doar pentru administrator." />;
   if (sesiune.rol !== 'admin') return <Blocat text="Jurnalul de acces e doar pentru administrator (PIN admin)." />;
 
   const verifica = async () => {
-    const r = await verificaLant(jurnal);
-    setRezultat(r === null ? `Lant intact: ${jurnal.length} intrari verificate.` : `Lant COMPROMIS la intrarea #${r}.`);
+    const r = await verificaJurnal();
+    setRezultat(r === undefined ? 'Verificarea nu a reusit (backend indisponibil).'
+      : r === null ? 'Lant intact: toate intrarile verificate.' : `Lant COMPROMIS la intrarea #${r}.`);
   };
 
   return (
