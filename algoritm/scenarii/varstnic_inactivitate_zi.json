@@ -1,0 +1,20 @@
+{
+  "nume": "Vârstnic: inactivitate peste 60 min ziua (timp real)",
+  "ora_start": "2026-12-10T10:00:00",
+  "config": {"mod_demo": false},
+  "pas_tick": 5,
+  "locatari": [{"id": 1, "nume": "Ion", "categorii": ["varstnic"]}],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 1, "camera": "living"}},
+    {"repeta": {"citire": {"camera": "living", "t": 22.0, "h": 45, "pir": 0}}, "de_la": 0, "pana_la": 3700, "la_fiecare": 2}
+  ],
+  "durata": 3700,
+  "asteptat": {
+    "alerte": ["inactivitate"],
+    "nivel": {"inactivitate": "atentie"},
+    "alerte_dupa": {"inactivitate": 3600},
+    "alerte_inainte_de": {"inactivitate": 3610},
+    "fara": ["inactivitate_baie", "temperatura"],
+    "escaladari": 0
+  }
+}

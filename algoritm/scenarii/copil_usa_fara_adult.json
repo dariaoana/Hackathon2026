@@ -1,0 +1,17 @@
+{
+  "nume": "Copil: ușa de la intrare se deschide fără un adult acasă -> alertă",
+  "ora_start": "2026-12-10T17:00:00",
+  "config": {"mod_demo": false},
+  "locatari": [
+    {"id": 8, "nume": "Matei", "categorii": ["copil"]},
+    {"id": 9, "nume": "Ana", "categorii": []}
+  ],
+  "pasi": [
+    {"t": 0, "persoana": {"id": 8, "camera": "hol"}},
+    {"repeta": {"citire": {"camera": "hol", "t": 22.0, "h": 45, "pir": 1}}, "de_la": 0, "pana_la": 20, "la_fiecare": 2},
+    {"t": 5, "usa": 1},
+    {"t": 8, "usa": 0}
+  ],
+  "durata": 20,
+  "asteptat": {"alerte": ["usa_fara_adult"], "nivel": {"usa_fara_adult": "urgenta"}}
+}

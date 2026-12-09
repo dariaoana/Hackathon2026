@@ -1,0 +1,44 @@
+{
+  "nume": "Scenariul de demo (pașii 1-4 și 6-7 din plan), MOD_DEMO",
+  "ora_start": "2026-12-10T14:00:00",
+  "config": {"mod_demo": true},
+  "locatari": [
+    {"id": 3, "nume": "Ion", "rol": "locatar", "varsta": 78, "categorii": ["mobilitate_redusa"]}
+  ],
+  "pasi": [
+    {"repeta": {"citire": {"camera": "hol", "t": 22.0, "h": 45, "pir": 0}}, "de_la": 0, "pana_la": 200, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "living", "t": 22.5, "h": 45, "aer": 180, "pir": 0}}, "de_la": 0, "pana_la": 200, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "bucatarie", "t": 23.0, "h": 50, "gaz": 160, "co": 90, "flacara": 0, "pir": 0}}, "de_la": 0, "pana_la": 119, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "bucatarie", "t": 23.0, "h": 50, "gaz": 480, "co": 90, "flacara": 0, "pir": 0}}, "de_la": 120, "pana_la": 128, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "bucatarie", "t": 23.0, "h": 50, "gaz": 160, "co": 90, "flacara": 0, "pir": 0}}, "de_la": 130, "pana_la": 200, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "baie", "t": 24.0, "h": 55, "apa": 0, "pir": 0}}, "de_la": 0, "pana_la": 200, "la_fiecare": 2},
+    {"repeta": {"citire": {"camera": "dormitor", "t": 21.5, "h": 45, "pat": 0, "pir": 0}}, "de_la": 0, "pana_la": 200, "la_fiecare": 2},
+
+    {"t": 1, "persoana": {"id": 3, "camera": "hol"}, "usa": 1},
+    {"t": 3, "citire": {"camera": "hol", "pir": 1}},
+    {"t": 6, "usa": 0},
+    {"t": 11, "citire": {"camera": "living", "pir": 1}},
+    {"t": 21, "citire": {"camera": "bucatarie", "pir": 1}},
+    {"t": 31, "citire": {"camera": "baie", "pir": 1}},
+    {"t": 100, "confirma": "inactivitate_baie"},
+    {"t": 111, "citire": {"camera": "baie", "pir": 1}},
+    {"t": 115, "citire": {"camera": "living", "pir": 1}},
+    {"t": 151, "citire": {"camera": "living", "pir": 1}},
+    {"t": 187, "citire": {"camera": "living", "pir": 1}},
+    {"t": 141, "citire": {"camera": "hol", "curent": 0, "baterie": 78}},
+    {"t": 161, "citire": {"camera": "hol", "curent": 1}}
+  ],
+  "durata": 200,
+  "asteptat": {
+    "alerte": ["inactivitate_baie", "gaz", "pana_curent"],
+    "fara": ["inactivitate", "temperatura", "senzori_offline", "senzor_defect", "baterie_critica"],
+    "nivel": {"inactivitate_baie": "urgenta", "gaz": "urgenta", "pana_curent": "atentie"},
+    "alerte_dupa": {"inactivitate_baie": 60, "gaz": 120},
+    "alerte_inainte_de": {"inactivitate_baie": 63, "gaz": 120},
+    "rezolvate": ["inactivitate_baie", "gaz", "pana_curent"],
+    "escaladari": 1,
+    "comenzi": ["BUZZER:ON", "BUZZER:OFF", "RELEU:1:ON", "RELEU:1:OFF"],
+    "culori_vazute": {"baie": "rosu", "bucatarie": "rosu"},
+    "culori_final": {"hol": "verde", "living": "verde", "bucatarie": "verde", "baie": "verde", "dormitor": "verde"}
+  }
+}
