@@ -194,6 +194,8 @@ ele intra in config.h (Arduino) si algoritm/config.py.
                                     intrari}                        backend-ului
   POST /locatari/{id}/sterge        DELETE /locatari/{id}           interfata: DELETE
   GET/POST /remindere               LIPSESTE                        backend: tabel + rute remindere
+  POST /comenzi LUMINA:<CAMERA>:ON  LIPSESTE (doar /comenzi/releu)  backend: ruta pentru lumina pe camera
+                                                                    (firmware-ul o are: LUMINA:LIVING:ON)
   servirea paginii                  lipseste                        backend: ULTIMA linie
                                                                     app.mount("/", StaticFiles(
                                                                     directory="../interfata/out", html=True))
