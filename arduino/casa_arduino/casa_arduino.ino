@@ -83,6 +83,10 @@ int8_t bateriePct = -1;
 uint8_t cntBaterieCritica = 0;
 unsigned long ultimCurentMs = 0, ultimBaterieMs = 0;
 
+// MOD AUTONOM: Pi-ul nu trimite HEARTBEAT. Doar senzorii de siguranță rămân activi.
+bool autonom = true;
+bool clipesteLumini = false;
+
 bool alarmaGaz = false, alarmaCo = false, alarmaFlacara = false, apa = false;
 bool aFostAlarmaAer = false;
 unsigned long ultimaAlarmaAerMs = 0;
@@ -128,6 +132,18 @@ uint16_t dumpIdx = 0;
 bool dpInPauza, dpArePauza, dpIncompleta, dpUltimaIncompleta;
 uint16_t dpStart, dpIncidente, dpUltimaIncidente;
 int32_t dpUltimaDurata;
+
+// pe baterie sau în mod autonom se trimit/citesc doar senzorii importanți
+bool restrans() { return mod != MOD_NORMAL || autonom; }
+// Se citește senzorul acesta în starea curentă?
+//  - normal + Pi viu: toți
+//  - normal + Pi căzut (autonom): siguranță + apă (inundația e urgență fizică)
+//  - baterie: doar siguranță
+bool esteActiv(uint8_t t) {
+  if (mod != MOD_NORMAL) return esteSiguranta(t);
+  if (autonom) return esteSiguranta(t) || t == S_APA;
+  return true;
+}
 
 // =================== CRC-8 (poly 0x07, init 0x00) ==================
 uint8_t crc8(const uint8_t *d, uint16_t n) {
@@ -398,7 +414,7 @@ void pasDump() {
 
 // ======================= MESAJE CĂTRE PI / ESP =====================
 // Combină toți senzorii unei camere într-un singur mesaj.
-void agrega(uint8_t c, bool doarSiguranta, Agregat &a) {
+void agrega(uint8_t c, Agregat &a) {
   memset(&a, 0, sizeof(a));
   a.gaz = a.co = a.aer = -1;
   a.flacara = a.pir = a.apa = a.pat = -1;
@@ -407,7 +423,8 @@ void agrega(uint8_t c, bool doarSiguranta, Agregat &a) {
   for (uint8_t i = 0; i < NR_SENZORI; i++) {
     const DefSenzor &d = SENZORI[i];
     if (!d.montat || d.camera != c) continue;
-    if (doarSiguranta && !esteSiguranta(d.tip)) continue;
+    a.montat = true;
+    if (!esteActiv(d.tip)) continue;
     if (mod == MOD_CRITIC && esteDht(d.tip)) continue;
     StareSenzor &s = st[i];
     a.areCeva = true;
@@ -433,13 +450,18 @@ void agrega(uint8_t c, bool doarSiguranta, Agregat &a) {
   if (nT) { a.areT = true; a.t = sumT / nT; a.h = sumH / nT; }
 }
 
-// doarSiguranta = pe baterie. fortat = trimite chiar dacă nu are senzori.
-void trimiteCamera(uint8_t c, bool doarSiguranta, bool fortat) {
+// fortat = trimite chiar dacă nu are senzori activi.
+// O cameră cu senzori montați, dar toți opriți (baterie / mod autonom), trimite
+// "economie":1: pagina de urgență știe că e oprită intenționat, nu defectă.
+void trimiteCamera(uint8_t c, bool fortat) {
   Agregat a;
-  agrega(c, doarSiguranta, a);
+  agrega(c, a);
   bool areCeva = a.areCeva || fortat;
+  bool economie = restrans() && a.montat && !a.areCeva;
+  if (economie) areCeva = true;
   jInceput();
   jText(F("camera"), NUME_CAMERA[c]);
+  if (economie) jNr(F("economie"), 1);
   if (a.areT) { jReal(F("t"), a.t); jReal(F("h"), a.h); }
   if (a.gaz >= 0) jNr(F("gaz"), a.gaz);
   if (a.co >= 0) jNr(F("co"), a.co);
@@ -450,7 +472,7 @@ void trimiteCamera(uint8_t c, bool doarSiguranta, bool fortat) {
   if (a.pat >= 0) jNr(F("pat"), a.pat);
   if (a.alarma) jNr(F("alarma"), 1);
   if (c == HOL) {
-    if (USA_MONTATA) { jNr(F("usa"), usaDeschisa ? 1 : 0); if (!doarSiguranta) areCeva = true; }
+    if (USA_MONTATA && !autonom) { jNr(F("usa"), usaDeschisa ? 1 : 0); if (!restrans()) areCeva = true; }
     if (sonerieDeTrimis) { jNr(F("sonerie"), 1); sonerieDeTrimis = false; areCeva = true; }
   }
   if (a.eroare[0]) jText(F("eroare"), a.eroare);
@@ -477,6 +499,7 @@ void trimiteSistem(unsigned long acum) {
   jNr(F("curent"), curentPrezent ? 1 : 0);
   jNr(F("baterie"), bateriePct);
   jText(F("mod"), textMod());
+  jNr(F("autonom"), autonom ? 1 : 0);
   jNr(F("pi"), piOnline(acum) ? 1 : 0);
 #if ESP_INTEGRAT
   jNr(F("esp"), espOnline(acum) ? 1 : 0);
@@ -518,8 +541,8 @@ void trimiteConfig() {
   jTrimite();
 }
 
-void trimiteTot(unsigned long acum, bool doarSiguranta) {
-  for (uint8_t c = 0; c < NR_CAMERE; c++) trimiteCamera(c, doarSiguranta, false);
+void trimiteTot(unsigned long acum) {
+  for (uint8_t c = 0; c < NR_CAMERE; c++) trimiteCamera(c, false);
   trimiteSistem(acum);
 }
 
@@ -551,7 +574,9 @@ void actualizeazaIesiri(unsigned long acum) {
   bool normal = (mod == MOD_NORMAL);
 
   scrieReleu(R_VENTILATOR, alarmaAer || ventilatieDupa || (normal && cerutReleu[R_VENTILATOR]));
-  scrieReleu(R_LUMINI, normal && cerutReleu[R_LUMINI]);
+  bool lumini = normal && !autonom && cerutReleu[R_LUMINI];   // neesențiale când Pi-ul e căzut
+  if (lumini && clipesteLumini) lumini = (acum % 600) < 300;   // alerte vizuale (deficiențe de auz)
+  scrieReleu(R_LUMINI, lumini);
   bool r3 = true;
   if (!normal && TAIE_PI_LA_STANDBY && acum - standbyStart >= TAIE_PI_DUPA_MS) { r3 = false; piTaiat = true; }
   if (ciclarePi) { if (acum - ciclarePiStart < 5000) r3 = false; else ciclarePi = false; }
@@ -560,7 +585,7 @@ void actualizeazaIesiri(unsigned long acum) {
 
   // lumina de la intrare: se stinge singură; pe baterie e neesențială
   if (luminaIntrare && acum - luminaIntrareStart >= LUMINA_INTRARE_MS) luminaIntrare = false;
-  scrieLed(PIN_LUMINA_INTRARE, LUMINA_INTRARE_MONTATA, normal && luminaIntrare);
+  scrieLed(PIN_LUMINA_INTRARE, LUMINA_INTRARE_MONTATA, normal && !autonom && luminaIntrare);
 
   bool alarma = alarmaActiva();
   bool online = piOnline(acum);
@@ -618,7 +643,7 @@ bool deschideUsa(unsigned long acum) {
   bool eraInchisa = !usaDeschisa;
   usaDeschisa = true;
   usaDeschisaLa = acum;
-  if (eraInchisa) trimiteCamera(HOL, mod != MOD_NORMAL, true);
+  if (eraInchisa) trimiteCamera(HOL, true);
   return true;
 }
 
@@ -635,7 +660,7 @@ void inchideUsa(unsigned long acum) {
   }
   bool eraDeschisa = usaDeschisa;
   usaDeschisa = false;
-  if (eraDeschisa) trimiteCamera(HOL, mod != MOD_NORMAL, true);
+  if (eraDeschisa) trimiteCamera(HOL, true);
 }
 
 void gestioneazaUsa(unsigned long acum) {
@@ -643,6 +668,22 @@ void gestioneazaUsa(unsigned long acum) {
 #if USA_CU_SERVO
   if (detasareServo && acum - detasareServoLa >= 800) { servoUsa.detach(); detasareServo = false; }
 #endif
+}
+
+// ===================== MOD AUTONOM (Pi căzut) ======================
+// Apelat la fiecare tură și imediat ce vine o comandă de la Pi.
+void actualizeazaAutonom(unsigned long acum) {
+  bool nou = !piOnline(acum);
+  if (nou == autonom) return;
+  autonom = nou;
+  if (autonom) {
+    // Pi-ul a murit: oprim tot ce ținea doar de el
+    cerutReleu[R_LUMINI] = false; clipesteLumini = false;
+    luminaIntrare = false; bipSonerie = false; sonerieDeTrimis = false;
+  } else {
+    // senzorii opriți n-au fost citiți: să nu pară "înghețați" sau cu mișcare veche
+    for (uint8_t i = 0; i < NR_SENZORI; i++) { st[i].ultimaSchimbare = acum; st[i].latch = false; st[i].ant = false; }
+  }
 }
 
 // ============================ COMENZI ==============================
@@ -682,7 +723,7 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
   if (sursa == SURSA_ESP) {
     espVazut = true; ultimPingEsp = acum;
     if (!strcmp(cmd, "ESP:PING")) return;
-    if (!strcmp(cmd, "STARE")) { trimiteConfig(); trimiteTot(acum, mod != MOD_NORMAL); return; }
+    if (!strcmp(cmd, "STARE")) { trimiteConfig(); trimiteTot(acum); return; }
     bool ventOn = !strcmp(cmd, "RELEU:1:ON"), ventOff = !strcmp(cmd, "RELEU:1:OFF");
     if (!ventOn && !ventOff) { trimiteAck(cmd, false, "interzis_esp", sursa); return; }
     // ESP-ul comandă doar cât timp Pi-ul e căzut (apărare în adâncime)
@@ -690,8 +731,9 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
     // altfel continuă mai jos, ca o comandă RELEU normală
   } else {
     piVazut = true; ultimHeartbeat = acum;   // orice comandă validă de la Pi = Pi viu
+    actualizeazaAutonom(acum);
     if (!strcmp(cmd, "HEARTBEAT")) return;
-    if (!strcmp(cmd, "STARE")) { trimiteConfig(); trimiteTot(acum, mod != MOD_NORMAL); return; }
+    if (!strcmp(cmd, "STARE")) { trimiteConfig(); trimiteTot(acum); return; }
     if (!strcmp(cmd, "BUZZER:ON")) {
       buzzerPi = true;
       trimiteAck(cmd, BUZZER_MONTAT, BUZZER_MONTAT ? NULL : "fara_buzzer", sursa);
@@ -724,7 +766,8 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
     char *p = cmd + 6;
     uint8_t nr = p[0] - '0';
     bool on = !strcmp(p + 1, ":ON"), off = !strcmp(p + 1, ":OFF");
-    if (nr < 1 || nr > NR_FUNCTII || (!on && !off)) { trimiteAck(cmd, false, "format", sursa); return; }
+    bool clip = !strcmp(p + 1, ":CLIPESTE");   // doar luminile: alerte vizuale
+    if (nr < 1 || nr > NR_FUNCTII || (!on && !off && !clip) || (clip && nr - 1 != R_LUMINI)) { trimiteAck(cmd, false, "format", sursa); return; }
     uint8_t f = nr - 1;
     if (!releuExista(f)) { trimiteAck(cmd, false, "releu_inexistent", sursa); return; }
     if (f == R_PI_DISPLAY) { trimiteAck(cmd, false, "rezervat", sursa); return; }
@@ -732,10 +775,12 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
       if (apa) { trimiteAck(cmd, false, "apa_detectata", sursa); return; }
       apaBlocata = false;
     }
-    cerutReleu[f] = on;
+    cerutReleu[f] = on || clip;
+    if (f == R_LUMINI) clipesteLumini = clip;
     actualizeazaIesiri(acum);
     if (mod != MOD_NORMAL) { trimiteAck(cmd, false, "standby", sursa); return; }
-    if (stareReleu[f] != on) { trimiteAck(cmd, false, "alarma_locala_activa", sursa); return; }
+    if (f == R_LUMINI && autonom) { trimiteAck(cmd, false, "autonom", sursa); return; }
+    if (!clip && stareReleu[f] != on) { trimiteAck(cmd, false, "alarma_locala_activa", sursa); return; }
     trimiteAck(cmd, true, NULL, sursa);
     return;
   }
@@ -797,7 +842,7 @@ void citesteDht(uint8_t i, unsigned long acum) {
 // DHT-urile se citesc pe rând (fiecare blochează întreruperile ~5 ms).
 void citesteUrmatorulDht(unsigned long acum) {
   if (!nrDht) return;
-  unsigned long pas = INTERVAL_DHT_MS / nrDht;
+  unsigned long pas = (autonom ? INTERVAL_DHT_AUTONOM_MS : INTERVAL_DHT_MS) / nrDht;
   if (pas < 250) pas = 250;
   if (acum - ultimDhtMs < pas) return;
   ultimDhtMs = acum;
@@ -870,7 +915,7 @@ void evalueazaAlarme(unsigned long acum) {
 
   if (camereSchimbate) {
     actualizeazaIesiri(acum);   // ventilator IMEDIAT
-    for (uint8_t c = 0; c < NR_CAMERE; c++) if (camereSchimbate & _BV(c)) trimiteCamera(c, mod != MOD_NORMAL, true);
+    for (uint8_t c = 0; c < NR_CAMERE; c++) if (camereSchimbate & _BV(c)) trimiteCamera(c, true);
     trimiteSistem(acum);
   }
 }
@@ -983,24 +1028,25 @@ void esantioneaza(unsigned long acum) {
   if (mod == MOD_NORMAL) interval = INTERVAL_RAPID_MS;
   else if (alarmaActiva()) interval = INTERVAL_ALARMA_BAT_MS;
   else interval = (mod == MOD_STANDBY) ? INTERVAL_STANDBY_MS : INTERVAL_CRITIC_MS;
+  if (mod == MOD_NORMAL && autonom) interval = INTERVAL_AUTONOM_MS;   // puțini senzori -> bucla mai deasă
   if (acum - ultimEsantion < interval) return;
   ultimEsantion = acum;
 
   for (uint8_t i = 0; i < NR_SENZORI; i++) {
     const DefSenzor &d = SENZORI[i];
     if (!d.montat || d.tip == S_PIR) continue;
-    if (mod != MOD_NORMAL && !esteSiguranta(d.tip)) continue;
+    if (!esteActiv(d.tip)) continue;
     if (esteDht(d.tip)) { if (mod == MOD_STANDBY) citesteDht(i, acum); continue; }  // în normal: pe rând
     if (esteAnalog(d.tip)) citesteAnalog(i, acum);
     else citesteDigital(i);   // flacără: nu consumă nimic, se citește și în critic
   }
   pasCalibrare(acum);
   evalueazaAlarme(acum);
-  if (mod != MOD_NORMAL) trimiteTot(acum, true);
+  if (mod != MOD_NORMAL) trimiteTot(acum);
 }
 
 void citestePirSiSonerie(unsigned long acum) {
-  if (mod == MOD_NORMAL) {
+  if (mod == MOD_NORMAL && !autonom) {
     for (uint8_t i = 0; i < NR_SENZORI; i++) {
       if (!SENZORI[i].montat || SENZORI[i].tip != S_PIR) continue;
       StareSenzor &s = st[i];
@@ -1008,11 +1054,11 @@ void citestePirSiSonerie(unsigned long acum) {
       if (p) s.latch = true;
       // mișcare nouă -> mesaj imediat (avatarul se mută repede pe plan)
       if (p && SENZORI[i].camera == HOL) aprindeLuminaIntrare(acum);   // pentru camera de la intrare
-      if (p && !s.ant && acum - s.ultimTrimis >= 1000) { s.ultimTrimis = acum; trimiteCamera(SENZORI[i].camera, false, false); }
+      if (p && !s.ant && acum - s.ultimTrimis >= 1000) { s.ultimTrimis = acum; trimiteCamera(SENZORI[i].camera, false); }
       s.ant = p;
     }
   }
-  if (!SONERIE_MONTATA) return;
+  if (!SONERIE_MONTATA || autonom) return;
   bool brut = digitalRead(PIN_SONERIE);
   if (brut != sonerieBrut) { sonerieBrut = brut; sonerieSchimbare = acum; }
   if (acum - sonerieSchimbare >= 50 && brut != sonerieStabil) {
@@ -1022,7 +1068,7 @@ void citestePirSiSonerie(unsigned long acum) {
       sonerieDeTrimis = true;
       if (SONERIE_BIP) { bipSonerie = true; bipSonerieStart = acum; }
       aprindeLuminaIntrare(acum);
-      trimiteCamera(HOL, mod != MOD_NORMAL, true);
+      trimiteCamera(HOL, true);
     }
   }
 }
@@ -1147,13 +1193,14 @@ void loop() {
 #if ESP_INTEGRAT
   citestePort(SERIAL_ESP, bufEsp, SURSA_ESP, acum);
 #endif
+  actualizeazaAutonom(acum);
   verificaAlimentare(acum);
   esantioneaza(acum);
   citestePirSiSonerie(acum);
 
   if (mod == MOD_NORMAL) {
     citesteUrmatorulDht(acum);
-    if (acum - ultimaTrimitere >= INTERVAL_TRIMITERE_MS) { ultimaTrimitere = acum; trimiteTot(acum, false); }
+    if (acum - ultimaTrimitere >= INTERVAL_TRIMITERE_MS) { ultimaTrimitere = acum; trimiteTot(acum); }
   } else if (acum - ultimPeriodicJurnal >= 60000UL) {
     ultimPeriodicJurnal = acum;
     scrieJurnal(EV_PERIODIC);

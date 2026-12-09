@@ -41,6 +41,7 @@ struct Camera {
   float t, h;
   int gaz, co, aer, flacara, pir, apa, pat;
   bool alarma;
+  bool economie;   // senzorii camerei sunt opriți intenționat (Pi căzut / baterie)
   char eroare[40];
   bool aMiscat;
   unsigned long ultimaMiscare;
@@ -49,7 +50,7 @@ Camera cam[NR_CAMERE];
 
 struct Sistem {
   bool vazut;
-  int curent, baterie, pi, incalzire, apa, pragGaz, pragCo;
+  int curent, baterie, pi, autonom, incalzire, apa, pragGaz, pragCo;
   char mod[12], alarma[24], erori[96], relee[8];
 } sis;
 
@@ -127,6 +128,7 @@ void proceseazaLinie(char *l) {
       k.flacara = nr(l, "flacara", -1); k.pir = nr(l, "pir", -1);
       k.apa = nr(l, "apa", -1); k.pat = nr(l, "pat", -1);
       k.alarma = nr(l, "alarma", 0) == 1;
+      k.economie = nr(l, "economie", 0) == 1;
       text(l, "eroare", k.eroare, sizeof(k.eroare));
       if (k.pir == 1) { k.aMiscat = true; k.ultimaMiscare = acum; }
     }
@@ -135,6 +137,7 @@ void proceseazaLinie(char *l) {
     sis.curent = nr(l, "curent", 1);
     sis.baterie = nr(l, "baterie", -1);
     sis.pi = nr(l, "pi", 0);
+    sis.autonom = nr(l, "autonom", 0);
     sis.incalzire = nr(l, "incalzire", 0);
     sis.apa = nr(l, "apa", 0);
     sis.pragGaz = nr(l, "prag_gaz", -1);
@@ -177,11 +180,12 @@ bool megaOnline() { return megaVazut && millis() - ultimaLinieMega < MEGA_TIMEOU
 // Pagina e activă dacă Pi-ul e căzut SAU dacă Arduino nu mai răspunde.
 bool modUrgenta() { return !megaOnline() || (sis.vazut && sis.pi == 0); }
 
-enum : uint8_t { ST_OK, ST_ALERTA, ST_DEFECT, ST_FARA_DATE, ST_NEMONITORIZAT };
+enum : uint8_t { ST_OK, ST_ALERTA, ST_DEFECT, ST_FARA_DATE, ST_NEMONITORIZAT, ST_ECONOMIE };
 uint8_t stareCamera(uint8_t c) {
   const Camera &k = cam[c];
   if (!k.vazut) return ST_NEMONITORIZAT;
   if (!megaOnline() || millis() - k.actualizat > DATE_VECHI_MS) return ST_FARA_DATE;
+  if (k.economie) return ST_ECONOMIE;
   if (k.alarma) return ST_ALERTA;
   if (k.eroare[0]) return ST_DEFECT;
   return ST_OK;
@@ -278,6 +282,7 @@ void bannere(String &h) {
     h += F(". Se monitorizează doar gazul, CO-ul și temperatura.</p>");
   }
   h += F("<p class=\"b i\">Raspberry Pi nu răspunde. Alarmele locale funcționează în continuare.</p>");
+  if (sis.autonom && sis.curent) h += F("<p class=\"b i\">Mod autonom: se monitorizează doar gazul, CO-ul, flacăra, apa și temperatura. Mișcarea, soneria și luminile sunt oprite.</p>");
   if (sis.erori[0]) {
     String e = sis.erori;
     e.replace(",", ", ");
@@ -296,8 +301,8 @@ void paginaPrincipala() {
   bannere(h);
   h += F("<main>");
   for (uint8_t c = 0; c < NR_CAMERE; c++) {
-    static const char *const CLS[] = {"ok", "al", "df", "df", ""};
-    static const char *const TXT[] = {"OK", "ALERTĂ", "Senzor defect", "Fără date", "Nemonitorizată"};
+    static const char *const CLS[] = {"ok", "al", "df", "df", "", ""};
+    static const char *const TXT[] = {"OK", "ALERTĂ", "Senzor defect", "Fără date", "Nemonitorizată", "Senzori opriți (economie)"};
     uint8_t s = stareCamera(c);
     h += F("<div class=\"c ");
     h += CLS[s];

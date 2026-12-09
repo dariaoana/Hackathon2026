@@ -143,6 +143,11 @@ const unsigned long INTERVAL_STANDBY_MS       = 10000;
 const unsigned long INTERVAL_CRITIC_MS        = 30000;
 const unsigned long INTERVAL_ALARMA_BAT_MS    = 1000;
 const unsigned long INTERVAL_DHT_MS           = 2000;   // pentru fiecare DHT
+// MOD AUTONOM (Pi-ul nu mai trimite HEARTBEAT): rămân doar senzorii de siguranță
+// (gaz, CO, flacără, apă, temperatură). PIR, MQ-135, FSR pat, ușa, soneria, luminile
+// se opresc. Cu mai puțini senzori, bucla de siguranță rulează mai des.
+const unsigned long INTERVAL_AUTONOM_MS       = 50;
+const unsigned long INTERVAL_DHT_AUTONOM_MS   = 10000;  // temperatura e doar pentru pagina de urgență
 const unsigned long HEARTBEAT_TIMEOUT_MS      = 15000;
 const unsigned long ESP_TIMEOUT_MS            = 15000;
 const unsigned long USA_DESCHISA_MS           = 5000;

@@ -103,6 +103,14 @@ pornirea sau oprirea unei alarme, un senzor care se strică, apă detectată.
 Pe baterie vin doar `gaz`, `co`, `flacara`, `t` și `h` (în modul critic nu mai vin nici
 `t`, `h`).
 
+**Mod autonom (Pi căzut, fără HEARTBEAT 15 s):** Arduino oprește senzorii neesențiali: PIR,
+MQ-135, FSR pat, ușa, soneria, luminile. Rămân gaz, CO, flacără, apă și temperatura
+(DHT la 10 s). Bucla de siguranță rulează la 50 ms în loc de 100 ms. O cameră ai cărei
+senzori sunt toți opriți (pe baterie sau în mod autonom) trimite doar
+`{"camera":"baie","economie":1,"curent":1}`: nu e defectă, e oprită intenționat. Pagina
+ESP o arată „Senzori opriți (economie)”, iar motorul o ignoră. La revenirea Pi-ului
+(primul HEARTBEAT) senzorii se pornesc la loc.
+
 **Montat acum:** DHT în `living`, MQ-2 în `bucatarie`, PIR în `baie`. Deci vin trei
 mesaje de cameră. Restul camerelor apar singure când se montează senzorii.
 
@@ -119,11 +127,12 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 
 ```json
 {"seq":7,"tip":"sistem","curent":1,"baterie":-1,"mod":"normal","pi":1,"esp":1,
- "alarma":"","apa":0,"apa_blocata":0,"erori":"","incalzire":0,"calib_invalida":0,
+ "autonom":0,"alarma":"","apa":0,"apa_blocata":0,"erori":"","incalzire":0,"calib_invalida":0,
  "prag_gaz":330,"relee":"0-1-","crc_gresit":0,"uptime_s":1234}
 ```
 
 - `mod`: `normal` | `standby` (pe baterie) | `critic` (baterie sub 20%).
+- `autonom`: 1 = Pi-ul nu trimite HEARTBEAT, senzorii neesențiali sunt opriți.
 - `baterie`: 0–100 sau **-1 = necunoscut** (bateria nu e măsurată încă).
 - `pi`: Arduino primește HEARTBEAT. `esp`: ESP-ul răspunde.
 - `alarma`: alarmele LOCALE active: `gaz`, `co`, `flacara`, separate prin virgulă.
@@ -157,7 +166,7 @@ ack-urile cu `"sursa":"esp"`.**
 ```
 
 Valori pentru `motiv`: `alarma_locala_activa`, `standby`, `rezervat`, `releu_inexistent`,
-`apa_detectata`, `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
+`apa_detectata`, `autonom` (luminile nu merg fără Pi), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
 `interzis_esp`, `pi_activ`.
 Dacă nu vine ack în 1 s, retrimiteți comanda: în timpul citirii unui DHT se pot pierde
 caractere.
@@ -171,6 +180,7 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 |---|---|
 | `HEARTBEAT` | la fiecare **5 s**. Lipsă 15 s → Pi offline, iar ESP-ul pornește pagina de urgență |
 | `RELEU:<1-4>:ON\|OFF` | 1 = ventilator, 2 = lumini, 3 = Pi/display (**refuzat**), 4 = electrovalvă |
+| `RELEU:2:CLIPESTE` | luminile clipesc (alerte vizuale pentru deficiențe de auz) până la `RELEU:2:OFF` |
 | `BUZZER:ON\|OFF` | buzzerul (acum `ok:0`, `fara_buzzer`, până se montează) |
 | `USA:DESCHIDE` / `USA:INCHIDE` | ușa (acum `fara_usa`) |
 | `LUMINA:INTRARE:ON\|OFF` | LED-ul alb de la intrare, aprins 30 s (acum `fara_lumina`). Îl cere viziunea (Persoana 4) când e întuneric; Arduino îl aprinde și singur la PIR-ul din hol și la sonerie |

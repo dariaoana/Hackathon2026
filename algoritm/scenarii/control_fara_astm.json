@@ -13,6 +13,6 @@
     "alerte": ["aer"],
     "nivel": {"aer": "info"},
     "fara": ["gaz"],
-    "fara_comenzi": ["RELEU:2:ON", "BUZZER:ON"]
+    "fara_comenzi": ["RELEU:1:ON", "BUZZER:ON"]
   }
 }

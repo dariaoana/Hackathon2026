@@ -22,6 +22,25 @@ docs/protocol_arduino_pi.md   ce trimite / primește Arduino (îl dai Persoanei 
 | Cade Mega | ESP-ul afișează „SENZORII NU RĂSPUND”; watchdog-ul resetează Mega în 4 s. |
 | Cade curentul | Mega trece în standby (după ce montați UPS-ul). Placa e pe baterie, deci și pagina de urgență merge. |
 
+## Mod autonom (Pi-ul s-a oprit)
+
+La 15 s fără HEARTBEAT, Arduino trece singur în mod autonom, ca să folosească tot timpul
+pentru siguranță:
+
+| Rămâne activ | Se oprește |
+|---|---|
+| gaz (MQ-2), CO (MQ-7), flacără, apă (inundație), alarma locală și ventilatorul | PIR (tracking), MQ-135, FSR pat, ușa, soneria, lumina de la intrare, luminile |
+| temperatura (DHT), citită la 10 s | trimiterea cadrelor către Pi |
+
+- Bucla de siguranță rulează la 50 ms (în loc de 100 ms): alarma se declanșează în ~150 ms.
+- ESP-ul servește pagina web de urgență automat (serverul rulează mereu pe ESP, dar
+  arată date doar cât timp Pi-ul e căzut). Camerele cu senzorii opriți apar „Senzori opriți
+  (economie)”, nu „Fără date”.
+- Când Pi-ul revine, primul HEARTBEAT repornește tot. Senzorii opriți nu apar defecți.
+- Parametri în `config.h`: `INTERVAL_AUTONOM_MS`, `INTERVAL_DHT_AUTONOM_MS`.
+- Firmware-ul nu a fost compilat în această sesiune (fără Arduino IDE): compilați și
+  rulați testul „Pi deconectat” de mai jos.
+
 ## Instalare și încărcare
 
 1. Arduino IDE → Library Manager: **DHT sensor library** (Adafruit), **Adafruit Unified
@@ -62,6 +81,7 @@ adaugi încă un rând de același tip în aceeași cameră.
 
 - [ ] **Pi deconectat + brichetă NEAPRINSĂ lângă MQ-2** → ventilatorul pornește și LED-ul
   13 clipește foarte repede.
+- [ ] **`python test_serial.py PORT --fara-heartbeat`** → după 15 s `"autonom":1`, dispar mesajele PIR; cu HEARTBEAT reluat revin.
 - [ ] **Pi deconectat** → după 15 s, pagina http://casa-urgenta.local (sau IP-ul ESP-ului)
   arată „Mod de urgență”. Cu Pi-ul conectat, aceeași pagină nu arată nicio dată.
 - [ ] **Routerul oprit** → după 30 s apare rețeaua `CasaSigura-Urgenta` → http://192.168.4.1
