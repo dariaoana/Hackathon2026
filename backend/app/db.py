@@ -89,6 +89,11 @@ CREATE TABLE IF NOT EXISTS evenimente_curent (
     sfarsit         REAL,
     jurnal_arduino  TEXT                           -- JSON primit la LOG:CITESTE
 );
+
+CREATE TABLE IF NOT EXISTS remindere (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- o singură listă, a casei
+    date  BLOB NOT NULL                            -- CRIPTAT: lista de remindere a interfeței (medicamente!)
+);
 """
 
 CAMPURI_CITIRE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa", "pat", "curent")
@@ -362,10 +367,21 @@ class BazaDate:
 
     def jurnal(self, limita: int = 100) -> list[dict]:
         randuri = self._exec(
-            "SELECT id, timp, utilizator, actiune, rezultat FROM jurnal_acces ORDER BY id DESC LIMIT ?",
+            "SELECT id, timp, utilizator, actiune, rezultat, hash_anterior, hash FROM jurnal_acces ORDER BY id DESC LIMIT ?",
             (max(1, min(limita, 1000)),),
         ).fetchall()
         return [dict(r) for r in randuri]
+
+    # ------------------------------------------------------------ remindere (interfața)
+
+    def remindere(self) -> list:
+        r = self._exec("SELECT date FROM remindere WHERE id = 1").fetchone()
+        lista = self._criptor.decripteaza(r["date"]) if r else None
+        return lista if isinstance(lista, list) else []
+
+    def salveaza_remindere(self, lista: list) -> None:
+        self._exec("INSERT INTO remindere (id, date) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date",
+                   (self._criptor.cripteaza(lista),))
 
     def verifica_jurnal(self) -> tuple[bool, int | None]:
         """(True, None) dacă lanțul e intact, altfel (False, id-ul primei intrări compromise)."""

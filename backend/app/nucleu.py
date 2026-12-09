@@ -46,6 +46,11 @@ ROLURI_USA = ("locatar", "admin")
 CAMPURI_CAMERA_PUBLICE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa", "pat", "usa",
                           "alarma", "eroare", "economie", "curent")
 
+# Ce câmpuri dă fiecare tip de senzor (numele din mesajul `config` al plăcii)
+CAMPURI_SENZOR = {"dht": ("t", "h"), "mq2": ("gaz",), "mq7": ("co",), "mq135": ("aer",),
+                  "flacara": ("flacara",), "pir": ("pir",), "apa": ("apa",), "pat": ("pat",)}
+SIMULARE_PAS_S = 2.0
+
 
 def creeaza_motor(db: BazaDate):
     from algoritm import Config, MotorReguli
@@ -106,6 +111,9 @@ class Nucleu:
             asyncio.create_task(self._proceseaza_coada(), name="coada-arduino"),
             asyncio.create_task(self._tick(), name="tick"),
         ]
+        camere_sim = [c for c in self.setari.camere_simulate if c in self.setari.camere]
+        if camere_sim:
+            self._sarcini.append(asyncio.create_task(self._simuleaza_camere(camere_sim), name="camere-simulate"))
         self.cititor.porneste()
         self.in_fundal(self.sincronizeaza_fete())
         notifica("READY=1")
@@ -155,6 +163,36 @@ class Nucleu:
                     self.db.curata_citiri_vechi()
             except Exception:
                 log.exception("Eroare în tick")
+
+    # ------------------------------------------------------------ camere simulate
+
+    def _campuri_reale(self, camera: str) -> set[str]:
+        """Câmpurile pe care placa reală le măsoară în `camera` (din mesajul `config`)."""
+        reale: set[str] = set()
+        for senzor in str(self.config_arduino.get("senzori", "")).split(","):
+            tip, _, loc = senzor.strip().partition("@")
+            if loc == camera:
+                reale.update(CAMPURI_SENZOR.get(tip, ()))
+        return reale
+
+    async def _simuleaza_camere(self, camere: list[str]) -> None:
+        """Valori simulate pentru camerele fără senzori montați (CAMERE_SIMULATE).
+        Ce măsoară placa în aceeași cameră rămâne real; `curent` vine doar de la placă."""
+        from simulator.casa import Casa
+
+        casa = Casa("normal")
+        log.info("Camere simulate: %s", ", ".join(camere))
+        while True:
+            await asyncio.sleep(SIMULARE_PAS_S)
+            casa.pas(SIMULARE_PAS_S)
+            for camera in camere:
+                try:
+                    excluse = self._campuri_reale(camera) | {"curent"}
+                    mesaj = {k: v for k, v in casa.citire(camera).items() if k not in excluse}
+                    if len(mesaj) > 1:
+                        await self._mesaj_camera(mesaj, simulat=True)
+                except Exception:
+                    log.exception("Eroare la camera simulată %s", camera)
 
     # ------------------------------------------------------------ comenzi către Arduino
 
@@ -226,15 +264,22 @@ class Nucleu:
             # portul a fost (re)deschis: citim jurnalul EEPROM (poate a fost o pană cât Pi-ul era oprit)
             self.in_fundal(self.citeste_jurnal_arduino())
 
-    async def _mesaj_camera(self, mesaj: dict) -> None:
+    async def _mesaj_camera(self, mesaj: dict, simulat: bool = False) -> None:
         camera = mesaj["camera"]
         acum = time.time()
         if not mesaj.get("economie"):
             self.db.salveaza_citire(mesaj, acum)
-        self.ultimele[camera] = {**mesaj, "timp": acum}
+        if camera in self.setari.camere_simulate:
+            # cameră pe jumătate reală (ex. PIR-ul din hol): valorile reale și cele simulate se completează
+            self.ultimele[camera] = {**self.ultimele.get(camera, {}), **mesaj, "timp": acum}
+        else:
+            self.ultimele[camera] = {**mesaj, "timp": acum}
+        # camerele pe jumătate reale se trimit întregi (interfața înlocuiește valorile camerei la fiecare mesaj)
+        trimis = self.ultimele[camera] if camera in self.setari.camere_simulate else mesaj
         await self.difuzeaza({"tip": "senzori", "camera": camera,
-                              "date": {k: v for k, v in mesaj.items() if k in CAMPURI_CAMERA_PUBLICE}})
-        self.in_fundal(self.viziune.mesaj_arduino(mesaj))
+                              "date": {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}})
+        if not simulat:  # viziunea (tracking, soneria) primește doar ce vine de la placă
+            self.in_fundal(self.viziune.mesaj_arduino(mesaj))
         if "curent" in mesaj and mesaj["curent"] != self.curent:
             await self._schimbare_curent(int(mesaj["curent"]))
         await self.distribuie(self.motor.analizeaza(mesaj))
@@ -427,7 +472,7 @@ class Nucleu:
         elif tip == "camera_stare":
             self.camera_video = ev
             await self.difuzeaza(ev)
-        elif tip in ("sonerie", "cere_miscare_cap", "clip_salvat", "miscare_camera"):
+        elif tip in ("sonerie", "prezenta_usa", "cere_miscare_cap", "clip_salvat", "miscare_camera"):
             await self.difuzeaza(ev)
         else:
             log.info("Eveniment de viziune necunoscut: %s", tip)

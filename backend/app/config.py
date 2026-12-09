@@ -48,8 +48,15 @@ class Setari:
     login_max_incercari: int
     login_blocare_min: int
     camere: tuple[str, ...]
+    camere_simulate: tuple[str, ...]
+    interfata_dir: Path
     telegram_bot_token: str
     telegram_chat_id: str
+
+
+def _cale(valoare: str) -> Path:
+    cale = Path(valoare)
+    return cale if cale.is_absolute() else (BACKEND_DIR / cale).resolve()
 
 
 def incarca_setari() -> Setari:
@@ -88,6 +95,13 @@ def incarca_setari() -> Setari:
             for c in os.getenv("CAMERE", "hol,living,bucatarie,baie,dormitor").split(",")
             if c.strip()
         ),
+        # Camere cu valori simulate pe lângă placa reală (ex. doar bucătăria e montată).
+        # Câmpurile pe care placa le măsoară deja în camera respectivă rămân cele reale.
+        camere_simulate=tuple(
+            c.strip() for c in os.getenv("CAMERE_SIMULATE", "").split(",") if c.strip()
+        ),
+        # Interfața Anei, construită (npm run build -> out/). Backend-ul o servește la "/".
+        interfata_dir=_cale(os.getenv("INTERFATA_DIR", "../interfata/out")),
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
     )
