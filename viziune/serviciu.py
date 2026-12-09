@@ -35,7 +35,8 @@ class Viziune:
         self.publica = Publicator()
         fernet = incarca_fernet()
         self.camera = Camera(config.LATIME, config.INALTIME)
-        self.rec = Recunoastere(config.DIR_MODELE, config.PRAG_RECUNOASTERE, config.PRAG_DETECTIE)
+        self.rec = Recunoastere(config.DIR_MODELE, config.PRAG_RECUNOASTERE, config.PRAG_DETECTIE,
+                                config.MODEL_RECUNOASTERE, config.PRAG_ARCFACE)
         self.baza = BazaFete(fernet, config.DIR_DATE / "fete.enc" if config.FETE_LOCAL else None)
         self.clipuri = Clipuri(config.DIR_CLIPURI, fernet, config.CLIP_SECUNDE, config.CLIP_FPS, config.RETENTIE_CLIP_ORE)
         self.urmarire = Urmarire(self.publica, config.VALABILITATE_IDENTIFICARE_S)
@@ -48,6 +49,8 @@ class Viziune:
         self.avatare = {}                 # id -> JPEG 96x96, DOAR în memorie (pas 4.8)
         self.sonerie_pana = 0.0
         self.sonerie_identificat = False
+        self.motiv_activare = "sonerie"   # sonerie | prezenta (senzorul de la usa)
+        self.ultima_fata = None           # pentru chenarele din fluxul video: {t, box, nume, scor, viu}
         self.inrolare_activa = threading.Event()
         self._ultim = {}                  # anti-repetare evenimente
         self.necunoscut_la_rand = 0
@@ -85,15 +88,31 @@ class Viziune:
             return
         if msg.get("sonerie") == 1:
             self.la_sonerie()
+        if msg.get("prezenta") == 1 and camera == config.LOCATIE_CAMERA:
+            self.la_prezenta()
         if msg.get("pir") == 1:
             self.urmarire.prezenta(camera)
             if camera == config.LOCATIE_CAMERA and self.intuneric:
                 self.cere_lumina("mișcare la intrare, e întuneric")
 
+    def la_prezenta(self) -> None:
+        """Senzorul de prezență de afară (Arduino S_PREZENTA): cineva stă în fața ușii.
+        Pornește singur camera și recunoașterea, ca la sonerie, fără să sune."""
+        if self._repetat("prezenta", 10):
+            return
+        self.sonerie_pana = time.time() + config.SONERIE_ACTIVA_S
+        self.sonerie_identificat = False
+        self.motiv_activare = "prezenta"
+        self.viv.reset()
+        self.publica({"tip": "prezenta_usa", "camera": config.LOCATIE_CAMERA, "stream": "/video/usa", "identificat": None})
+        if self.intuneric:
+            self.cere_lumina("cineva la ușă, e întuneric")
+
     def la_sonerie(self) -> None:
         """Pas 4.10: soneria pornește fluxul video și identificarea automată."""
         self.sonerie_pana = time.time() + config.SONERIE_ACTIVA_S
         self.sonerie_identificat = False
+        self.motiv_activare = "sonerie"
         self.viv.reset()
         self.publica({"tip": "sonerie", "stream": "/video/usa", "identificat": None})
         if self.intuneric:
@@ -145,9 +164,12 @@ class Viziune:
         if fata is None:
             self.viv.reset()
             self.necunoscut_la_rand = 0
+            self.ultima_fata = None
             return
         self.viv.adauga(fata)
         pid, nume, scor = potriveste(self.rec.embedding(cadru, fata), self.baza.copie(), self.rec.prag)
+        self.ultima_fata = {"t": time.time(), "box": [int(v) for v in fata[:4]], "nume": nume,
+                            "scor": round(scor, 2), "viu": self.viv.viu()}
 
         if pid is None:   # pas 4.7: față necunoscută
             self.necunoscut_la_rand += 1
@@ -172,7 +194,8 @@ class Viziune:
         self.urmarire.identificat(pid, nume, config.LOCATIE_CAMERA)
         if prima_la_sonerie:
             self.sonerie_identificat = True
-            self.publica({"tip": "sonerie", "stream": "/video/usa", "identificat": nume, "id": pid})
+            tip = "prezenta_usa" if self.motiv_activare == "prezenta" else "sonerie"
+            self.publica({"tip": tip, "stream": "/video/usa", "identificat": nume, "id": pid})
         # Final: backend-ul decide deschiderea ușii (roluri + jurnal de acces).
         # În dezvoltare (serial/simulator) o deschidem noi, ca să testăm tot lanțul.
         if config.SURSA_ARDUINO != "backend" and config.USA_AUTOMAT_DEV:
@@ -257,7 +280,24 @@ def _mjpeg(cadre_jpeg):
                + str(len(jpg)).encode() + b"\r\n\r\n" + jpg + b"\r\n")
 
 
-def _flux_live(sfarsit: float):
+def _deseneaza(cadru) -> None:
+    """Chenarul și numele peste fața recunoscută (doar în flux, nu se salvează nimic)."""
+    f = viz.ultima_fata
+    if not f or time.time() - f["t"] > 1.0:
+        return
+    x, y, w, h = f["box"]
+    if f["nume"] and f["viu"]:
+        culoare, text = (134, 172, 164), f"{f['nume']} ({f['scor']:.2f})"           # salvie: recunoscut
+    elif f["nume"]:
+        culoare, text = (100, 138, 166), f"{f['nume']}? intoarceti capul"            # tan: verific viata
+    else:
+        culoare, text = (40, 94, 235), f"necunoscut ({f['scor']:.2f})"               # portocaliu
+    cv2.rectangle(cadru, (x, y), (x + w, y + h), culoare, 2)
+    cv2.rectangle(cadru, (x, max(0, y - 26)), (x + max(w, 12 * len(text)), y), culoare, -1)
+    cv2.putText(cadru, text, (x + 4, max(16, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (34, 36, 37), 2, cv2.LINE_AA)
+
+
+def _flux_live(sfarsit: float, cutii: bool = False):
     ultim = -1
     while time.time() < sfarsit:
         cadru, nr = viz.camera.cadru()
@@ -265,6 +305,8 @@ def _flux_live(sfarsit: float):
             time.sleep(0.05)
             continue
         ultim = nr
+        if cutii:
+            _deseneaza(cadru)
         ok, jpg = cv2.imencode(".jpg", cadru, [cv2.IMWRITE_JPEG_QUALITY, 70])
         if ok:
             yield jpg.tobytes()
@@ -279,14 +321,16 @@ TIP_MJPEG = "multipart/x-mixed-replace; boundary=" + LIMITA_FLUX.decode()
 def stare():
     # fără date personale: doar dacă merge
     return {"camera": viz.camera.tip, "functioneaza": viz.camera.functioneaza(), "mod": viz.mod,
+            "model": viz.rec.model, "prag": viz.rec.prag,
             "intuneric": viz.intuneric, "fete_inrolate": len(viz.baza), "sursa_arduino": config.SURSA_ARDUINO}
 
 
 @app.get("/video/usa")
-def video_usa(token: str = Query("")):
+def video_usa(token: str = Query(""), cutii: int = Query(0)):
+    """cutii=1: chenarul și numele persoanei recunoscute desenate peste imagine."""
     date = _token(token, ROLURI_CAMERA)
     sfarsit = min(float(date.get("exp", 0)) or time.time() + 600, time.time() + 600)  # se oprește la expirarea token-ului
-    return StreamingResponse(_mjpeg(_flux_live(sfarsit)), media_type=TIP_MJPEG, headers=ANTET_PRIVAT)
+    return StreamingResponse(_mjpeg(_flux_live(sfarsit, bool(cutii))), media_type=TIP_MJPEG, headers=ANTET_PRIVAT)
 
 
 @app.get("/avatar/{pid}")
@@ -317,7 +361,7 @@ def clip(cid: str, token: str = Query("")):
 class Fata(BaseModel):
     id: int
     nume: str = Field(max_length=60)
-    embedding: str = Field(max_length=1000)
+    embedding: str = Field(max_length=4000)   # ArcFace: 512 float32 = 2732 caractere base64
 
 
 class CerereInrolare(BaseModel):
@@ -347,11 +391,22 @@ def intern_arduino(mesaj: dict, x_cheie_interna: str = Header("")):
 @app.post("/intern/fete")
 def intern_fete(fete: list[Fata], x_cheie_interna: str = Header("")):
     _intern(x_cheie_interna)
+    if config.FETE_LOCAL:
+        # Fețele stau în fișierul criptat de pe Pi (date/fete.enc): el e sursa adevărului.
+        # Altfel lista backend-ului (goală până la integrare) le-ar șterge la fiecare pornire.
+        return {"ok": True, "ignorat": "FETE_LOCAL=1", "fete": len(viz.baza)}
     try:
         viz.baza.inlocuieste_tot([f.model_dump() for f in fete])
     except ValueError as e:
         raise HTTPException(422, str(e))
     return {"ok": True, "fete": len(viz.baza)}
+
+
+@app.get("/intern/fete")
+def intern_lista_fete(x_cheie_interna: str = Header("")):
+    """Doar ID-urile persoanelor cu fața înrolată (fără nume, fără embedding-uri)."""
+    _intern(x_cheie_interna)
+    return {"ids": sorted(viz.baza.copie().keys()), "model": viz.rec.model}
 
 
 @app.delete("/intern/fete/{pid}")

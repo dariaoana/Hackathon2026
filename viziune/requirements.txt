@@ -1,7 +1,8 @@
 # Pe Raspberry Pi: python3 -m venv --system-site-packages .venv
-# (ca să vadă picamera2 instalat cu: sudo apt install python3-picamera2)
-numpy<2                         # picamera2 din apt e compilat pentru numpy 1.x
-opencv-python-headless>=4.8,<4.11   # YuNet 2023mar cere OpenCV >= 4.8
+# (ca sa vada picamera2 instalat cu: sudo apt install python3-picamera2).
+# NU fixati numpy<2: pe Raspberry Pi OS Trixie, picamera2 din apt foloseste numpy 2.
+opencv-python-headless>=4.10.0.84   # YuNet 2023mar cere OpenCV >= 4.8; 4.10.0.84+ merge cu numpy 2
+onnxruntime>=1.20                   # ArcFace (cel mai bun model de recunoastere pe Pi 4)
 fastapi>=0.110
 uvicorn>=0.29
 pydantic>=2

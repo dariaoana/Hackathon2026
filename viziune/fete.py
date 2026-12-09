@@ -1,5 +1,11 @@
-"""Detectarea (YuNet), recunoașterea (SFace), anti-spoofing și analiza imaginii.
-Pașii 4.2, 4.3, 4.8, 4.12, 4.13. Nicio imagine nu se scrie pe disc."""
+"""Detectarea (YuNet), recunoașterea (ArcFace sau SFace), anti-spoofing și analiza imaginii.
+Pașii 4.2, 4.3, 4.8, 4.12, 4.13. Nicio imagine nu se scrie pe disc.
+
+Recunoașterea:
+  - ArcFace (InsightFace, MobileFaceNet antrenat pe WebFace600K, 512 numere), prin
+    ONNX Runtime: cel mai precis model care rulează în timp real pe Raspberry Pi 4.
+  - SFace (OpenCV, 128 numere): rezervă, dacă ArcFace / onnxruntime lipsesc.
+Embedding-urile celor două modele NU se amestecă (dimensiuni diferite)."""
 import threading
 import time
 from collections import deque
@@ -9,6 +15,11 @@ import cv2
 import numpy as np
 
 MODEL_SFACE = "face_recognition_sface_2021dec.onnx"
+MODEL_ARCFACE = "w600k_mbf.onnx"   # din InsightFace buffalo_sc (descarca_modele.py)
+# Pozițiile standard ale celor 5 puncte în fața aliniată ArcFace (112x112), în ordinea
+# YuNet: ochiul drept, ochiul stâng, nasul, colțul drept și colțul stâng al gurii.
+SABLON_ARCFACE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
+                           [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float32)
 MODEL_YUNET_NOU = "face_detection_yunet_2023mar.onnx"   # OpenCV >= 4.8
 MODEL_YUNET_VECHI = "face_detection_yunet_2022mar.onnx"  # OpenCV 4.5.4 - 4.7
 
@@ -18,17 +29,36 @@ def versiune_opencv() -> tuple:
 
 
 class Recunoastere:
-    """YuNet + SFace. Un singur obiect, protejat cu lacăt (OpenCV DNN nu e thread-safe)."""
+    """YuNet + ArcFace (sau SFace). Un singur obiect, protejat cu lacăt."""
 
-    def __init__(self, dir_modele: Path, prag: float, prag_detectie: float):
+    def __init__(self, dir_modele: Path, prag: float, prag_detectie: float,
+                 model: str = "auto", prag_arcface: float = 0.35):
         yunet = MODEL_YUNET_NOU if versiune_opencv() >= (4, 8) else MODEL_YUNET_VECHI
-        for nume in (yunet, MODEL_SFACE):
-            if not (dir_modele / nume).exists():
-                raise FileNotFoundError(f"Lipsește {dir_modele / nume}. Rulează: python descarca_modele.py")
+        if not (dir_modele / yunet).exists():
+            raise FileNotFoundError(f"Lipsește {dir_modele / yunet}. Rulează: python descarca_modele.py")
         self._det = cv2.FaceDetectorYN.create(str(dir_modele / yunet), "", (320, 320), prag_detectie, 0.3, 5000)
-        self._rec = cv2.FaceRecognizerSF.create(str(dir_modele / MODEL_SFACE), "")
-        self.prag = prag
         self.lacat = threading.Lock()
+        self.model, self._arc, self._rec = "sface", None, None
+        if model in ("auto", "arcface") and (dir_modele / MODEL_ARCFACE).exists():
+            try:
+                import onnxruntime as ort
+
+                opt = ort.SessionOptions()
+                opt.intra_op_num_threads = 2   # Pi 4: 2 nuclee pentru recunoaștere, restul pentru sistem
+                self._arc = ort.InferenceSession(str(dir_modele / MODEL_ARCFACE), opt,
+                                                 providers=["CPUExecutionProvider"])
+                self._arc_intrare = self._arc.get_inputs()[0].name
+                self.model, self.prag = "arcface", prag_arcface
+            except Exception as e:  # onnxruntime lipsă sau model stricat -> SFace
+                print(f"[fete] ArcFace indisponibil ({e.__class__.__name__}: {e}); folosesc SFace")
+        elif model == "arcface":
+            print(f"[fete] lipsește {dir_modele / MODEL_ARCFACE}; folosesc SFace (rulează descarca_modele.py)")
+        if self.model == "sface":
+            if not (dir_modele / MODEL_SFACE).exists():
+                raise FileNotFoundError(f"Lipsește {dir_modele / MODEL_SFACE}. Rulează: python descarca_modele.py")
+            self._rec = cv2.FaceRecognizerSF.create(str(dir_modele / MODEL_SFACE), "")
+            self.prag = prag
+        self.dim = 512 if self.model == "arcface" else 128
 
     def detecteaza(self, cadru: np.ndarray) -> np.ndarray:
         """Rânduri: x, y, w, h, ochi_dr(x,y), ochi_st(x,y), nas(x,y), gură(2 puncte), scor."""
@@ -39,10 +69,18 @@ class Recunoastere:
         return np.empty((0, 15), np.float32) if fete is None else fete
 
     def embedding(self, cadru: np.ndarray, fata: np.ndarray) -> np.ndarray:
-        """128 de numere, normalizat. Din el NU se poate reconstrui fața (pas 4.6)."""
+        """512 (ArcFace) sau 128 (SFace) numere, normalizat. Din el NU se poate reconstrui fața (pas 4.6)."""
         with self.lacat:
-            aliniat = self._rec.alignCrop(cadru, fata)
-            e = self._rec.feature(aliniat).flatten().astype(np.float32)
+            if self._arc is not None:
+                puncte = np.asarray(fata[4:14], dtype=np.float32).reshape(5, 2)
+                m, _ = cv2.estimateAffinePartial2D(puncte, SABLON_ARCFACE, method=cv2.LMEDS)
+                aliniat = cv2.warpAffine(cadru, m, (112, 112), borderValue=0.0)
+                # preprocesarea InsightFace: RGB, (x - 127.5) / 127.5, NCHW
+                blob = cv2.dnn.blobFromImage(aliniat, 1.0 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
+                e = self._arc.run(None, {self._arc_intrare: blob})[0].flatten().astype(np.float32)
+            else:
+                aliniat = self._rec.alignCrop(cadru, fata)
+                e = self._rec.feature(aliniat).flatten().astype(np.float32)
         return e / (np.linalg.norm(e) + 1e-9)
 
 
@@ -57,6 +95,8 @@ def potriveste(e: np.ndarray, baza: dict, prag: float):
     id = None dacă nimeni nu trece pragul."""
     cel_mai_bun, scor_max = None, -1.0
     for pid, p in baza.items():
+        if p["emb"].shape != e.shape:      # înrolat cu celălalt model: nu se compară
+            continue
         scor = float(np.dot(e, p["emb"]))   # ambele normalizate -> cosinus
         if scor > scor_max:
             cel_mai_bun, scor_max = pid, scor
