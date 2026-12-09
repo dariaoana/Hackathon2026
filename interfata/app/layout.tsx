@@ -9,6 +9,8 @@ const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin']
 export const metadata: Metadata = {
   title: { default: 'Casa Sigura', template: '%s | Casa Sigura' },
   description: 'Panoul casei: starea camerelor, alerte, remindere, sonerie',
+  // fara oferta Google Translate: bara ei acoperea butoanele SOS / Deblocheaza
+  other: { google: 'notranslate' },
 };
 
 export const viewport: Viewport = {
@@ -22,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ro" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html lang="ro" translate="no" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full select-none bg-fond font-sans text-crem">
         <Aplicatie>{children}</Aplicatie>
       </body>
