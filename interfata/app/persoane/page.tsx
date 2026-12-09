@@ -4,11 +4,72 @@ import { useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
+import { Ecran } from '@/components/Ecran';
 import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
+/** "Scanare fata": camera de la usa face 8 cadre cu capul usor intors; pe Pi ramane doar
+ *  embedding-ul (512 numere ArcFace), criptat, in viziune/date/fete.enc. Nicio poza. */
+function ScanareFata({ l, onGata }: { l: Locatar; onGata: () => void }) {
+  const { stare, scaneazaFata } = useCasa();
+  const [acord, setAcord] = useState(false);
+  const [faza, setFaza] = useState<'start' | 'scanez' | 'gata'>('start');
+  const [rezultat, setRezultat] = useState<{ ok: boolean; mesaj: string } | null>(null);
+  const porneste = async () => {
+    setFaza('scanez');
+    setRezultat(await scaneazaFata(l.id, l.nume));
+    setFaza('gata');
+  };
+  return (
+    <Ecran eticheta="Scanare fata">
+      <Card className="w-full max-w-2xl p-4 sm:p-5">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Scanare fata: {l.nume}</h2>
+          {faza !== 'scanez' && <button type="button" onClick={onGata} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-piatra/60">✕</button>}
+        </div>
+        {!stare.viziune.disponibil ? (
+          <p className="mt-4 text-sm text-piatra/75">Scanarea merge doar pe ecranul casei, cu camera Raspberry Pi-ului.</p>
+        ) : (
+          <>
+            <div className="mx-auto mt-2 grid aspect-[4/3] h-[34vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/viziune/video?scanare=1" alt="Camera de la usa, imagine live" className="h-full w-full object-contain" />
+            </div>
+            {faza === 'start' && (
+              <>
+                <p className="mt-3 text-sm text-piatra/80">
+                  {l.nume} sta singur in fata camerei, cu lumina pe fata. In timpul scanarii (cel mult 25 s)
+                  intoarce usor capul stanga-dreapta. Se pastreaza doar 512 numere criptate, nicio poza.
+                </p>
+                <label className="mt-3 flex items-start gap-3 rounded-xl bg-fond/50 p-3 text-xs text-piatra/80">
+                  <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#a4ac86]" checked={acord} onChange={(e) => setAcord(e.target.checked)} />
+                  {l.nume} isi da acordul (GDPR) pentru recunoasterea faciala in aceasta casa si poate cere oricand stergerea.
+                </label>
+                <button type="button" className={`${btnPrimar} mt-3 w-full`} disabled={!acord} onClick={porneste}>Porneste scanarea</button>
+              </>
+            )}
+            {faza === 'scanez' && <p className="mt-3 animate-pulse text-center text-base text-nisip">Scanez... priviti camera si intoarceti usor capul.</p>}
+            {faza === 'gata' && rezultat && (
+              <>
+                <p className={`mt-3 text-sm ${rezultat.ok ? 'text-salvie-deschis' : 'text-accent'}`}>{rezultat.mesaj}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {!rezultat.ok && <button type="button" className={btnPrimar} onClick={porneste}>Incearca din nou</button>}
+                  <button type="button" className={btnSecundar} onClick={onGata}>Gata</button>
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </Card>
+    </Ecran>
+  );
+}
+
 function CardPersoana({ l }: { l: Locatar }) {
-  const { sesiune, stare, stergeLocatar } = useCasa();
+  const { sesiune, stare, stergeLocatar, stergeFata } = useCasa();
   const [confirm, setConfirm] = useState(false);
+  const [scanare, setScanare] = useState(false);
+  // fata inregistrata: dupa serviciul de viziune de pe Pi (pe laptop: datele demo)
+  const areFata = stare.viziune.disponibil ? stare.viziune.ids.includes(l.id) : l.fata;
   // datele medicale si contactul: doar persoana insasi si administratorul
   const vedeMedical = sesiune?.rol === 'admin' || sesiune?.id === l.id;
   const camera = stare.persoane[l.id]?.camera;
@@ -20,7 +81,7 @@ function CardPersoana({ l }: { l: Locatar }) {
           <span className="block font-semibold">{l.nume}{l.varsta ? <span className="font-normal text-piatra/60">, {l.varsta} ani</span> : null}</span>
           <span className="text-xs text-piatra/60">{l.rol}{camera ? ` · acum in ${NUME_CAMERA[camera].toLowerCase()}` : ''}</span>
         </div>
-        {l.fata && <Pill ton="ok">fata inregistrata</Pill>}
+        {areFata ? <Pill ton="ok">fata inregistrata</Pill> : <Pill ton="gri">fara fata</Pill>}
       </div>
       {l.categorii.length > 0 && (
         <div className="flex flex-wrap gap-1.5">{l.categorii.map((c) => <Pill key={c} ton="atentie">{CATEGORII[c] ?? c}</Pill>)}</div>
@@ -33,6 +94,15 @@ function CardPersoana({ l }: { l: Locatar }) {
       ) : (
         <p className="text-xs text-piatra/45">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
       )}
+      {vedeMedical && (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btnSecundar} onClick={() => setScanare(true)}>{areFata ? 'Rescanare fata' : 'Scanare fata'}</button>
+          {areFata && stare.viziune.disponibil && (
+            <button type="button" className={btnSecundar} onClick={() => void stergeFata(l.id)}>Sterge fata</button>
+          )}
+        </div>
+      )}
+      {scanare && <ScanareFata l={l} onGata={() => setScanare(false)} />}
       {vedeMedical && (
         confirm ? (
           <div className="grid grid-cols-2 gap-2">

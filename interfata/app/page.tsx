@@ -10,7 +10,7 @@ import PanouLateral from '@/components/PanouLateral';
 import { Card, StatCard } from '@/components/ui';
 
 export default function Acasa() {
-  const { stare, acum, sesiune } = useCasa();
+  const { stare, acum, sesiune, deschideCameraUsa } = useCasa();
   const [selectata, setSelectata] = useState<CameraId | null>(null);
 
   const camere = CAMERE.map((c) => stare.camere[c]);
@@ -53,6 +53,7 @@ export default function Acasa() {
               onSelect={(id) => setSelectata((s) => (s === id ? null : id))}
               arataValori={valori}
               lumini={Object.fromEntries(CAMERE.map((c) => [c, luminaPornita(stare.sistem, c)]))}
+              onCameraUsa={deschideCameraUsa}
             />
           </div>
         </Card>

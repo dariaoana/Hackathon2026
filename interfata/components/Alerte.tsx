@@ -5,7 +5,7 @@ import { useCasa } from '@/lib/casa';
 import { instructiuni, TITLU } from '@/lib/instructiuni';
 import { spune } from '@/lib/voce';
 import { NUME_CAMERA, type Alerta } from '@/lib/tipuri';
-import { Ecran } from './ui';
+import { Ecran } from './Ecran';
 
 const REPETA_MS = 20_000;
 

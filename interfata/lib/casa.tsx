@@ -45,6 +45,10 @@ interface Context {
   planB: () => void;
   inchideSonerie: () => void;
   inchideRaport: () => void;
+  // camera de la usa (serviciul de viziune de pe Pi)
+  deschideCameraUsa: () => void;
+  scaneazaFata: (id: number, nume: string) => Promise<{ ok: boolean; mesaj: string }>;
+  stergeFata: (id: number) => Promise<boolean>;
   // remindere / to-do
   remindere: Reminder[];
   sunaAcum: Reminder[];
@@ -134,6 +138,38 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       setJurnal(lantRef.current);
     });
   }, []);
+
+  // Camera de la usa: serviciul de viziune de pe Pi, prin puntea serverului interfetei (/viziune/*).
+  // Merge doar pe ecranul Pi-ului; pe laptop / telefon rutele lipsesc sau raspund 403.
+  const actualizeazaViziune = useCallback(async () => {
+    try {
+      const [st, fe] = await Promise.all([fetch('/viziune/stare'), fetch('/viziune/fete')]);
+      if (!st.ok) throw new Error('fara viziune');
+      const s = await st.json();
+      const f = fe.ok ? await fe.json() : { ids: [] };
+      dispatch({ tip: 'viziune', v: { disponibil: true, model: s.model, functioneaza: s.functioneaza, ids: f.ids ?? [] } });
+      return true;
+    } catch {
+      dispatch({ tip: 'viziune', v: { disponibil: false, ids: [] } });
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let oprit = false;
+    const verifica = async () => {
+      const ok = await actualizeazaViziune();
+      if (ok && !es && !oprit) {
+        es = new EventSource('/viziune/evenimente');
+        es.onmessage = (e) => { try { primeste(JSON.parse(e.data)); } catch { /* ignorat */ } };
+        es.onerror = () => { es?.close(); es = null; };   // se reconecteaza la urmatoarea verificare
+      }
+    };
+    void verifica();
+    const t = setInterval(verifica, 15_000);
+    return () => { oprit = true; clearInterval(t); es?.close(); };
+  }, [actualizeazaViziune, primeste]);
 
   // ?simulator in adresa: demo chiar si pe build-ul pentru Pi
   useEffect(() => {
@@ -268,6 +304,11 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     stare, acum, sesiune, fereastra, deschide, deblocheaza, comanda, confirma, ajutor,
     blocheaza: () => setSesiune(null),
     scenariu: (s) => {
+      if (s === 'usa' && stare.viziune.disponibil) {
+        // camera reala: simulam doar senzorul de prezenta (placeholder pe Arduino)
+        void fetch('/viziune/prezenta', { method: 'POST' });
+        return;
+      }
       if (s === 'reminder') {
         const d = new Date();
         const ora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -277,6 +318,30 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     planB: () => { setSimulat(true); setTimeout(() => sim.current?.ruleaza('complet'), 500); },
     inchideSonerie: () => dispatch({ tip: 'inchide_sonerie' }),
     inchideRaport: () => dispatch({ tip: 'inchide_raport' }),
+    deschideCameraUsa: () => dispatch({ tip: 'camera_usa', acum: Date.now() }),
+    scaneazaFata: async (id, nume) => {
+      try {
+        const r = await fetch('/viziune/inrolare', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, nume, consimtamant: true }),
+        });
+        const d = await r.json().catch(() => ({}));
+        await actualizeazaViziune();
+        if (r.ok) {
+          scrieJurnal(`Fata scanata: ${nume}`);
+          return { ok: true, mesaj: `Fata lui ${nume} a fost salvata (${d.poze_folosite ?? 8} cadre), criptat, doar pe Raspberry Pi.` };
+        }
+        return { ok: false, mesaj: String(d.detail ?? 'Scanarea nu a reusit.') };
+      } catch {
+        return { ok: false, mesaj: 'Camera de la usa nu raspunde (merge doar pe ecranul casei).' };
+      }
+    },
+    stergeFata: async (id) => {
+      const r = await fetch(`/viziune/sterge/${id}`, { method: 'POST' }).catch(() => null);
+      await actualizeazaViziune();
+      if (r?.ok) scrieJurnal(`Fata stearsa: persoana ${id}`);
+      return Boolean(r?.ok);
+    },
     remindere, sunaAcum,
     adaugaReminder: (r) => modifica((l) => [...l, { ...r, id: idNou(), facutLa: null, amanatPana: null }]),
     bifeaza: (id, facut) => modifica((l) => l.map((r) => (r.id === id ? { ...r, facutLa: facut ? Date.now() : null, amanatPana: null } : r))),
@@ -291,11 +356,13 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     stergeLocatar: (id) => {
       setLocatari((v) => v.filter((x) => x.id !== id));
+      // dreptul de a fi uitat: si fata (embedding-ul criptat de pe Pi)
+      if (stare.viziune.disponibil) void fetch(`/viziune/sterge/${id}`, { method: 'POST' }).then(() => actualizeazaViziune());
       if (sim.current) scrieJurnal(`Date sterse (dreptul de a fi uitat): persoana ${id}`);
       else void cerere('POST', `locatari/${id}/sterge`, {}, sesRef.current?.token);
     },
     jurnal,
-  }), [stare, acum, sesiune, fereastra, deblocheaza, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal]);
+  }), [stare, acum, sesiune, fereastra, deblocheaza, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }
