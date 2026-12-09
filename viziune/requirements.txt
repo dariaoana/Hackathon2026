@@ -1,0 +1,11 @@
+# Pe Raspberry Pi: python3 -m venv --system-site-packages .venv
+# (ca să vadă picamera2 instalat cu: sudo apt install python3-picamera2)
+numpy<2                         # picamera2 din apt e compilat pentru numpy 1.x
+opencv-python-headless>=4.8,<4.11   # YuNet 2023mar cere OpenCV >= 4.8
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2
+cryptography>=42
+python-jose[cryptography]>=3.3
+requests>=2.31
+pyserial>=3.5

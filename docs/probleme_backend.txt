@@ -1,0 +1,100 @@
+PROBLEME DE INTEGRARE PENTRU BACKEND (ramura feature/docs-contracte / feature/backend-serial)
+Verificat pe: algoritm/, arduino/, viziune/ de pe ramura "algoritm". Sursa de adevar pentru
+protocol: docs/protocol_arduino_pi.md (si docs/protocol_viziune.md pentru viziune).
+
+--------------------------------------------------------------------------------
+1. CRITIC - reset in bucla al Arduino pe baterie
+--------------------------------------------------------------------------------
+backend/app/serial_arduino.py: CititorSerial are tacere_maxima=10 s si reconecteaza
+cand nu vine nimic. Deschiderea portului RESETEAZA Arduino (DTR).
+Arduino trimite la 2 s (normal), la 10 s (standby, pe baterie) si la 30 s (critic).
+In standby 10 s ~ limita, in critic 30 s > 10 s => backend-ul reseteaza placa mereu,
+chiar in pana de curent. In mod autonom (Pi cazut) nu conteaza, dar Pi-ul oricum
+trebuie sa ramana in viata doar ~45 s dupa caderea curentului.
+Solutie: tacere_maxima >= 45 s (sau in functie de campul "mod" din mesajul "sistem").
+Mai bine: dupa reconectare nu retrimite STARE inainte de 2 s (Arduino se reseteaza).
+
+--------------------------------------------------------------------------------
+2. IMPORTANT - ce se trimite in motorul de reguli
+--------------------------------------------------------------------------------
+backend/app/stare.py trateaza "orice mesaj fara tip + cu camera" ca citire. Corect.
+Dar motorul (algoritm.MotorReguli.analizeaza) primeste acum si mesaje cu "tip":
+  - tip="sistem": se folosesc doar "curent" si "baterie" (baterie -1 = necunoscut,
+    ignorat); restul ignorat.
+  - config, ack, pornire, log, log_sfarsit, config_gresita: ignorate.
+Recomandat: apelati analizeaza() pentru citirile de camera SI pentru "sistem" (ca sa
+afle pana de curent). Restul tipurilor nu trebuie trimise.
+Camerele pot trimite {"camera":"baie","economie":1,"curent":1}: senzorii camerei sunt
+opriti intentionat (baterie / Pi cazut). Nu e eroare, nu se afiseaza gri/defect.
+
+--------------------------------------------------------------------------------
+3. IMPORTANT - docs/protocol.md este invechit
+--------------------------------------------------------------------------------
+docs/protocol.md si backend/simulator/arduino_fals.py descriu evenimente care NU exista
+in firmware: {"tip":"eveniment","ev":"ALARMA_GAZ"...}, CURENT_OFF/ON, SONERIE.
+Firmware-ul real trimite: mesaje de camera (cu "alarma":1, "sonerie":1, "usa"),
+"sistem" (curent, baterie, mod, autonom, pi, esp, alarma, erori, relee...), "config",
+"pornire", "ack" (cu "sursa":"pi"|"esp"), "log"/"log_sfarsit".
+Alarma de gaz => in "sistem" campul "alarma":"gaz" si in camera "alarma":1.
+Pana de curent => "curent":0 (nu exista eveniment CURENT_OFF).
+Ack-ul are "motiv" (nu "eroare") si "ok":0/1. Ignorati ack cu "sursa":"esp".
+De refacut: arduino_fals.py ca sa emita formatul real, altfel testele trec pe un
+protocol care nu exista.
+
+--------------------------------------------------------------------------------
+4. Comenzi Pi -> Arduino
+--------------------------------------------------------------------------------
+- Releele: 1 = ventilator, 2 = lumini, 3 = Pi/display (REFUZAT), 4 = electrovalva.
+  Motorul trimite acum RELEU:1:ON/OFF pentru ventilator si RELEU:2:CLIPESTE / :OFF
+  pentru lumini (alerte vizuale). Backend-ul doar retransmite textul comenzii.
+- Comenzile pot fi trimise fara CRC (sunt acceptate). Terminator "\n".
+- ack cu ok:0 trebuie retrimis o data dupa 1 s daca lipseste (se pierd caractere in
+  timpul citirii DHT). Motive: alarma_locala_activa, standby, autonom, fara_buzzer,
+  fara_usa, fara_lumina, releu_inexistent, apa_detectata, format, necunoscuta, crc.
+- BUZZER nu e montat acum: BUZZER:ON primeste ok:0 "fara_buzzer". Nu e eroare grava.
+- Dupa ce deschideti portul, asteptati 2 s inainte de comenzi (Arduino se reseteaza).
+- Trimiteti HEARTBEAT la 5 s. Fara el, dupa 15 s Arduino trece in MOD AUTONOM:
+  opreste PIR, MQ-135, FSR pat, usa, sonerie, lumini; ESP porneste pagina de urgenta.
+  Cand HEARTBEAT revine, totul porneste la loc.
+
+--------------------------------------------------------------------------------
+5. Port serial
+--------------------------------------------------------------------------------
+backend/.env.example are /dev/ttyACM0. Placa are cip CH340 => de obicei /dev/ttyUSB0.
+Un singur program poate deschide portul: viziunea (SURSA_ARDUINO=serial) si backend-ul
+nu pot rula impreuna. In varianta finala viziunea foloseste SURSA_ARDUINO=backend.
+
+--------------------------------------------------------------------------------
+6. Viziune <-> backend: contracte diferite
+--------------------------------------------------------------------------------
+docs/integrare.md (backend)             viziune/ (implementat, docs/protocol_viziune.md)
+  port 8100                               127.0.0.1:8001
+  INTERN_TOKEN, X-Intern-Token            CHEIE_INTERNA, X-Cheie-Interna
+  GET /recunoaste, POST /inregistreaza    POST /intern/verifica, POST /intern/inrolare
+  GET/POST /intern/fete (embedding lista) POST /intern/fete [{id,nume,embedding base64}]
+  POST /intern/sonerie                    evenimentele vin la POST {BACKEND_URL}/intern/viziune
+Backend-ul trebuie sa implementeze /intern/viziune si sa trimita mesajele Arduino la
+POST /intern/arduino (vezi docs/protocol_viziune.md). Si JWT_SECRET trebuie comun.
+
+--------------------------------------------------------------------------------
+7. Interfata motorului (docs/integrare.md vs cod)
+--------------------------------------------------------------------------------
+Contractul: MotorReguli.proceseaza(mesaj, acum) -> {"alerte":[...],"localizari":[...]}.
+Implementat (algoritm/README.md): analizeaza(citire), tick(), actualizeaza_persoana(id,
+camera), eveniment_usa(), confirma(id), cere_ajutor(), seteaza_locatari(); intorc o LISTA
+de mesaje cu "tip": alerta, alerta_rezolvata, alerta_confirmata, stare_camera,
+escaladare, comanda. Nivelurile sunt info/atentie/urgenta (nu "avertizare").
+Categorii implementate: varstnic, imobilizat, copil, mobilitate_redusa, astm, cardiac,
+deficiente_auz, dementa (nu "adult"/"dizabilitate").
+Motorul foloseste threading.RLock si logging (contractul cerea fara fire/I/O); nu face
+I/O de retea sau fisiere si e sigur din mai multe fire. Se accepta ca exceptie.
+"comanda" => serial; "escaladare" => contact de urgenta; restul => WebSocket.
+
+--------------------------------------------------------------------------------
+8. De verificat pe Raspberry Pi 4
+--------------------------------------------------------------------------------
+- viziune/requirements.txt fixeaza numpy<2; backend-ul tinteste Python 3.13 (Trixie).
+  numpy 1.x nu are wheel pentru 3.13 => pip poate incerca sa compileze pe Pi (lent/esec).
+  Rulati "pip install -r requirements.txt" pe Pi din timp.
+- Venv separat pentru viziune (OpenCV) si pentru backend.
+- CRC-8 (poly 0x07, init 0): identic in firmware, backend si viziune. OK.

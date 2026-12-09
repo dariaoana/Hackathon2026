@@ -227,6 +227,16 @@ class MotorReguli:
             self.statistici["citiri"] += 1
             if locatari_prezenti is not None:
                 self._sincronizeaza(locatari_prezenti, acum)
+            tip = citire.get("tip")
+            if tip is not None:
+                # Mesajele de control ale Arduino (sistem, config, ack, log, pornire...)
+                # nu sunt citiri de cameră. Din "sistem" folosim doar curentul și bateria.
+                if tip == "sistem":
+                    self._sistem(citire, acum)
+                    self._temporale(acum)
+                    return self._scoate()
+                self.statistici["citiri"] -= 1
+                return []
             self._sistem(citire, acum)
             for c in desparte_citire(citire):
                 self._citire_camera(c, acum)
@@ -357,7 +367,8 @@ class MotorReguli:
                 mesaj="Pană de curent – sistemul merge pe baterie (mod standby)."),
                 acum, n_rez=1)
         b = c.get("baterie")
-        if isinstance(b, (int, float)) and not isinstance(b, bool):
+        # -1 = bateria nu e măsurată încă (firmware): nu e „baterie critică”
+        if isinstance(b, (int, float)) and not isinstance(b, bool) and b >= 0:
             self._evalueaza("baterie", b < self.cfg.baterie_critica, True, lambda: dict(
                 regula="baterie_critica", puncte=PUNCTE["baterie_critica"], camera=None,
                 mesaj=f"Baterie critică ({b:.0f}%) – doar alarma de gaz/CO rămâne activă."),
