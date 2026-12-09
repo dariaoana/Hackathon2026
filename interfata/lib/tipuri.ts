@@ -59,7 +59,8 @@ export interface Sistem {
   curent: boolean;
   baterie: number;          // -1 = necunoscut
   mod: 'normal' | 'standby' | 'critic';
-  relee: string;            // "0-1-": 1 ventilator, 2 lumini, 3 Pi, 4 valva
+  relee: string;            // "0-1-": 1 ventilator, 2 lumini (toata casa), 3 Pi, 4 valva
+  lumini: string;           // pe camere, in ordinea CAMERE: "01---" ('-' = lumina nemontata)
   alarma: string;
 }
 

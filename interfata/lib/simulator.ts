@@ -31,7 +31,8 @@ export class Simulator {
   private gaz = 165;
   private eroare: CameraId | null = null;
   private curent = true;
-  private relee = ['0', '0', '1', '1']; // ventilator, lumini, Pi, valva
+  private relee = ['0', '0', '1', '1']; // ceruta: ventilator, lumini, Pi, valva
+  private lumini: Record<CameraId, boolean> = { hol: false, living: false, bucatarie: false, baie: false, dormitor: false };
   private pas = 0;
   private active = new Map<string, number>(); // regula -> id alerta
 
@@ -54,7 +55,10 @@ export class Simulator {
   private trimiteSistem() {
     this.emite({
       tip: 'sistem', curent: this.curent ? 1 : 0, baterie: this.curent ? -1 : 78,
-      mod: this.curent ? 'normal' : 'standby', relee: this.relee.join(''),
+      mod: this.curent ? 'normal' : 'standby',
+      // ca pe Arduino: pe baterie luminile si electrovalva sunt oprite (starea REALA a releelor)
+      relee: this.relee.map((r, i) => (!this.curent && (i === 1 || i === 3) ? '0' : r)).join(''),
+      lumini: CAMERE.map((c) => (this.curent && this.lumini[c] ? '1' : '0')).join(''),
       alarma: this.gaz > 330 ? 'gaz' : '',
     });
   }
@@ -118,6 +122,13 @@ export class Simulator {
       if (i !== 2) this.relee[i] = r[2] === 'OFF' ? '0' : '1';
       this.trimiteSistem();
     }
+    const l = /^LUMINA:([A-Z]+):(ON|OFF)$/.exec(cmd);
+    if (l) {
+      const c = l[1].toLowerCase() as CameraId;
+      if (!CAMERE.includes(c) || (!this.curent && l[2] === 'ON')) return; // pe baterie: refuzat
+      this.lumini[c] = l[2] === 'ON';
+      this.trimiteSistem();
+    }
     if (cmd === 'USA:DESCHIDE') this.emite({ camera: 'hol', usa: 1, curent: 1 });
   }
 
@@ -173,6 +184,9 @@ export class Simulator {
         break;
       case 'curent': {
         this.curent = false;
+        // ca pe Arduino: luminile se sting si raman stinse la revenire
+        for (const c of CAMERE) this.lumini[c] = false;
+        this.relee[1] = '0';
         const start = Date.now();
         this.ridica('pana_curent', 'atentie', null, 'Pana de curent – sistemul merge pe baterie (mod standby).', 35);
         this.trimiteSistem();

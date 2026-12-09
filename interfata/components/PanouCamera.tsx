@@ -1,7 +1,7 @@
 'use client';
 
 import { useCasa } from '@/lib/casa';
-import { culoareCamera, releuMontat, releuPornit } from '@/lib/stare';
+import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
 import { NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
 import { Card, Pill, Sparkline, Toggle, btnSecundar } from './ui';
 
@@ -79,10 +79,13 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
           </p>
 
           <ul className="mt-3 space-y-1 border-t border-crem/[.07] pt-3">
-            {releuMontat(relee, RELEU.lumini) && (
+            {luminaMontata(stare.sistem, id) && (
               <li className="flex items-center justify-between px-1">
-                <span className="text-sm">Lumini</span>
-                <Toggle pornit={releuPornit(relee, RELEU.lumini)} label="Lumini" dezactivat={!curent} onClick={() => comuta(RELEU.lumini)} />
+                <span className="text-sm">Lumina {NUME_CAMERA[id].toLowerCase()}{!curent && <span className="ml-2 text-xs text-piatra/55">oprita (baterie)</span>}</span>
+                <Toggle
+                  pornit={luminaPornita(stare.sistem, id)} label={`Lumina ${NUME_CAMERA[id]}`} dezactivat={!curent}
+                  onClick={() => comanda(`LUMINA:${id.toUpperCase()}:${luminaPornita(stare.sistem, id) ? 'OFF' : 'ON'}`)}
+                />
               </li>
             )}
             {id === 'bucatarie' && releuMontat(relee, RELEU.ventilator) && (
