@@ -1,0 +1,102 @@
+# Arduino - Persoana 1
+
+Placa: **Arduino Mega 2560 + ESP8266 (ESP-12S)** pe aceeași placă.
+
+```
+arduino/casa_arduino/   firmware-ul Mega: senzori, alarmă locală, relee, jurnal
+    config.h            TABELUL DE SENZORI + pini, praguri, timpi (tot ce se reglează)
+arduino/casa_esp/       firmware-ul ESP8266: pagina web de urgență
+    secrets.h           parola Wi-Fi și parola paginii (NU se urcă pe GitHub)
+arduino/test_serial.py  tester: verifică CRC/seq, trimite HEARTBEAT
+docs/pini.txt           pini, comutatoare DIP, cablaj, LED de stare
+docs/protocol_arduino_pi.md   ce trimite / primește Arduino (îl dai Persoanei 2)
+```
+
+## Ce face fiecare parte
+
+| Când | Ce merge |
+|---|---|
+| Totul funcționează | Mega → Pi: date la 2 s; Pi → interfața principală. Pagina ESP nu arată nimic. |
+| **Cade Pi-ul** | Mega continuă alarma locală. După 15 s fără HEARTBEAT, ESP-ul pornește **pagina de urgență**: starea camerelor public, iar cu parolă valorile și butonul de ventilator. |
+| Cade și Wi-Fi-ul | ESP-ul face rețeaua lui, **CasaSigura-Urgenta** → http://192.168.4.1 |
+| Cade Mega | ESP-ul afișează „SENZORII NU RĂSPUND”; watchdog-ul resetează Mega în 4 s. |
+| Cade curentul | Mega trece în standby (după ce montați UPS-ul). Placa e pe baterie, deci și pagina de urgență merge. |
+
+## Instalare și încărcare
+
+1. Arduino IDE → Library Manager: **DHT sensor library** (Adafruit), **Adafruit Unified
+   Sensor**, **Servo**. Board Manager: **esp8266** (URL:
+   `https://arduino.esp8266.com/stable/package_esp8266com_index.json`).
+2. **Mega:** DIP 1–4 ON, placa „Arduino Mega or Mega 2560”, deschizi
+   `casa_arduino.ino` → Upload.
+3. **ESP:**
+   1. Completează `casa_esp/secrets.h`: Wi-Fi-ul casei și **parole noi**.
+   2. Pune DIP 5, 6, 7 ON, restul OFF.
+   3. Alege placa „Generic ESP8266 Module”, Flash Size 4MB.
+   4. Deschizi `casa_esp.ino` → Upload.
+   5. Pune înapoi DIP 1–4 ON, restul OFF, și apasă RESET.
+4. Serial Monitor (115200, „Newline”) pe Mega: vezi mesajele și poți scrie comenzi
+   (`STARE`, `RELEU:1:ON`).
+
+Compilat și verificat: Mega 9% flash / 34% RAM, ESP 28% flash / 38% RAM.
+
+## Primul lucru de verificat pe placa voastră
+
+În `config.h`, tabelul `SENZORI`, rândurile „MONTATE ACUM”:
+
+- **pinii reali** la care ați legat DHT-ul, MQ-2 și PIR-ul;
+- DHT **albastru** = `S_DHT11`, alb = `S_DHT22`;
+- în ce cameră e fiecare. Acum: DHT în living, gaz în bucătărie, PIR în baie;
+- releul: dacă se aude „clic” invers față de ce aștepți, `RELEU_ACTIV_LOW = false`.
+
+La pornire, linia `config` arată ce e montat, iar `config_gresita` arată pinii folosiți
+de două ori.
+
+## Cum adaugi un senzor nou
+
+Îl legi, apoi în `config.h` schimbi `false` → `true` pe rândul lui (și pinul, dacă e
+altul). Nimic altceva. Interfața și pagina ESP îl preiau automat. Pentru redundanță,
+adaugi încă un rând de același tip în aceeași cameră.
+
+## Testele de acceptare
+
+- [ ] **Pi deconectat + brichetă NEAPRINSĂ lângă MQ-2** → ventilatorul pornește și LED-ul
+  13 clipește foarte repede.
+- [ ] **Pi deconectat** → după 15 s, pagina http://casa-urgenta.local (sau IP-ul ESP-ului)
+  arată „Mod de urgență”. Cu Pi-ul conectat, aceeași pagină nu arată nicio dată.
+- [ ] **Routerul oprit** → după 30 s apare rețeaua `CasaSigura-Urgenta` → http://192.168.4.1
+- [ ] **Firul de date DHT scos** → după ~6 s, `"eroare":"dht"` în living și LED-ul 13 face
+  clipiri duble.
+- [ ] **Fir MQ-2 scos** (cu pulldown 100k) → după 5 s, `"eroare":"mq2"`.
+- [ ] **Pagina de detalii** cere parolă; după 5 parole greșite se blochează 5 minute.
+- [ ] **`python test_serial.py PORT --fara-heartbeat`** → `pi=0`, alarma de gaz merge în
+  continuare.
+- [ ] După UPS: **alimentatorul scos** → nu apare o linie nouă `pornire`; apare
+  `mod: standby`.
+
+## Pentru juriu
+
+- **„Ce se întâmplă dacă pică Pi-ul?”**
+  - Alarma rulează pe Mega, independent de Pi.
+  - ESP-ul de pe aceeași placă preia automat o pagină web minimă, fără JavaScript și
+    fără date personale în partea publică.
+  - Merge chiar și fără router, prin rețeaua proprie a ESP-ului.
+- **Scalabil:** un senzor nou = un rând în tabel. Codul nu se modifică.
+- **Redundant:**
+  - se pot pune mai mulți senzori pe cameră;
+  - Mega, ESP-ul și Pi-ul se supraveghează reciproc (HEARTBEAT, PING, timeout);
+  - watchdog hardware;
+  - calibrarea se păstrează în EEPROM.
+- **Securitatea paginii de urgență:**
+  - e activă doar cât timp Pi-ul e căzut;
+  - valorile se văd doar cu parolă, cu blocare după 5 încercări greșite;
+  - comanda are token anti-CSRF;
+  - ESP-ul poate comanda doar ventilatorul, și numai cât timp Pi-ul e căzut. Regula e
+    verificată și de Mega.
+- **Limite spuse onest:**
+  - pagina de urgență e HTTP, nu HTTPS. Pe ESP8266 un server HTTPS e prea greu.
+    Traficul e protejat doar de criptarea WPA2 a rețelei Wi-Fi.
+  - nu avem încă buzzer, deci cu Pi-ul căzut alarma se vede (ventilator, LED, pagină),
+    dar nu se aude.
+  - MQ-7 lipsește, așa că nu detectăm încă monoxidul de carbon. Locul lui e rezervat în
+    tabel.

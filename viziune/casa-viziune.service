@@ -1,0 +1,18 @@
+# systemd (pas 2.19): sudo cp casa-viziune.service /etc/systemd/system/
+#                      sudo systemctl enable --now casa-viziune
+# Schimbă User și căile dacă utilizatorul vostru nu e "casa".
+[Unit]
+Description=Casa sigura - viziune (camera, recunoastere faciala, sonerie)
+After=network.target
+
+[Service]
+User=casa
+WorkingDirectory=/home/casa/casa/viziune
+ExecStart=/home/casa/casa/viziune/.venv/bin/python serviciu.py
+Restart=always
+RestartSec=3
+# camera CSI
+SupplementaryGroups=video
+
+[Install]
+WantedBy=multi-user.target

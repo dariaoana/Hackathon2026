@@ -1,0 +1,114 @@
+====================================================================
+  PINI ȘI CABLAJ - Arduino Mega 2560 + ESP8266 (ESP-12S) pe aceeași placă
+  Sursa de adevăr: arduino/casa_arduino/config.h (tabelul SENZORI)
+====================================================================
+
+--------------------------------------------------------------------
+COMUTATOARELE DIP DE PE PLACĂ (cele 8 comutatoare de lângă ESP)
+--------------------------------------------------------------------
+ Ce faci                                  | 1   2   3   4   5   6   7   8
+------------------------------------------|--------------------------------
+ FUNCȚIONARE NORMALĂ (Mega<->Pi + ESP)    | ON  ON  ON  ON  OFF OFF OFF OFF
+ Upload pe Mega (casa_arduino)            | ON  ON  ON  ON  OFF OFF OFF OFF  (merge și așa)
+ Upload pe ESP (casa_esp)                 | OFF OFF OFF OFF ON  ON  ON  OFF
+ Serial Monitor direct pe ESP (depanare)  | OFF OFF OFF OFF ON  ON  OFF OFF
+
+ Comutatorul glisant "RXD3/TXD3 - RXD0/TXD0" -> pe RXD3/TXD3.
+ După upload pe ESP: revii la 1-4 ON și apeși RESET.
+ Pinii 14 și 15 (Serial3) sunt ai ESP-ului: nu lega nimic pe ei.
+ Pinii 0 și 1 sunt ai USB-ului către Pi: nu lega nimic pe ei.
+
+--------------------------------------------------------------------
+MONTAT ACUM (pune pinii reali în config.h dacă i-ați legat altfel)
+--------------------------------------------------------------------
+ Ce                          | Pin | Cameră     | Note
+-----------------------------|-----|------------|---------------------------------
+ DHT (temp + umiditate)      | D4  | living     | albastru = DHT11 -> schimbă în config.h
+ MQ-2 (gaz, ieșirea AO)      | A0  | bucatarie  | + rezistență 100k de la A0 la GND
+ PIR (mișcare)               | D43 | baie       | detectarea căderii (demo pas 3)
+ Releu canal 1 -> VENTILATOR | D22 | bucatarie  | consumatorul pe contactul NO
+ Releu canal 2 -> Pi+DISPLAY | D23 | -          | consumatorul pe contactul NC
+ LED de stare                | D13 | -          | LED-ul de pe placă
+
+ De ce canalul 2 pe NC: dacă Arduino se resetează, releul se relaxează
+ și Pi-ul rămâne alimentat. Până aveți UPS și detecția de curent,
+ releul 2 stă mereu în repaus, deci nu deranjează nimic.
+
+--------------------------------------------------------------------
+REZERVAT PENTRU SENZORII VIITORI (rândurile cu "false" din config.h)
+--------------------------------------------------------------------
+ Ce                      | hol | living | bucatarie | baie | dormitor
+-------------------------|-----|--------|-----------|------|---------
+ DHT (temp + umiditate)  | D5  | D4 *   | D6        | D7   | D8
+ PIR (mișcare)           | D40 | D41    | D42       | D43 *| D44
+ MQ-2 (gaz)              |     |        | A0 * + A8 |      |
+ MQ-7 (CO)               |     |        | A1        |      | A7
+ Flacără (DO)            |     |        | D45       |      |
+ MQ-135 (aer)            |     | A2     |           |      |
+ Apă (S)                 |     |        |           | A4   |
+ FSR pat                 |     |        |           |      | A3
+                                                      * = montat acum
+
+ Alte ieșiri / intrări rezervate:
+   D2  buton sonerie (la GND)      D3  servo ușă
+   D24 releu lumini                D25 releu electrovalvă
+   D26 buzzer activ                D30/D31/D32 LED roșu/galben/verde
+   D27 LED alb la intrare (prin tranzistor) - pentru camera Persoanei 4;
+       se aprinde 30 s la PIR hol, la sonerie sau la LUMINA:INTRARE:ON
+   LED-urile IR pentru camera NoIR: direct la 5V, permanent (nu au pin)
+   A5  detecție curent (divizor)   A6  tensiune acumulator (divizor)
+   D20/D21 (I2C) și D50-D53 (SPI): libere pentru extinderi viitoare
+
+ Ca să adaugi un senzor: îl legi, apoi în config.h schimbi false -> true
+ pe rândul lui. Dacă îl pui pe alt pin, schimbi și pinul. La pornire,
+ Arduino verifică dacă doi senzori sunt pe același pin sau pe un pin
+ rezervat și trimite {"tip":"config_gresita",...}.
+
+ Redundanță: poți pune oricâți senzori de același tip în aceeași
+ cameră. Gaz/CO: contează valoarea cea mai mare și alarmează oricare.
+ Temperatură: media senzorilor care funcționează. Dacă unul se strică,
+ ceilalți continuă și eroarea e raportată.
+
+--------------------------------------------------------------------
+LED-UL DE PE PLACĂ (D13) - până aveți buzzer și LED-uri separate
+--------------------------------------------------------------------
+ Clipește foarte repede (4/s)     ALARMĂ gaz / CO / flacără
+ Clipește repede (2/s)            apă detectată
+ Două clipiri scurte pe secundă   senzor defect
+ Clipește 1/s                     Pi offline (fără HEARTBEAT 15 s)
+ Clipește 1 s aprins / 1 s stins  senzorii MQ se încălzesc (2 min)
+ Clipire scurtă la 2 s            pe baterie
+ Aprins continuu                  totul OK
+
+ FĂRĂ BUZZER: alarma locală înseamnă ventilator + LED + mesaj la Pi și pe
+ pagina ESP. Un buzzer activ costă ~3 lei, se leagă pe D26 și se pune
+ BUZZER_MONTAT = true. Merită: fără el, cu Pi-ul căzut, nimeni NU AUDE
+ alarma de gaz.
+
+--------------------------------------------------------------------
+CABLAJ: lucruri care altfel STRICĂ demo-ul
+--------------------------------------------------------------------
+1. MQ-2 consumă ~150 mA (încălzitorul): alimentează-l din 5V extern sau
+   din UPS, nu din pinul 5V al plăcii dacă adăugați mai mulți MQ. GND comun.
+2. Rezistențele de 100k de la ieșirile MQ la GND: un fir desprins dă
+   ~0 și se raportează "senzor defect". Fără ele pinul "plutește".
+3. Releele: modulul albastru e activ pe LOW (RELEU_ACTIV_LOW în config.h).
+   Dacă al vostru face clic invers, pune false.
+4. Servo-ul (când îl montați): pe 5V separat + condensator 470 uF.
+
+--------------------------------------------------------------------
+ALIMENTARE (când vin UPS-ul și divizoarele)
+--------------------------------------------------------------------
+ Priză -> alimentator 5V ---+---> IN modul UPS 18650 -> OUT 5V -> placa,
+                            |                                    senzori, relee
+                            +--[10k]--+--[10k]-- GND
+                                      +--> A5  (detecție curent)
+ Acumulator + --[10k]--+--[10k]-- GND
+                       +--> A6  (nivel baterie)
+
+ Apoi, în config.h: DETECTIE_CURENT 1 și MASURARE_BATERIE 1.
+ Pe USB-ul către Pi: izolează pinul de 5V (VBUS) din mufă, ca Arduino să
+ nu alimenteze invers Pi-ul oprit. Datele și GND rămân legate.
+ ESP-ul e pe aceeași placă: rămâne pornit pe baterie, deci pagina de
+ urgență merge și în pana de curent (prin rețeaua lui proprie, pentru că
+ routerul e și el fără curent).
