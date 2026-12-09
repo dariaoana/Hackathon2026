@@ -75,6 +75,7 @@ def test_arduino_fals_pe_baterie_trimite_doar_esentialul():
     assert set(arduino.mesaj_camera("baie")) == {"camera", "gaz", "co", "flacara", "t", "h", "curent"}
     sistem = arduino.mesaj_sistem()
     assert sistem["mod"] == "standby" and sistem["curent"] == 0
+    assert sistem["sursa_pi"] == "baterie"
 
 
 def test_arduino_fals_mod_autonom_fara_heartbeat(monkeypatch):

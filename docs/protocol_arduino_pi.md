@@ -119,10 +119,11 @@ mesaje de cameră. Restul camerelor apar singure când se montează senzorii.
 ```json
 {"seq":2,"tip":"config","senzori":"dht@living,mq2@bucatarie,pir@baie",
  "relee":"ventilator,pi_display","buzzer":0,"sonerie":0,"usa":0,"lumina_intrare":0,
- "rfid":1,"watchdog_pi":1}
+ "rfid":1,"sursa_pi":0,"watchdog_pi":1}
 ```
 
-`rfid`: 1 = firmware-ul are cititorul de cartele activ. `watchdog_pi`: 1 = Arduino poate
+`rfid`: 1 = firmware-ul are cititorul de cartele activ. `sursa_pi`: 1 = există releul care
+mută Pi-ul pe baterie (vezi „Releul de sursă” mai jos). `watchdog_pi`: 1 = Arduino poate
 reporni Pi-ul prin releul 3 (vezi „Watchdog pentru Pi” mai jos).
 
 Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
@@ -151,6 +152,8 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 - `watchdog_pi`: 1 = activ, 0 = oprit cu `WATCHDOG:OFF`. `restart_pi`: câte reporniri la
   rând a făcut fără niciun HEARTBEAT (revine la 0 la primul HEARTBEAT).
 - `rfid`: 1 = cititorul de cartele răspunde, 0 = nelegat / fără 3.3V (verificat la 30 s).
+- `sursa_pi`: `retea` | `baterie`, de unde e alimentat Pi-ul acum. Apare doar dacă
+  releul de sursă e montat.
 
 ### `tip: "rfid"` (o cartelă apropiată de cititorul de la intrare)
 
@@ -214,6 +217,15 @@ Reguli de siguranță aplicate de Arduino:
 - Pe baterie, releele 2 și 4 rămân oprite. Comanda se reține pentru revenirea curentului.
 - Apă detectată → electrovalva se închide. Se redeschide doar cu `RELEU:4:ON`, după ce
   senzorul s-a uscat.
+
+## Releul de sursă (Pi-ul pe baterie)
+
+Un releu separat, înaintea releului 3: NC = alimentatorul de 5V, NO = bateria. Arduino
+măsoară alimentatorul (divizorul de pe A5) la fiecare trecere prin buclă și, la prima
+citire sub prag, mută Pi-ul pe baterie. Înapoi pe alimentator după 3 s de tensiune
+stabilă. După 45 s pe baterie, releul 3 taie Pi-ul și releul de sursă se eliberează.
+Comutarea durează zeci de ms: fără un condensator mare pe 5V-ul Pi-ului, Pi 4 poate
+reporni o dată. Se activează cu `DETECTIE_CURENT 1` și `SURSA_PI_MONTATA = true`.
 
 ## Watchdog pentru Pi
 

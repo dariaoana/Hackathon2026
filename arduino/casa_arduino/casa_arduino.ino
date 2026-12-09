@@ -83,6 +83,10 @@ unsigned long standbyStart = 0;
 bool piTaiat = false, ciclarePi = false;
 unsigned long ciclarePiStart = 0;
 
+// releul de sursă: Pi-ul pe alimentator (NC) sau pe baterie (NO)
+bool piPeBaterie = false;
+unsigned long reteaBunaDin = 0;      // de când tensiunea alimentatorului e bună, fără întrerupere
+
 // watchdog pentru Pi
 bool watchdogPi = WATCHDOG_PI;       // WATCHDOG:OFF îl oprește până la următoarea pornire
 bool piRaspunsDupaPornire = false;   // a venit vreun HEARTBEAT de când Pi-ul a primit curent?
@@ -543,6 +547,7 @@ void trimiteSistem(unsigned long acum) {
   p = pragMinim(S_MQ7);         if (p >= 0) jNr(F("prag_co"), p);
   jText(F("relee"), r);
   if (LUMINA_INTRARE_MONTATA) jNr(F("lumina_intrare"), (luminaIntrare && mod == MOD_NORMAL) ? 1 : 0);
+  if (SURSA_PI_MONTATA) jText(F("sursa_pi"), piPeBaterie ? "baterie" : "retea");
 #if WATCHDOG_PI
   jNr(F("watchdog_pi"), watchdogPi ? 1 : 0);
   jNr(F("restart_pi"), piRestarturi);
@@ -575,6 +580,7 @@ void trimiteConfig() {
   jNr(F("usa"), USA_MONTATA ? 1 : 0);
   jNr(F("lumina_intrare"), LUMINA_INTRARE_MONTATA ? 1 : 0);
   jNr(F("rfid"), RFID_MONTAT ? 1 : 0);
+  jNr(F("sursa_pi"), (SURSA_PI_MONTATA && DETECTIE_CURENT) ? 1 : 0);
   jNr(F("watchdog_pi"), (WATCHDOG_PI && releuExista(R_PI_DISPLAY)) ? 1 : 0);
   jTrimite();
 }
@@ -725,6 +731,34 @@ void actualizeazaAutonom(unsigned long acum) {
     // senzorii opriți n-au fost citiți: să nu pară "înghețați" sau cu mișcare veche
     for (uint8_t i = 0; i < NR_SENZORI; i++) { st[i].ultimaSchimbare = acum; st[i].latch = false; st[i].ant = false; }
   }
+}
+
+// ================ RELEUL DE SURSĂ (alimentator / baterie) ==========
+// Apelat la FIECARE trecere prin loop(), înaintea oricărui alt lucru: Pi-ul are
+// doar câteva milisecunde de rezervă. O singură citire (~0,1 ms), fără medie.
+// Detecția „oficială” a penei (standby, jurnal, mesajul către Pi) rămâne în
+// verificaAlimentare(), cu confirmări: o pană scurtă mută doar sursa.
+void scrieSursaPi(bool baterie) {
+  // NO = baterie: releul e acționat doar cât Pi-ul stă pe baterie
+  digitalWrite(PIN_SURSA_PI, (baterie ^ RELEU_ACTIV_LOW) ? HIGH : LOW);
+}
+
+void verificaSursaPi(unsigned long acum) {
+#if DETECTIE_CURENT
+  if (!SURSA_PI_MONTATA) return;
+  uint16_t mv = (uint16_t)((uint32_t)analogRead(PIN_CURENT) * VCC_MV * DIVIZOR_CURENT / 1023UL);
+  bool reteaAcum = mv > (piPeBaterie ? PRAG_REVENIRE_MV : PRAG_CADERE_MV);   // histerezis
+  if (!reteaAcum) reteaBunaDin = acum;
+  bool reteaStabila = reteaAcum && curentPrezent && acum - reteaBunaDin >= SURSA_PI_REVENIRE_MS;
+  // Pi tăiat de releul 3 (după 45 s pe baterie): eliberăm releul, bobina nu mai consumă din baterie
+  bool baterie = !reteaStabila && !piTaiat;
+  if (baterie == piPeBaterie) return;
+  piPeBaterie = baterie;
+  scrieSursaPi(baterie);
+  trimiteSistem(acum);
+#else
+  (void)acum;
+#endif
 }
 
 // ===================== WATCHDOG PENTRU PI ==========================
@@ -1056,7 +1090,10 @@ void iesiStandby(unsigned long acum) {
   mod = MOD_NORMAL;
   scrieJurnal(EV_REVENIRE_CURENT);
   if (TAIE_PI_LA_STANDBY && !piTaiat && !piOnline(acum)) { ciclarePi = true; ciclarePiStart = acum; }
-  if (piTaiat) { piPornitLa = acum; piRaspunsDupaPornire = false; }   // Pi-ul primește curent acum
+  if (piTaiat) {   // Pi-ul era oprit: pornește direct pe alimentator, fără să treacă prin baterie
+    piPornitLa = acum; piRaspunsDupaPornire = false;
+    reteaBunaDin = acum - SURSA_PI_REVENIRE_MS;
+  }
   piTaiat = false; piRestarturi = 0;
   // senzorii necitiți pe baterie nu trebuie să pară "înghețați"
   for (uint8_t i = 0; i < NR_SENZORI; i++) { st[i].ultimaSchimbare = acum; st[i].latch = false; }
@@ -1232,6 +1269,7 @@ void verificaConfig() {
   if (USA_MONTATA) verificaPin(PIN_USA, folosit, "usa");
   if (DETECTIE_CURENT) verificaPin(PIN_CURENT, folosit, "curent");
   if (MASURARE_BATERIE) verificaPin(PIN_BATERIE, folosit, "baterie");
+  if (SURSA_PI_MONTATA) verificaPin(PIN_SURSA_PI, folosit, "sursa_pi");
 #if RFID_MONTAT
   verificaPin(RFID_SS_PIN, folosit, "rfid_ss");
   verificaPin(RFID_RST_PIN, folosit, "rfid_rst");
@@ -1246,6 +1284,11 @@ void setup() {
     cerutReleu[f] = RELEE[f].initial;
     scrieReleu(f, RELEE[f].initial);
     if (releuExista(f)) pinMode(RELEE[f].pin, OUTPUT);
+  }
+  if (SURSA_PI_MONTATA) {   // tot întâi nivelul: Pi-ul pornește pe alimentator (NC), fără „clic”
+    scrieSursaPi(false);
+    pinMode(PIN_SURSA_PI, OUTPUT);
+    reteaBunaDin = millis() - SURSA_PI_REVENIRE_MS;   // la pornire alimentatorul e considerat stabil
   }
   pinMode(PIN_LED_STATUS, OUTPUT);
   if (BUZZER_MONTAT) { digitalWrite(PIN_BUZZER, LOW); pinMode(PIN_BUZZER, OUTPUT); }
@@ -1323,6 +1366,7 @@ void setup() {
 void loop() {
   unsigned long acum = millis();
 
+  verificaSursaPi(acum);   // primul: Pi-ul are doar câteva ms de rezervă la o pană
   citestePort(SERIAL_PI, bufPi, SURSA_PI, acum);
 #if ESP_INTEGRAT
   citestePort(SERIAL_ESP, bufEsp, SURSA_ESP, acum);

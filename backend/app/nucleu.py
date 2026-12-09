@@ -525,6 +525,7 @@ class Nucleu:
             "mod": s.get("mod", "normal" if self.curent else "standby"),
             "autonom": s.get("autonom", 0),
             "alarma": s.get("alarma", ""),
+            "sursa_pi": s.get("sursa_pi"),
             "watchdog_pi": s.get("watchdog_pi"),
             "rfid": s.get("rfid"),
             "arduino_conectat": self.cititor.conectat,

@@ -40,7 +40,7 @@ CONFIG = {
     "tip": "config",
     "senzori": ",".join(f"{s}@{c}" for c in CAMERE for s in ("dht", "mq2", "mq7", "mq135", "pir", "flacara")),
     "relee": "ventilator,lumini,pi_display,electrovalva",
-    "buzzer": 1, "sonerie": 1, "usa": 1, "lumina_intrare": 1, "rfid": 1, "watchdog_pi": 1,
+    "buzzer": 1, "sonerie": 1, "usa": 1, "lumina_intrare": 1, "rfid": 1, "sursa_pi": 1, "watchdog_pi": 1,
 }
 
 
@@ -102,6 +102,7 @@ class ArduinoFals:
             "pi": int(not self.autonom), "esp": 1, "autonom": int(self.autonom),
             "alarma": "gaz" if casa.alarma_gaz else "", "apa": 0, "apa_blocata": 0, "erori": "",
             "incalzire": 0, "calib_invalida": 0, "prag_gaz": PRAG_GAZ, "relee": relee,
+            "sursa_pi": "retea" if casa.curent else "baterie",
             "watchdog_pi": int(casa.watchdog_pi), "restart_pi": 0, "rfid": 1,
             "crc_gresit": 0, "uptime_s": int(casa.timp),
         }
