@@ -1,0 +1,7 @@
+.env
+.venv/
+date/
+modele/*.onnx
+__pycache__/
+fete/
+poze/

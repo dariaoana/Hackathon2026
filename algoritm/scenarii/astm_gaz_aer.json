@@ -15,6 +15,6 @@
     "nivel": {"gaz": "urgenta", "aer": "atentie"},
     "alerte_dupa": {"aer": 4},
     "rezolvate": ["aer"],
-    "comenzi": ["RELEU:2:ON", "RELEU:2:OFF"]
+    "comenzi": ["RELEU:1:ON", "RELEU:1:OFF"]
   }
 }

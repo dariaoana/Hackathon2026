@@ -37,7 +37,7 @@
     "alerte_inainte_de": {"inactivitate_baie": 63, "gaz": 120},
     "rezolvate": ["inactivitate_baie", "gaz", "pana_curent"],
     "escaladari": 1,
-    "comenzi": ["BUZZER:ON", "BUZZER:OFF", "RELEU:2:ON", "RELEU:2:OFF"],
+    "comenzi": ["BUZZER:ON", "BUZZER:OFF", "RELEU:1:ON", "RELEU:1:OFF"],
     "culori_vazute": {"baie": "rosu", "bucatarie": "rosu"},
     "culori_final": {"hol": "verde", "living": "verde", "bucatarie": "verde", "baie": "verde", "dormitor": "verde"}
   }
