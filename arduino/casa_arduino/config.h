@@ -144,7 +144,9 @@ const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
 // alimentator după SURSA_PI_REVENIRE_MS de tensiune stabilă.
 // Comutarea durează ~10-30 ms: fără un condensator mare pe 5V-ul Pi-ului
 // (supercondensator ~0.5 F), Pi 4 poate reporni o dată. Sistemul își revine singur.
-// Releul se comandă doar de aici, nu prin RELEU:<n>.
+// Releul nu se comandă prin RELEU:<n>.
+// MASTER-SLAVE: comutarea e OPRITĂ până când Pi-ul trimite SURSA:ON (la conectare).
+// Arduino ține minte ultimul ordin în EEPROM (rămâne valabil și după un reset).
 const bool   SURSA_PI_MONTATA = false;
 const int8_t PIN_SURSA_PI     = 28;
 const unsigned long SURSA_PI_REVENIRE_MS = 3000;
@@ -157,7 +159,9 @@ const unsigned long SURSA_PI_REVENIRE_MS = 3000;
 // PI_RESTARTURI_MAX încercări fără niciun HEARTBEAT se oprește (e o
 // defecțiune, nu un blocaj) și rămâne în modul autonom.
 // Merge doar cu curent de la rețea (pe baterie Pi-ul e oprit intenționat).
-// Oprire pentru mentenanță: comanda WATCHDOG:OFF (revine la pornire / WATCHDOG:ON).
+// MASTER-SLAVE: watchdog-ul e OPRIT până când Pi-ul trimite WATCHDOG:ON (la
+// conectare). Arduino ține minte ultimul ordin în EEPROM. Oprire pentru
+// mentenanță: WATCHDOG:OFF. Placa nouă / EEPROM șters = oprit (fără „clic” pe laptop).
 #define WATCHDOG_PI 1
 const unsigned long PI_BLOCAT_DUPA_MS = 120000UL;  // fără HEARTBEAT, după ce Pi-ul a mers
 const unsigned long PI_PORNIRE_MAX_MS = 240000UL;  // cât îi lăsăm să pornească (boot + backend)

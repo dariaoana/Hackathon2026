@@ -93,5 +93,6 @@ Contractul e `docs/protocol_arduino_pi.md`. Ce face backend-ul:
 - Reconectează doar după 45 s de tăcere (pe baterie, Arduino trimite la 10 s sau 30 s).
 - Fiecare comandă așteaptă ack-ul (`sursa: "pi"`) 1 s; fără el, o singură retrimitere.
 - Cartela RFID (`tip: "rfid"`): backend-ul caută amprenta UID-ului, deschide ușa pentru locatar/admin, scrie în jurnal; 5 cartele necunoscute într-un minut blochează cititorul 2 minute.
+- Master–slave: la fiecare `config` de la Arduino, backend-ul trimite `WATCHDOG:ON|OFF` și `SURSA:ON|OFF` (din `.env`: `WATCHDOG_PI`, `SURSA_PI`), doar pentru funcțiile pe care placa le are. Fără ordinul Pi-ului, Arduino nu acționează releul Pi-ului.
 - Watchdog: repornirile făcute de Arduino (`restart_pi` în jurnalul EEPROM) ajung în jurnalul de acces și pe display. Pe Pi mai sunt două niveluri: systemd (`WatchdogSec`) și watchdog-ul hardware (vezi `backend/deploy/README.md`).
 - Pana de curent: `curent: 0` → scrie în baza de date și face checkpoint; opțional oprește Pi-ul controlat (`OPRIRE_LA_PANA=1`, după 20 s). La revenire sau la pornire: `LOG:CITESTE` → raport pe display → `LOG:STERGE`.

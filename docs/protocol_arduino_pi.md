@@ -4,6 +4,14 @@ Pentru: Persoana 2 (backend). Conține informații utile și pentru Persoanele 3
 Firmware: `arduino/casa_arduino/` (Mega 2560) și `arduino/casa_esp/` (ESP8266 de pe aceeași placă).
 Testare fără backend: `arduino/test_serial.py`.
 
+## Master–slave
+
+**Pi-ul e masterul, Arduino e slave.** Arduino execută comenzile Pi-ului și confirmă fiecare
+comandă cu `ack`. Acționează singur doar ca reflex de siguranță, când Pi-ul nu poate:
+alarma locală de gaz/CO/flacără și modul autonom. Releul Pi-ului (watchdog-ul și comutarea
+pe baterie) îl acționează **doar după ce Pi-ul i-a cerut** (`WATCHDOG:ON`, `SURSA:ON`).
+Arduino ține minte ultimul ordin în EEPROM, ca să rămână valabil și după un reset.
+
 ## Arhitectura
 
 ```
@@ -152,8 +160,8 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 - `watchdog_pi`: 1 = activ, 0 = oprit cu `WATCHDOG:OFF`. `restart_pi`: câte reporniri la
   rând a făcut fără niciun HEARTBEAT (revine la 0 la primul HEARTBEAT).
 - `rfid`: 1 = cititorul de cartele răspunde, 0 = nelegat / fără 3.3V (verificat la 30 s).
-- `sursa_pi`: `retea` | `baterie`, de unde e alimentat Pi-ul acum. Apare doar dacă
-  releul de sursă e montat.
+- `sursa_pi`: `retea` | `baterie`, de unde e alimentat Pi-ul acum. `sursa_activa`: 1 =
+  Pi-ul a cerut comutarea automată (`SURSA:ON`). Apar doar dacă releul de sursă e montat.
 
 ### `tip: "rfid"` (o cartelă apropiată de cititorul de la intrare)
 
@@ -188,7 +196,7 @@ ack-urile cu `"sursa":"esp"`.**
 
 Valori pentru `motiv`: `alarma_locala_activa`, `standby`, `rezervat`, `releu_inexistent`,
 `apa_detectata`, `autonom` (luminile nu merg fără Pi), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
-`interzis_esp`, `pi_activ`, `fara_watchdog`.
+`interzis_esp`, `pi_activ`, `fara_watchdog`, `fara_sursa`.
 Dacă nu vine ack în 1 s, retrimiteți comanda: în timpul citirii unui DHT se pot pierde
 caractere.
 
@@ -208,7 +216,8 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 | `LOG:CITESTE` / `LOG:STERGE` | jurnalul EEPROM (vezi mai jos) |
 | `STARE` | retrimite imediat `config`, toate camerele și `sistem` |
 | `CALIBREAZA` | recalibrează MQ-urile. **Doar în aer curat**, cu senzorii calzi |
-| `WATCHDOG:OFF\|ON` | oprește / pornește watchdog-ul pentru Pi (înainte de o oprire planificată). Revine singur la pornirea plăcii |
+| `WATCHDOG:ON\|OFF` | pornește / oprește watchdog-ul pentru Pi. **Oprit până îl pornește Pi-ul**; ținut minte în EEPROM. Backend-ul îl trimite la fiecare conectare (`WATCHDOG_PI` din `.env`) |
+| `SURSA:ON\|OFF` | pornește / oprește comutarea automată a Pi-ului pe baterie. Tot oprită până o pornește Pi-ul (`SURSA_PI` din `.env`). `fara_sursa` dacă releul nu e montat |
 
 Reguli de siguranță aplicate de Arduino:
 
@@ -225,12 +234,14 @@ măsoară alimentatorul (divizorul de pe A5) la fiecare trecere prin buclă și,
 citire sub prag, mută Pi-ul pe baterie. Înapoi pe alimentator după 3 s de tensiune
 stabilă. După 45 s pe baterie, releul 3 taie Pi-ul și releul de sursă se eliberează.
 Comutarea durează zeci de ms: fără un condensator mare pe 5V-ul Pi-ului, Pi 4 poate
-reporni o dată. Se activează cu `DETECTIE_CURENT 1` și `SURSA_PI_MONTATA = true`.
+reporni o dată. Se montează cu `DETECTIE_CURENT 1` și `SURSA_PI_MONTATA = true`, iar Arduino
+comută abia după ce Pi-ul trimite `SURSA:ON`. Dacă Pi-ul trimite `SURSA:OFF` cât e pe baterie,
+rămâne pe baterie până revine rețeaua (nu-l lasă fără curent).
 
 ## Watchdog pentru Pi
 
-Dacă Pi-ul nu mai trimite nicio comandă, Arduino îi taie curentul **10 s** prin releul 3
-(contact NC) și îl repornește:
+Doar după `WATCHDOG:ON` (backend-ul îl trimite la conectare). Dacă Pi-ul nu mai trimite
+nicio comandă, Arduino îi taie curentul **10 s** prin releul 3 (contact NC) și îl repornește:
 
 - după **4 min** de la pornirea Pi-ului, dacă n-a venit niciun HEARTBEAT (boot + backend);
 - după **2 min** fără HEARTBEAT, dacă Pi-ul a mers înainte.

@@ -189,7 +189,7 @@ Fără corp. Deschide ușa 5 s. Aceleași coduri ca mai sus (`fara_usa` dacă nu
 `lant_valid: false` → cineva a modificat jurnalul. Afișează-l mare și roșu: e punctul de demo pentru juriu.
 
 ### `POST /sistem/watchdog` admin
-`{"activ": false}` înainte de a opri Pi-ul pentru mentenanță; altfel Arduino îl repornește după câteva minute (vezi `restart_pi`). Revine singur la următoarea pornire. Aceleași coduri ca la comenzi.
+`{"activ": false}` înainte de a opri Pi-ul pentru mentenanță; altfel Arduino îl repornește după câteva minute (vezi `restart_pi`). La următoarea pornire, backend-ul îl pornește din nou (`WATCHDOG_PI=1` în `.env`). Aceleași coduri ca la comenzi.
 
 ### `GET /diagnostic/serial` admin
 Statistici CRC, mesaje pierdute, ultima `sistem` și `config`, raportul ultimei pene.
@@ -225,7 +225,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**). Când token-ul expir�
 {"tip": "alerta_confirmata", "id": 17, "utilizator": "Maria", "timp": 1765289540.1}
 {"tip": "alerta_rezolvata", "id": 17, "timp": 1765289600.0}
 {"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "",
- "sursa_pi": "baterie", "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
+ "sursa_pi": "baterie", "sursa_activa": 1, "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
 {"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "..."}
 {"tip": "raport_curent", "durata_min": 3, "incidente": 0, "incompleta": false,
  "mesaj": "În timpul pauzei de curent: 3 minute, fără incidente.", "intrari": [...]}

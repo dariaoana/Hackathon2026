@@ -575,3 +575,23 @@ def test_systemd_fara_socket_nu_face_nimic(monkeypatch):
     from app.systemd import notifica
     monkeypatch.delenv("NOTIFY_SOCKET", raising=False)
     assert notifica("WATCHDOG=1") is False
+
+
+# ---------------------------------------------------------------- master-slave: ordinele Pi-ului
+
+CONFIG_COMPLET = {"tip": "config", "senzori": "dht@living", "relee": "ventilator,pi_display",
+                  "rfid": 1, "sursa_pi": 1, "watchdog_pi": 1}
+
+
+def test_pi_ul_porneste_watchdogul_si_sursa_la_conectare(m, c):
+    m.injecteaza(c, CONFIG_COMPLET)
+    assert asteapta(lambda: {"WATCHDOG:ON", "SURSA:ON"} <= set(m.cititor.comenzi))
+
+
+def test_ordinele_vin_din_env_si_doar_daca_placa_are_functia():
+    m = Mediu(watchdog_pi=False, sursa_pi=True)
+    with m.client() as c:
+        m.injecteaza(c, {**CONFIG_COMPLET, "sursa_pi": 0})
+        assert asteapta(lambda: "WATCHDOG:OFF" in m.cititor.comenzi)
+        time.sleep(0.2)
+    assert not any(cmd.startswith("SURSA") for cmd in m.cititor.comenzi)

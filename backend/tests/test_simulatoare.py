@@ -70,6 +70,7 @@ def test_arduino_fals_stare_si_jurnal():
 def test_arduino_fals_pe_baterie_trimite_doar_esentialul():
     from simulator.arduino_fals import ArduinoFals
     arduino = ArduinoFals(Casa("pana_curent", seed=1))
+    assert arduino.casa.comanda("SURSA:ON")["ok"] == 1  # Pi-ul (master) cere comutarea pe baterie
     arduino.casa.pas(20)
     assert arduino.casa.curent == 0
     assert set(arduino.mesaj_camera("baie")) == {"camera", "gaz", "co", "flacara", "t", "h", "curent"}
@@ -143,11 +144,14 @@ def test_arduino_fals_watchdog_si_cartela():
     from simulator.arduino_fals import CONFIG, ArduinoFals
     casa = Casa("demo", seed=1)
     arduino = ArduinoFals(casa, cartela="04A1B2C3")
-    assert CONFIG["rfid"] == 1 and CONFIG["watchdog_pi"] == 1
-    assert casa.comanda("WATCHDOG:OFF") == {"tip": "ack", "cmd": "WATCHDOG:OFF", "ok": 1, "sursa": "pi"}
+    assert CONFIG["rfid"] == 1 and CONFIG["watchdog_pi"] == 1 and CONFIG["sursa_pi"] == 1
+    assert arduino.mesaj_sistem()["watchdog_pi"] == 0  # slave: oprit până îl pornește Pi-ul
+    assert arduino.mesaj_sistem()["sursa_activa"] == 0
+    assert casa.comanda("WATCHDOG:ON") == {"tip": "ack", "cmd": "WATCHDOG:ON", "ok": 1, "sursa": "pi"}
+    casa.comanda("SURSA:ON")
+    assert arduino.mesaj_sistem()["watchdog_pi"] == 1 and arduino.mesaj_sistem()["sursa_activa"] == 1
+    casa.comanda("WATCHDOG:OFF")
     assert arduino.mesaj_sistem()["watchdog_pi"] == 0
-    casa.comanda("WATCHDOG:ON")
-    assert arduino.mesaj_sistem()["watchdog_pi"] == 1
 
 
 def test_arduino_fals_trimite_cartela_la_sonerie():

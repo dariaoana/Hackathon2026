@@ -135,7 +135,8 @@ class Casa:
         self.relee[RELEU_PI] = True
         self.lumini_clipesc = False
         self.lumina_intrare = False
-        self.watchdog_pi = True
+        self.watchdog_pi = False  # master-slave: oprite până le pornește Pi-ul
+        self.sursa_activa = False
         self.buzzer = False
         self.alarma_gaz = False
         self.baterie = 100.0
@@ -298,6 +299,10 @@ class Casa:
 
         if nume == "WATCHDOG" and len(parti) == 2 and parti[1] in ("ON", "OFF"):
             self.watchdog_pi = parti[1] == "ON"
+            return ack()
+
+        if nume == "SURSA" and len(parti) == 2 and parti[1] in ("ON", "OFF"):
+            self.sursa_activa = parti[1] == "ON"
             return ack()
 
         if text == "LOG:STERGE":

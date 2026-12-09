@@ -88,7 +88,10 @@ bool piPeBaterie = false;
 unsigned long reteaBunaDin = 0;      // de când tensiunea alimentatorului e bună, fără întrerupere
 
 // watchdog pentru Pi
-bool watchdogPi = WATCHDOG_PI;       // WATCHDOG:OFF îl oprește până la următoarea pornire
+// Ordinele Pi-ului (master): oprite până le cere el, păstrate în EEPROM (antet.steaguri)
+const uint8_t STEAG_WATCHDOG = 1, STEAG_SURSA = 2;
+bool watchdogPi = false;             // WATCHDOG:ON / WATCHDOG:OFF
+bool sursaActiva = false;            // SURSA:ON / SURSA:OFF
 bool piRaspunsDupaPornire = false;   // a venit vreun HEARTBEAT de când Pi-ul a primit curent?
 unsigned long piPornitLa = 0;        // când a primit Pi-ul curent ultima oară
 uint8_t piRestarturi = 0;            // repornirile la rând fără niciun HEARTBEAT
@@ -333,6 +336,12 @@ void salveazaBaza(uint8_t tip, uint8_t pin, uint16_t baza) {
 // ========================= JURNAL EEPROM ===========================
 void salveazaAntet() { EEPROM.put(ADR_ANTET, antet); }
 
+// Un ordin al Pi-ului care trebuie ținut minte. EEPROM.put scrie doar octeții schimbați.
+void seteazaSteag(uint8_t steag, bool pornit) {
+  uint8_t nou = pornit ? (antet.steaguri | steag) : (antet.steaguri & ~steag);
+  if (nou != antet.steaguri) { antet.steaguri = nou; salveazaAntet(); }
+}
+
 void initJurnal() {
   nrMaxInreg = (EEPROM.length() - ADR_INREG) / sizeof(Inregistrare);
   EEPROM.get(ADR_ANTET, antet);
@@ -343,6 +352,8 @@ void initJurnal() {
     SlotBaza gol = {0xFF, 0xFF, 0xFFFF};
     for (uint8_t k = 0; k < NR_SLOTURI; k++) EEPROM.put(adrSlot(k), gol);
   }
+  watchdogPi = WATCHDOG_PI && (antet.steaguri & STEAG_WATCHDOG);
+  sursaActiva = SURSA_PI_MONTATA && DETECTIE_CURENT && (antet.steaguri & STEAG_SURSA);
   for (uint8_t i = 0; i < NR_SENZORI; i++) {
     uint16_t b;
     if (SENZORI[i].montat && esteMq(SENZORI[i].tip) && citesteBaza(SENZORI[i].tip, SENZORI[i].pin, b) && b <= BAZA_MAX_VALIDA) {
@@ -547,7 +558,7 @@ void trimiteSistem(unsigned long acum) {
   p = pragMinim(S_MQ7);         if (p >= 0) jNr(F("prag_co"), p);
   jText(F("relee"), r);
   if (LUMINA_INTRARE_MONTATA) jNr(F("lumina_intrare"), (luminaIntrare && mod == MOD_NORMAL) ? 1 : 0);
-  if (SURSA_PI_MONTATA) jText(F("sursa_pi"), piPeBaterie ? "baterie" : "retea");
+  if (SURSA_PI_MONTATA) { jText(F("sursa_pi"), piPeBaterie ? "baterie" : "retea"); jNr(F("sursa_activa"), sursaActiva ? 1 : 0); }
 #if WATCHDOG_PI
   jNr(F("watchdog_pi"), watchdogPi ? 1 : 0);
   jNr(F("restart_pi"), piRestarturi);
@@ -750,8 +761,9 @@ void verificaSursaPi(unsigned long acum) {
   bool reteaAcum = mv > (piPeBaterie ? PRAG_REVENIRE_MV : PRAG_CADERE_MV);   // histerezis
   if (!reteaAcum) reteaBunaDin = acum;
   bool reteaStabila = reteaAcum && curentPrezent && acum - reteaBunaDin >= SURSA_PI_REVENIRE_MS;
-  // Pi tăiat de releul 3 (după 45 s pe baterie): eliberăm releul, bobina nu mai consumă din baterie
-  bool baterie = !reteaStabila && !piTaiat;
+  // Pi tăiat de releul 3 (după 45 s pe baterie): eliberăm releul, bobina nu mai consumă din baterie.
+  // Neactivat de Pi: nu trecem pe baterie; dacă e deja pe baterie, rămâne până revine rețeaua.
+  bool baterie = !reteaStabila && !piTaiat && (sursaActiva || piPeBaterie);
   if (baterie == piPeBaterie) return;
   piPeBaterie = baterie;
   scrieSursaPi(baterie);
@@ -835,8 +847,18 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
     if (!strcmp(cmd, "HEARTBEAT")) return;
     if (!strcmp(cmd, "WATCHDOG:ON") || !strcmp(cmd, "WATCHDOG:OFF")) {
       bool ok = WATCHDOG_PI && releuExista(R_PI_DISPLAY);
-      if (ok) watchdogPi = !strcmp(cmd + 9, "ON");
+      if (ok) {
+        watchdogPi = !strcmp(cmd + 9, "ON");
+        seteazaSteag(STEAG_WATCHDOG, watchdogPi);
+      }
       trimiteAck(cmd, ok, ok ? NULL : "fara_watchdog", sursa);
+      if (ok) trimiteSistem(acum);
+      return;
+    }
+    if (!strcmp(cmd, "SURSA:ON") || !strcmp(cmd, "SURSA:OFF")) {
+      bool ok = SURSA_PI_MONTATA && DETECTIE_CURENT;
+      if (ok) { sursaActiva = !strcmp(cmd + 6, "ON"); seteazaSteag(STEAG_SURSA, sursaActiva); }
+      trimiteAck(cmd, ok, ok ? NULL : "fara_sursa", sursa);
       if (ok) trimiteSistem(acum);
       return;
     }
