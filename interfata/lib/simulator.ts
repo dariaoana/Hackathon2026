@@ -4,11 +4,12 @@
 import { CAMERE, NUME_CAMERA, type CameraId } from './tipuri';
 import type { Mesaj } from './stare';
 
-export type Scenariu = 'sonerie' | 'usa' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
+export type Scenariu = 'sonerie' | 'usa' | 'cartela' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
 
 export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'sonerie', nume: 'Sonerie' },
   { id: 'usa', nume: 'Cineva la usa' },
+  { id: 'cartela', nume: 'Cartela la usa' },
   { id: 'cadere', nume: 'Cadere in baie' },
   { id: 'gaz', nume: 'Gaz in bucatarie' },
   { id: 'senzor', nume: 'Senzor defect' },
@@ -165,6 +166,10 @@ export class Simulator {
         this.emite({ tip: 'prezenta_usa', camera: 'hol', stream: '/video/usa', identificat: null });
         this.dupa(1500, () => this.emite({ tip: 'cere_miscare_cap', mesaj: 'Intoarceti usor capul spre stanga.' }));
         this.dupa(4000, () => this.emite({ tip: 'prezenta_usa', camera: 'hol', identificat: ION.nume, id: ION.id }));
+        break;
+      case 'cartela':   // ca backend-ul: cartela lui Ion e valida -> USA:DESCHIDE
+        this.emite({ tip: 'cartela', rezultat: 'permis', id: ION.id, nume: ION.nume });
+        this.emite({ camera: 'hol', usa: 1, curent: 1 });
         break;
       case 'cadere':
         this.camera = 'baie';

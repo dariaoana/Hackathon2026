@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import { instructiuni, TITLU } from '@/lib/instructiuni';
 import { spune } from '@/lib/voce';
-import { NUME_CAMERA, type Alerta } from '@/lib/tipuri';
+import { NUME_CAMERA, type Alerta, type Cartela } from '@/lib/tipuri';
 import { Ecran } from './Ecran';
 
 const REPETA_MS = 20_000;
@@ -64,6 +64,41 @@ export function EcranUrgenta() {
 }
 
 /** Nivelul "atentie": un mesaj scurt jos pe ecran (fara sa blocheze). */
+const CARTELA: Record<Cartela['rezultat'], { titlu: string; text: (nume: string | null) => string; culoare: string }> = {
+  permis: { titlu: 'Usa deschisa', text: (n) => (n ? `Bun venit, ${n}!` : 'Bun venit!'), culoare: 'border-salvie/50 text-salvie-deschis' },
+  refuzat: { titlu: 'Cartela nerecunoscuta', text: () => 'Usa ramane inchisa.', culoare: 'border-tan/40 text-nisip' },
+  blocat: { titlu: 'Cititorul de cartele e blocat', text: () => 'Prea multe cartele gresite. Incercati peste 2 minute.', culoare: 'border-accent/50 text-accent' },
+  esuat: { titlu: 'Usa nu a raspuns', text: () => 'Cartela e valida, dar usa nu s-a deschis.', culoare: 'border-accent/50 text-accent' },
+};
+
+/** Cartela RFID citita la usa: "Usa deschisa - Bun venit, Ion!" timp de 6 s. */
+export function ToastCartela() {
+  const { stare, inchideCartela } = useCasa();
+  const c = stare.cartela;
+
+  useEffect(() => {
+    if (!c) return;
+    const d = CARTELA[c.rezultat];
+    spune(`${d.titlu}. ${d.text(c.nume)}`);
+    const t = setTimeout(inchideCartela, 6000);
+    return () => clearTimeout(t);
+  }, [c?.la]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!c) return null;
+  const d = CARTELA[c.rezultat];
+  return (
+    <div role="status" className={`aparitie fixed inset-x-3 top-16 z-40 mx-auto max-w-xl rounded-2xl border bg-panou p-4 ${d.culoare}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <span className="text-lg font-semibold">{d.titlu}</span>
+          <p className="mt-0.5 text-crem/85">{d.text(c.nume)}</p>
+        </div>
+        <button type="button" onClick={inchideCartela} aria-label="Inchide" className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-piatra/60">✕</button>
+      </div>
+    </div>
+  );
+}
+
 export function ToastAtentie() {
   const { stare } = useCasa();
   const vazute = useRef(new Set<number>());

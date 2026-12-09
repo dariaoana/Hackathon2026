@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { CasaProvider, useCasa } from '@/lib/casa';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import Taskbar from './Taskbar';
-import { EcranUrgenta, ToastAtentie } from './Alerte';
+import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import { Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 function Schelet({ children }: { children: ReactNode }) {
@@ -21,6 +21,7 @@ function Schelet({ children }: { children: ReactNode }) {
       <main className="mx-auto max-w-7xl space-y-4 p-3 sm:p-5">{children}</main>
 
       <ToastAtentie />
+      <ToastCartela />
       <ReminderEcran />
       <SonerieEcran />
       <RaportCurent />
