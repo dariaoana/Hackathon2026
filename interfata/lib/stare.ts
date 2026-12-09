@@ -1,8 +1,8 @@
-// Reducer-ul stării casei: transformă fiecare mesaj de pe WebSocket în starea afișată.
+// Reducer-ul starii casei: transforma fiecare mesaj de pe WebSocket in starea afisata.
 import { CAMERE, type Alerta, type CameraId, type Culoare, type StareCamera, type StareCasa } from './tipuri';
 
-export const FARA_DATE_MS = 10_000;     // o cameră fără date 10 s devine gri
-const ISTORIC_MS = 60 * 60_000;         // graficul: ultima oră
+export const FARA_DATE_MS = 10_000;     // o camera fara date 10 s devine gri
+const ISTORIC_MS = 60 * 60_000;         // graficul: ultima ora
 const ISTORIC_PAS_MS = 30_000;          // un punct la 30 s (120 de puncte)
 
 export type Mesaj = Record<string, unknown> & { tip?: string };
@@ -25,6 +25,7 @@ export function stareInitiala(): StareCasa {
   return {
     camere,
     alerte: [],
+    istoric: [],
     persoane: {},
     sistem: { curent: true, baterie: -1, mod: 'normal', relee: '----', alarma: '' },
     conectat: false,
@@ -34,7 +35,7 @@ export function stareInitiala(): StareCasa {
   };
 }
 
-/** Culoarea afișată: datele vechi și senzorii defecți au prioritate (gri). */
+/** Culoarea afisata: datele vechi si senzorii defecti au prioritate (gri). */
 export function culoareCamera(c: StareCamera, acum: number): Culoare {
   if (!c.actualizat || acum - c.actualizat > FARA_DATE_MS) return 'gri';
   if (c.alarma) return 'rosu';
@@ -95,7 +96,7 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
   }
   const { m, acum } = a;
 
-  // mesajul de cameră de la Arduino nu are "tip" (sau vine împachetat ca "citire")
+  // mesajul de camera de la Arduino nu are "tip" (sau vine impachetat ca "citire")
   if (m.tip === undefined || m.tip === 'citire') return citire(s, m, acum);
 
   switch (m.tip) {
@@ -121,8 +122,11 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       const n = alerta(m);
       return { ...s, alerte: [...s.alerte.filter((x) => x.id !== n.id), n] };
     }
-    case 'alerta_rezolvata':
-      return { ...s, alerte: s.alerte.filter((x) => x.id !== Number(m.id)) };
+    case 'alerta_rezolvata': {
+      const a = s.alerte.find((x) => x.id === Number(m.id));
+      const istoric = a ? [{ ...a, rezolvata: Number(m.timp ?? acum / 1000) }, ...s.istoric].slice(0, 50) : s.istoric;
+      return { ...s, alerte: s.alerte.filter((x) => x.id !== Number(m.id)), istoric };
+    }
     case 'alerta_confirmata':
       return { ...s, alerte: s.alerte.map((x) => (x.id === Number(m.id) ? { ...x, confirmata: true } : x)) };
     case 'persoana':

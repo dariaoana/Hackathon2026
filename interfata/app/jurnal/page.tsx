@@ -1,0 +1,52 @@
+'use client';
+
+import { useState } from 'react';
+import { useCasa } from '@/lib/casa';
+import { verificaLant } from '@/lib/jurnal';
+import Blocat from '@/components/Blocat';
+import { Card, Pill, Titlu, btnSecundar } from '@/components/ui';
+
+export default function Jurnal() {
+  const { sesiune, jurnal } = useCasa();
+  const [rezultat, setRezultat] = useState<string | null>(null);
+
+  if (!sesiune) return <Blocat text="Jurnalul de acces e doar pentru administrator." />;
+  if (sesiune.rol !== 'admin') return <Blocat text="Jurnalul de acces e doar pentru administrator (PIN admin)." />;
+
+  const verifica = async () => {
+    const r = await verificaLant(jurnal);
+    setRezultat(r === null ? `Lant intact: ${jurnal.length} intrari verificate.` : `Lant COMPROMIS la intrarea #${r}.`);
+  };
+
+  return (
+    <div className="aparitie space-y-4">
+      <Titlu eticheta="Jurnal de acces" titlu="Cine, ce, cand"
+        dreapta={<button type="button" className={btnSecundar} onClick={verifica}>Verifica integritatea</button>} />
+      {rezultat && <p role="status" className={`text-sm ${rezultat.startsWith('Lant intact') ? 'text-salvie-deschis' : 'text-accent'}`}>{rezultat}</p>}
+      <Card className="overflow-x-auto p-2">
+        {jurnal.length === 0 ? (
+          <p className="p-4 text-sm text-piatra/60">Nicio intrare inca.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead className="font-mono text-[10px] uppercase tracking-wider text-piatra/55">
+              <tr><th className="p-2">#</th><th className="p-2">Cand</th><th className="p-2">Cine</th><th className="p-2">Ce</th><th className="p-2">Rezultat</th><th className="hidden p-2 md:table-cell">Hash</th></tr>
+            </thead>
+            <tbody className="divide-y divide-crem/[.05]">
+              {[...jurnal].reverse().map((e) => (
+                <tr key={e.id}>
+                  <td className="p-2 font-mono text-xs text-piatra/55">{e.id}</td>
+                  <td className="p-2 font-mono text-xs">{new Date(e.timp).toLocaleTimeString('ro-RO')}</td>
+                  <td className="p-2">{e.cine}</td>
+                  <td className="p-2">{e.ce}</td>
+                  <td className="p-2"><Pill ton={e.rezultat === 'permis' ? 'ok' : 'alerta'}>{e.rezultat}</Pill></td>
+                  <td className="hidden p-2 font-mono text-[10px] text-piatra/45 md:table-cell">{e.hash.slice(0, 12)}...</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+      <p className="text-[11px] text-piatra/45">Fiecare intrare contine hash-ul (SHA-256) celei anterioare: o intrare modificata sau stearsa rupe lantul.</p>
+    </div>
+  );
+}

@@ -1,30 +1,44 @@
 @import "tailwindcss";
 
+/* Paleta (coolors.co):
+   P1: fffcf2 crem, ccc5b9 piatra, 403d39 panou, 252422 fond, eb5e28 accent (alerta / SOS)
+   P2: 582f0e ... 333d29 -> starile (salvie = in regula, tan = atentie) si butoanele */
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  --color-fond: #252422;
+  --color-panou: #403d39;
+  --color-crem: #fffcf2;
+  --color-piatra: #ccc5b9;
+  --color-accent: #eb5e28;
+
+  --color-ciocolata: #582f0e;
+  --color-maro: #7f4f24;
+  --color-cafea: #936639;
+  --color-tan: #a68a64;
+  --color-nisip: #b6ad90;
+  --color-salvie-deschis: #c2c5aa;
+  --color-salvie: #a4ac86;
+  --color-oliv: #656d4a;
+  --color-oliv-inchis: #414833;
+  --color-padure: #333d29;
 }
 
-@keyframes fade-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to   { opacity: 1; transform: none; }
+/* Animatii minime: doar opacity si transform (ieftine pe Raspberry Pi, fara blur/umbre animate) */
+@keyframes aparitie {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
-@keyframes scale-in {
-  from { opacity: 0; transform: scale(.96); }
-  to   { opacity: 1; transform: none; }
-}
-/* ecranul de urgență clipește pentru persoanele cu deficiențe de auz */
 @keyframes clipire {
-  0%   { background-color: #b91c1c; }
-  100% { background-color: #ea580c; }   /* portocaliu: textul alb rămâne lizibil */
+  0%   { background-color: #eb5e28; }
+  100% { background-color: #fffcf2; }
 }
 
-.anim-fade-up  { animation: fade-up .45s cubic-bezier(.2,.7,.2,1) both; }
-.anim-scale-in { animation: scale-in .35s cubic-bezier(.2,.7,.2,1) both; }
+.aparitie { animation: aparitie .15s ease-out both; }
 
-/* touch: fără highlight albastru pe ecranul tactil */
 * { -webkit-tap-highlight-color: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-fade-up, .anim-scale-in, .animate-ping, .animate-pulse { animation: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }

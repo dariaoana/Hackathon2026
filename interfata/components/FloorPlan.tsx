@@ -3,7 +3,7 @@
 import { culoareCamera } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA, type CameraId, type Culoare, type Persoana, type StareCamera } from '@/lib/tipuri';
 
-// Pozițiile camerelor în planul SVG (viewBox 0 0 600 400). ID-urile sunt cele fixate la Pasul 0.
+// Pozitiile camerelor in planul SVG (viewBox 0 0 600 400). ID-urile sunt cele fixate la Pasul 0.
 export const POZITII: Record<CameraId, { x: number; y: number; w: number; h: number }> = {
   living: { x: 20, y: 20, w: 290, h: 200 },
   bucatarie: { x: 310, y: 20, w: 270, h: 130 },
@@ -13,10 +13,10 @@ export const POZITII: Record<CameraId, { x: number; y: number; w: number; h: num
 };
 
 const STIL: Record<Culoare, { fill: string; stroke: string; text: string; eticheta: string }> = {
-  verde: { fill: 'rgba(52,211,153,.05)', stroke: '#34d399', text: '#6ee7b7', eticheta: 'În regulă' },
-  galben: { fill: 'rgba(251,191,36,.14)', stroke: '#fbbf24', text: '#fcd34d', eticheta: 'Atenție' },
-  rosu: { fill: 'rgba(248,113,113,.22)', stroke: '#f87171', text: '#fca5a5', eticheta: 'Alertă' },
-  gri: { fill: 'url(#gri)', stroke: '#9ca3af', text: '#9ca3af', eticheta: 'Fără date' },
+  verde: { fill: 'rgba(164,172,134,.07)', stroke: '#a4ac86', text: '#c2c5aa', eticheta: 'In regula' },
+  galben: { fill: 'rgba(166,138,100,.24)', stroke: '#a68a64', text: '#b6ad90', eticheta: 'Atentie' },
+  rosu: { fill: 'rgba(235,94,40,.24)', stroke: '#eb5e28', text: '#eb5e28', eticheta: 'Alerta' },
+  gri: { fill: 'url(#gri)', stroke: '#ccc5b9', text: '#ccc5b9', eticheta: 'Fara date' },
 };
 
 interface Props {
@@ -34,15 +34,15 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
     <svg viewBox="0 0 600 400" className="h-full w-full select-none" role="group" aria-label="Planul casei">
       <defs>
         <pattern id="grila" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M20 0H0V20" fill="none" stroke="#EEEEEE" strokeOpacity=".04" />
+          <path d="M20 0H0V20" fill="none" stroke="#fffcf2" strokeOpacity=".035" />
         </pattern>
         <pattern id="gri" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="10" height="10" fill="rgba(238,238,238,.03)" />
-          <path d="M0 0V10" stroke="#EEEEEE" strokeOpacity=".07" strokeWidth="3" />
+          <rect width="10" height="10" fill="rgba(255,252,242,.03)" />
+          <path d="M0 0V10" stroke="#fffcf2" strokeOpacity=".06" strokeWidth="3" />
         </pattern>
         <radialGradient id="lumina" cx="50%" cy="50%" r="60%">
-          <stop offset="0%" stopColor="#FFD369" stopOpacity=".22" />
-          <stop offset="100%" stopColor="#FFD369" stopOpacity="0" />
+          <stop offset="0%" stopColor="#b6ad90" stopOpacity=".22" />
+          <stop offset="100%" stopColor="#b6ad90" stopOpacity="0" />
         </radialGradient>
       </defs>
 
@@ -66,34 +66,34 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
             aria-pressed={activa}
             onClick={() => onSelect?.(id)}
             onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect?.(id)}
-            className="cursor-pointer outline-none transition-opacity duration-300 [&:focus-visible>rect.contur]:stroke-[#FFD369]"
+            className="cursor-pointer outline-none transition-opacity duration-300 [&:focus-visible>rect.contur]:stroke-[#c2c5aa]"
             opacity={estompata ? 0.45 : 1}
           >
             <rect x={p.x} y={p.y} width={p.w} height={p.h} fill={s.fill} className="transition-all duration-500" />
             {luminiAprinse && <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="url(#lumina)" pointerEvents="none" />}
             {culoare === 'rosu' && (
-              <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="#f87171" className="animate-pulse" opacity=".12" pointerEvents="none" />
+              <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="#eb5e28" className="animate-pulse" opacity=".12" pointerEvents="none" />
             )}
             <rect
               className="contur transition-all duration-300"
               x={p.x + 1.5} y={p.y + 1.5} width={p.w - 3} height={p.h - 3}
               fill="none"
-              stroke={activa ? '#FFD369' : s.stroke}
+              stroke={activa ? '#c2c5aa' : s.stroke}
               strokeOpacity={activa ? 1 : culoare === 'verde' ? 0.15 : 0.8}
               strokeWidth={activa ? 2 : 1.2}
               rx="6"
             />
 
-            <text x={p.x + 14} y={p.y + 26} fill="#EEEEEE" fillOpacity=".92" fontSize="14" fontWeight="600">
+            <text x={p.x + 14} y={p.y + 26} fill="#fffcf2" fillOpacity=".92" fontSize="14" fontWeight="600">
               {NUME_CAMERA[id]}
             </text>
             {arataValori && c.t !== undefined && culoare !== 'gri' && (
-              <text x={p.x + 14} y={p.y + 43} fill="#EEEEEE" fillOpacity=".5" fontSize="11" fontFamily="var(--font-geist-mono)">
+              <text x={p.x + 14} y={p.y + 43} fill="#ccc5b9" fillOpacity=".75" fontSize="11" fontFamily="var(--font-geist-mono)">
                 {c.t.toFixed(1)}°{c.h !== undefined ? ` · ${Math.round(c.h)}%` : ''}
               </text>
             )}
 
-            {/* starea, jos-stânga */}
+            {/* starea, jos-stanga */}
             <g transform={`translate(${p.x + 16}, ${p.y + p.h - 16})`}>
               <circle r="4" fill={s.stroke} />
               <text x="10" y="4" fill={s.text} fontSize="11" fontWeight="500">{eticheta}</text>
@@ -101,35 +101,35 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
 
             {miscareRecenta && (
               <g transform={`translate(${p.x + p.w - 16}, ${p.y + p.h - 16})`} pointerEvents="none">
-                <circle r="9" fill="#38bdf8" opacity=".25" className="animate-ping origin-center [transform-box:fill-box]" />
-                <circle r="4" fill="#38bdf8" />
+                <circle r="8" fill="#fffcf2" opacity=".15" />
+                <circle r="4" fill="#fffcf2" className="animate-pulse" />
               </g>
             )}
           </g>
         );
       })}
 
-      {/* pereți exteriori + interiori (cu goluri pentru uși) */}
-      <g fill="none" stroke="#EEEEEE" strokeOpacity=".55" strokeLinecap="round" pointerEvents="none">
+      {/* pereti exteriori + interiori (cu goluri pentru usi) */}
+      <g fill="none" stroke="#ccc5b9" strokeOpacity=".55" strokeLinecap="round" pointerEvents="none">
         <rect x="20" y="20" width="560" height="360" rx="4" strokeWidth="4" />
         <path d="M310 20V160 M310 200V380 M310 150H400 M440 150H580 M20 220H120 M160 220H310 M310 220H480 M520 220H580" strokeWidth="2.5" />
       </g>
-      <g fill="none" stroke="#EEEEEE" strokeOpacity=".25" strokeWidth="1" pointerEvents="none">
+      <g fill="none" stroke="#ccc5b9" strokeOpacity=".25" strokeWidth="1" pointerEvents="none">
         <path d="M310 160A40 40 0 0 1 350 200" />
         <path d="M400 150A40 40 0 0 0 440 190" />
         <path d="M120 220A40 40 0 0 0 160 260" />
         <path d="M480 220A40 40 0 0 1 520 180" />
       </g>
       <g pointerEvents="none">
-        <rect x="575" y="165" width="10" height="40" rx="2" fill="#222831" />
-        <path d="M580 165A40 40 0 0 0 540 205" fill="none" stroke="#FFD369" strokeOpacity=".6" />
-        <text x="592" y="185" fill="#FFD369" fillOpacity=".7" fontSize="8" fontFamily="var(--font-geist-mono)" transform="rotate(90 592 185)" textAnchor="middle">
+        <rect x="575" y="165" width="10" height="40" rx="2" fill="#252422" />
+        <path d="M580 165A40 40 0 0 0 540 205" fill="none" stroke="#a68a64" strokeOpacity=".6" />
+        <text x="592" y="185" fill="#a68a64" fillOpacity=".9" fontSize="8" fontFamily="var(--font-geist-mono)" transform="rotate(90 592 185)" textAnchor="middle">
           INTRARE
         </text>
       </g>
 
-      {/* persoanele: eticheta „alunecă” dintr-o cameră în alta */}
-      {persoane.filter((x) => x.camera).map((x, i, toate) => {
+      {/* persoanele: eticheta aluneca dintr-o camera in alta */}
+      {persoane.filter((x) => x.camera).map((x, _i, toate) => {
         const p = POZITII[x.camera!];
         const inCamera = toate.filter((y) => y.camera === x.camera);
         const k = inCamera.indexOf(x);
@@ -137,10 +137,10 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
         const py = p.y + 12;
         return (
           <g key={x.id} style={{ transform: `translate(${px}px, ${py}px)`, transition: 'transform .9s cubic-bezier(.2,.7,.2,1)' }} pointerEvents="none">
-            <rect width="54" height="22" rx="11" fill="#222831" stroke="#FFD369" strokeOpacity=".7" />
-            <circle cx="11" cy="11" r="8" fill="#FFD369" />
-            <text x="11" y="15" fill="#222831" fontSize="10" fontWeight="700" textAnchor="middle">{x.nume.slice(0, 1)}</text>
-            <text x="23" y="15" fill="#EEEEEE" fontSize="10" fontWeight="600">{x.nume.length > 5 ? `${x.nume.slice(0, 4)}.` : x.nume}</text>
+            <rect width="54" height="22" rx="11" fill="#252422" stroke="#b6ad90" strokeOpacity=".8" />
+            <circle cx="11" cy="11" r="8" fill="#b6ad90" />
+            <text x="11" y="15" fill="#252422" fontSize="10" fontWeight="700" textAnchor="middle">{x.nume.slice(0, 1)}</text>
+            <text x="23" y="15" fill="#fffcf2" fontSize="10" fontWeight="600">{x.nume.length > 5 ? `${x.nume.slice(0, 4)}.` : x.nume}</text>
           </g>
         );
       })}

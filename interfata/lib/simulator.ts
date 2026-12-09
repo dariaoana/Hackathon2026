@@ -1,17 +1,18 @@
-// Simulatorul încorporat: produce EXACT mesajele pe care le-ar trimite backend-ul
+// Simulatorul incorporat: produce EXACT mesajele pe care le-ar trimite backend-ul
 // (citiri Arduino, "sistem", mesajele motorului de reguli, evenimentele de viziune),
-// ca interfața să meargă fără Arduino și fără Raspberry Pi.
+// ca interfata sa mearga fara Arduino si fara Raspberry Pi.
 import { CAMERE, NUME_CAMERA, type CameraId } from './tipuri';
 import type { Mesaj } from './stare';
 
-export type Scenariu = 'sonerie' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'complet';
+export type Scenariu = 'sonerie' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
 
 export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'sonerie', nume: 'Sonerie' },
-  { id: 'cadere', nume: 'Cădere în baie' },
-  { id: 'gaz', nume: 'Gaz în bucătărie' },
+  { id: 'cadere', nume: 'Cadere in baie' },
+  { id: 'gaz', nume: 'Gaz in bucatarie' },
   { id: 'senzor', nume: 'Senzor defect' },
-  { id: 'curent', nume: 'Pană de curent' },
+  { id: 'curent', nume: 'Pana de curent' },
+  { id: 'reminder', nume: 'Reminder acum' },
   { id: 'complet', nume: 'Scenariu complet' },
 ];
 
@@ -26,13 +27,13 @@ export class Simulator {
   private bucla?: ReturnType<typeof setInterval>;
   private idAlerta = 100;
   private camera: CameraId = 'living';
-  private nemiscat = false;            // cădere: Ion nu se mai mișcă
+  private nemiscat = false;            // cadere: Ion nu se mai misca
   private gaz = 165;
   private eroare: CameraId | null = null;
   private curent = true;
-  private relee = ['0', '0', '1', '1']; // ventilator, lumini, Pi, valvă
+  private relee = ['0', '0', '1', '1']; // ventilator, lumini, Pi, valva
   private pas = 0;
-  private active = new Map<string, number>(); // regula -> id alertă
+  private active = new Map<string, number>(); // regula -> id alerta
 
   constructor(private emite: (m: Mesaj) => void) {}
 
@@ -60,7 +61,7 @@ export class Simulator {
 
   private citiri() {
     this.pas++;
-    // Ion se plimbă prin casă la ~30 s (dacă nu e „căzut”)
+    // Ion se plimba prin casa la ~30 s (daca nu e "cazut")
     if (!this.nemiscat && this.curent && this.pas % 15 === 0) {
       const alte = CAMERE.filter((c) => c !== this.camera && c !== 'hol');
       this.camera = alte[Math.floor(Math.random() * alte.length)];
@@ -94,7 +95,7 @@ export class Simulator {
     const canale = nivel === 'urgenta' ? ['display', 'buzzer', 'telefon'] : nivel === 'atentie' ? ['display', 'buzzer_scurt'] : ['display'];
     this.emite({
       tip: 'alerta', id, regula, nivel, scor, camera, locatar_id: ION.id, mesaj, canale,
-      mesaj_telefon: `${nivel === 'urgenta' ? 'URGENȚĂ' : 'Alertă'}: ${camera ? NUME_CAMERA[camera] : 'casă'}.`,
+      mesaj_telefon: `${nivel === 'urgenta' ? 'URGENTA' : 'Alerta'}: ${camera ? NUME_CAMERA[camera] : 'casa'}.`,
       vizual: false, timp: Date.now() / 1000, confirmata: false, escaladata: false,
     });
     if (camera) this.emite({ tip: 'stare_camera', camera, scor, nivel, culoare: nivel === 'urgenta' ? 'rosu' : nivel === 'atentie' ? 'galben' : 'verde' });
@@ -108,12 +109,12 @@ export class Simulator {
     if (camera) this.emite({ tip: 'stare_camera', camera, scor: 0, nivel: 'info', culoare: 'verde' });
   }
 
-  // --------------------------------------------------- acțiunile din interfață
+  // --------------------------------------------------- actiunile din interfata
   comanda(cmd: string) {
     const r = /^RELEU:(\d):(ON|OFF|CLIPESTE)$/.exec(cmd);
     if (r) {
       const i = Number(r[1]) - 1;
-      if (i === 0 && r[2] === 'OFF' && this.gaz > 330) return; // Arduino refuză: alarmă locală activă
+      if (i === 0 && r[2] === 'OFF' && this.gaz > 330) return; // Arduino refuza: alarma locala activa
       if (i !== 2) this.relee[i] = r[2] === 'OFF' ? '0' : '1';
       this.trimiteSistem();
     }
@@ -123,7 +124,7 @@ export class Simulator {
   confirma(id: number) {
     this.emite({ tip: 'alerta_confirmata', id, utilizator: 'ion', timp: Date.now() / 1000 });
     if (id === this.active.get('inactivitate_baie')) {
-      // „Sunt bine”: Ion se ridică, iar mișcarea rezolvă alerta
+      // "Sunt bine": Ion se ridica, iar miscarea rezolva alerta
       this.nemiscat = false;
       this.dupa(3000, () => this.rezolva('inactivitate_baie', 'baie'));
     }
@@ -133,7 +134,7 @@ export class Simulator {
     this.ridica('ajutor', 'urgenta', this.camera, `${ION.nume} a cerut ajutor (${NUME_CAMERA[this.camera].toLowerCase()}).`, 100);
     this.dupa(1500, () => this.emite({
       tip: 'escaladare', alerta_id: this.idAlerta, catre: 'contact_urgenta', locatar_ids: [ION.id],
-      mesaj: 'Cerere de ajutor trimisă persoanei de contact.', timp: Date.now() / 1000,
+      mesaj: 'Cerere de ajutor trimisa persoanei de contact.', timp: Date.now() / 1000,
     }));
   }
 
@@ -141,7 +142,7 @@ export class Simulator {
     switch (s) {
       case 'sonerie':
         this.emite({ tip: 'sonerie', stream: '/video/usa', identificat: null });
-        this.dupa(1500, () => this.emite({ tip: 'cere_miscare_cap', mesaj: 'Întoarceți ușor capul spre stânga.' }));
+        this.dupa(1500, () => this.emite({ tip: 'cere_miscare_cap', mesaj: 'Intoarceti usor capul spre stanga.' }));
         this.dupa(4000, () => {
           this.emite({ tip: 'sonerie', stream: '/video/usa', identificat: ION.nume, id: ION.id });
           this.emite({ tip: 'persoana', ...ION, camera: 'hol' });
@@ -153,12 +154,12 @@ export class Simulator {
         this.emite({ tip: 'persoana', ...ION, camera: 'baie' });
         this.dupa(2000, () => { this.nemiscat = true; });
         this.dupa(10000, () => this.nemiscat && this.ridica('inactivitate_baie', 'urgenta', 'baie',
-          `${ION.nume} nu s-a mai mișcat în baie de 30 s – posibilă cădere!`, 100));
+          `${ION.nume} nu s-a mai miscat in baie de 30 s – posibila cadere!`, 100));
         break;
       case 'gaz':
         this.gaz = 420;
         this.relee[0] = '1';
-        this.ridica('gaz', 'urgenta', 'bucatarie', 'Gaz/fum detectat în bucătărie (valoare 420, prag 300).', 80);
+        this.ridica('gaz', 'urgenta', 'bucatarie', 'Gaz/fum detectat in bucatarie (valoare 420, prag 300).', 80);
         this.dupa(20000, () => {
           this.gaz = 165;
           this.rezolva('gaz', 'bucatarie');
@@ -167,20 +168,20 @@ export class Simulator {
         break;
       case 'senzor':
         this.eroare = 'living';
-        this.ridica('senzor_defect', 'atentie', 'living', 'Senzorul DHT22 (temperatură/umiditate) din living nu funcționează – camera nu e monitorizată complet.', 45);
+        this.ridica('senzor_defect', 'atentie', 'living', 'Senzorul DHT22 (temperatura/umiditate) din living nu functioneaza – camera nu e monitorizata complet.', 45);
         this.dupa(15000, () => { this.eroare = null; this.rezolva('senzor_defect', 'living'); });
         break;
       case 'curent': {
         this.curent = false;
         const start = Date.now();
-        this.ridica('pana_curent', 'atentie', null, 'Pană de curent – sistemul merge pe baterie (mod standby).', 35);
+        this.ridica('pana_curent', 'atentie', null, 'Pana de curent – sistemul merge pe baterie (mod standby).', 35);
         this.trimiteSistem();
         this.dupa(15000, () => {
           this.curent = true;
           this.rezolva('pana_curent', null);
           this.trimiteSistem();
           const s = Math.round((Date.now() - start) / 1000);
-          this.emite({ tip: 'raport_curent', mesaj: `Curentul a lipsit ${s} secunde (în demo; în realitate minute). Nu au fost incidente.` });
+          this.emite({ tip: 'raport_curent', mesaj: `Curentul a lipsit ${s} secunde (in demo; in realitate minute). Nu au fost incidente.` });
         });
         break;
       }
