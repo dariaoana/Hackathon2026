@@ -1,0 +1,12 @@
+[Unit]
+Description=Casa Sigura - interfata (fisierele din interfata/out, port 3000)
+After=network.target
+
+[Service]
+User=fourtrace
+ExecStart=/usr/bin/python3 -m http.server 3000 --bind 0.0.0.0 --directory /home/fourtrace/casa/interfata/out
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
