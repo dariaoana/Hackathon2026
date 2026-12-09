@@ -34,7 +34,7 @@ python -m simulator.ws_simulator --scenariu demo
 ```json
 {"tip":"senzori","camera":"baie","date":{"t":25.1,"h":65,"gaz":180,"co":40,"aer":210,"flacara":0,"pir":1,"apa":0,"pat":0,"curent":1}}
 {"tip":"persoana","id":1,"nume":"Ion","camera":"living"}
-{"tip":"alerta","nivel":"urgenta","camera":"baie","mesaj":"Ion nu s-a mai mișcat de 30 s în baie. Posibilă cădere!"}
+{"tip":"alerta","id":17,"timp":"2026-12-09T16:12:08+02:00","nivel":"urgenta","camera":"baie","mesaj":"Ion nu s-a mai mișcat de 30 s în baie. Posibilă cădere!"}
 {"tip":"sistem","curent":0,"baterie":78,"mod":"standby"}
 {"tip":"sonerie","stream":"/video/usa","identificat":"Ion"}
 ```
@@ -74,6 +74,8 @@ Pentru testarea erorilor:
 ```powershell
 python -m simulator.arduino_fals --corupt 0.05 --pierde 0.02   # 5% CRC greșit, 2% mesaje pierdute
 ```
+
+Contractul complet pentru interfață: [docs/api.md](../../docs/api.md). Pentru algoritm și viziune: [docs/integrare.md](../../docs/integrare.md).
 
 Protocolul complet e descris în [docs/protocol.md](../../docs/protocol.md).
 
