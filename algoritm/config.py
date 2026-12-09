@@ -62,9 +62,9 @@ class Config:
     demo_factor: float = 30.0
     demo_min_s: float = 5.0
 
-    # --- Relee (numerotarea de la Persoana 1, se ajustează la integrare) ---
-    releu_lumini: int = 1
-    releu_ventilator: int = 2
+    # --- Relee (numerotarea din arduino/casa_arduino/config.h: 1 ventilator, 2 lumini, 3 Pi, 4 valvă) ---
+    releu_ventilator: int = 1   # firmware: RELEU:1 = ventilator
+    releu_lumini: int = 2       # firmware: RELEU:2 = lumini
 
     baterie_critica: float = 20.0    # % (9.1 nivelul 3)
 

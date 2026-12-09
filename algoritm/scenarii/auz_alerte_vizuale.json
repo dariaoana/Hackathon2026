@@ -12,7 +12,7 @@
   "durata": 20,
   "asteptat": {
     "alerte": ["gaz"],
-    "comenzi": ["RELEU:1:CLIPESTE", "RELEU:1:OFF", "BUZZER:ON", "BUZZER:OFF"],
+    "comenzi": ["RELEU:2:CLIPESTE", "RELEU:2:OFF", "BUZZER:ON", "BUZZER:OFF"],
     "escaladari": 0
   }
 }

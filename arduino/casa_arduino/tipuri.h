@@ -94,6 +94,7 @@ struct StareSenzor {
 // Ce se trimite pentru o cameră (combinat din toți senzorii ei)
 struct Agregat {
   bool areCeva;
+  bool montat;               // camera are senzori montati (chiar dacă acum sunt opriți)
   bool areT;
   float t, h;
   int16_t gaz, co, aer;      // -1 = camera nu are senzorul

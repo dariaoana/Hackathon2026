@@ -124,7 +124,7 @@ Formatul fixat la Pasul 0. Câmpurile care lipsesc dintr-o linie înseamnă „s
 * Merge și formatul cu o singură linie pentru toată casa: `"pir":{"hol":0,"baie":1}`.
 * Fiecare cameră trebuie să raporteze **cel puțin o dată la 30 s** (altfel camera devine gri); toată casa măcar la 10 s (altfel apare SENZORI OFFLINE).
 * Valorile imposibile (gaz 2000, t = 150) sunt tratate ca **senzor defect**, nu ca alarmă (10.7).
-* **Comandă nouă propusă:** `RELEU:<nr>:CLIPESTE` (luminile clipesc cu `millis()` până la `RELEU:<nr>:OFF`) pentru persoanele cu deficiențe de auz. Releul pentru lumini = `releu_lumini` (implicit 1), pentru ventilator = `releu_ventilator` (implicit 2), ambele în `config.py`.
+* **Comandă nouă propusă:** `RELEU:<nr>:CLIPESTE` (luminile clipesc cu `millis()` până la `RELEU:<nr>:OFF`) pentru persoanele cu deficiențe de auz. Releul pentru lumini = `releu_lumini` (implicit 2), pentru ventilator = `releu_ventilator` (implicit 1), ambele în `config.py`.
 * Alarma locală de gaz de pe Arduino **are prioritate**: un `BUZZER:OFF` venit de la Pi nu trebuie să oprească buzzerul cât timp gazul e peste prag.
 
 ### Persoana 4 (cameră/tracking)
