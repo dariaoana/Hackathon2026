@@ -37,8 +37,11 @@ class Setari:
     db_path: Path
     fernet_key: str
     jwt_secret: str
-    intern_token: str
+    cheie_interna: str
     viziune_url: str
+    oprire_la_pana: bool
+    oprire_dupa_s: float
+    oprire_comanda: str
     jwt_expira_min: int
     login_max_incercari: int
     login_blocare_min: int
@@ -65,8 +68,13 @@ def incarca_setari() -> Setari:
         db_path=db_path,
         fernet_key=_obligatoriu("FERNET_KEY"),
         jwt_secret=_obligatoriu("JWT_SECRET"),
-        intern_token=os.getenv("INTERN_TOKEN", "").strip(),  # gol = rutele /intern/* dezactivate
-        viziune_url=os.getenv("VIZIUNE_URL", "http://127.0.0.1:8100").rstrip("/"),
+        # secret comun cu viziunea (antetul X-Cheie-Interna); gol = rutele /intern/* refuzate
+        cheie_interna=(os.getenv("CHEIE_INTERNA") or os.getenv("INTERN_TOKEN") or "").strip(),
+        viziune_url=os.getenv("VIZIUNE_URL", "http://127.0.0.1:8001").rstrip("/"),
+        # Pe Pi (fără UPS): la pana de curent, oprire controlată înainte ca Arduino să taie alimentarea (45 s)
+        oprire_la_pana=os.getenv("OPRIRE_LA_PANA", "0").strip() == "1",
+        oprire_dupa_s=float(os.getenv("OPRIRE_DUPA_S", "20")),
+        oprire_comanda=os.getenv("OPRIRE_COMANDA", "sudo shutdown -h now"),
         jwt_expira_min=int(os.getenv("JWT_EXPIRA_MIN", "15")),
         login_max_incercari=int(os.getenv("LOGIN_MAX_INCERCARI", "5")),
         login_blocare_min=int(os.getenv("LOGIN_BLOCARE_MIN", "5")),

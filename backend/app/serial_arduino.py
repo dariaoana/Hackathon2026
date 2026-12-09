@@ -7,8 +7,10 @@ Același cod merge cu:
 Ce face:
     - verifică CRC-ul fiecărei linii; liniile invalide sunt ignorate și numărate pe tipuri;
     - detectează mesajele pierdute după `seq` (inclusiv trecerea 65535 -> 0);
-    - se reconectează singur dacă se scoate cablul USB sau Arduino nu mai trimite nimic;
-    - trimite HEARTBEAT periodic, ca Arduino să știe că Pi-ul e viu.
+    - se reconectează singur dacă se scoate cablul USB sau Arduino nu mai trimite nimic 45 s;
+    - după deschiderea portului așteaptă 2 s (Arduino se resetează), apoi cere STARE;
+    - trimite HEARTBEAT la 5 s (fără el, după 15 s Arduino trece în mod autonom).
+Protocolul: docs/protocol_arduino_pi.md.
 
 Citirea rulează într-un fir separat (pyserial e blocant). Fiecare mesaj valid
 e dat funcției `la_mesaj`, apelată din acel fir.
@@ -109,7 +111,8 @@ class CititorSerial:
         la_mesaj: Callable[[dict], None] | None = None,
         *,
         timeout_citire: float = 0.5,
-        tacere_maxima: float = 10.0,
+        tacere_maxima: float = 45.0,  # pe baterie, în modul critic, Arduino trimite la 30 s
+        pauza_dupa_deschidere: float = 2.0,
         interval_heartbeat: float = 5.0,
         pauza_min: float = 0.5,
         pauza_max: float = 5.0,
@@ -120,6 +123,9 @@ class CititorSerial:
         self.la_mesaj = la_mesaj or (lambda m: None)
         self.timeout_citire = timeout_citire
         self.tacere_maxima = tacere_maxima
+        self.pauza_dupa_deschidere = pauza_dupa_deschidere
+        self.la_conectare: Callable[[], None] | None = None
+        self._gata = False  # portul e deschis și au trecut cele 2 s de după resetare
         self.interval_heartbeat = interval_heartbeat
         self.pauza_min = pauza_min
         self.pauza_max = pauza_max
@@ -135,7 +141,8 @@ class CititorSerial:
 
     @property
     def conectat(self) -> bool:
-        return self._port is not None
+        """Portul e deschis și Arduino a avut timp să pornească după resetare."""
+        return self._port is not None and self._gata
 
     # ------------------------------------------------------------ procesare (fără I/O, ușor de testat)
 
@@ -174,6 +181,10 @@ class CititorSerial:
             self.stat.invalide["fara_seq"] += 1
             return None
 
+        if mesaj.get("tip") == "pornire":
+            # Arduino s-a resetat: seq începe de la 0, nu s-au pierdut mesaje
+            self._seq.reseteaza()
+            log.info("Arduino a pornit (motiv: %s)", mesaj.get("motiv"))
         rezultat, lipsa = self._seq.verifica(seq)
         if rezultat == UrmaritorSeq.DUPLICAT:
             self.stat.duplicate += 1
@@ -197,7 +208,7 @@ class CititorSerial:
         if not comanda or not comanda.isascii() or any(c in comanda for c in "\r\n"):
             raise ValueError(f"Comandă invalidă: {comanda!r}")
         with self._lacat:
-            if self._port is None:
+            if self._port is None or not self._gata:
                 return False
             try:
                 self._port.write((comanda + "\n").encode("ascii"))
@@ -249,6 +260,8 @@ class CititorSerial:
         port = self._deschide(self.url, baudrate=self.baud, timeout=self.timeout_citire)
         with self._lacat:
             self._port = port
+            self._gata = False
+        self._deschis_la = time.monotonic()
         self._buffer.clear()
         self._seq.reseteaza()  # la deschiderea portului, Arduino se resetează (DTR)
         self.stat.conectari += 1
@@ -257,6 +270,7 @@ class CititorSerial:
     def _inchide(self) -> None:
         with self._lacat:
             port, self._port = self._port, None
+            self._gata = False
         if port is not None:
             self.stat.deconectari += 1
             try:
@@ -283,6 +297,19 @@ class CititorSerial:
                         log.exception("Eroare în prelucrarea mesajului %s", mesaj)
             elif acum - ultimele_date > self.tacere_maxima:
                 raise ConexiuneTacuta()
+
+            if not self._gata:
+                if acum - self._deschis_la < self.pauza_dupa_deschidere:
+                    continue
+                self._gata = True
+                self.trimite_comanda("HEARTBEAT")
+                self.trimite_comanda("STARE")  # config + toate camerele + sistem, imediat
+                ultimul_heartbeat = acum
+                if self.la_conectare:
+                    try:
+                        self.la_conectare()
+                    except Exception:
+                        log.exception("Eroare în la_conectare")
 
             if self.interval_heartbeat and acum - ultimul_heartbeat >= self.interval_heartbeat:
                 ultimul_heartbeat = acum

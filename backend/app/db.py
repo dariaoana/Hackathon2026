@@ -351,6 +351,19 @@ class BazaDate:
         )
         return self.pana(r["id"])
 
+    def adauga_pana(self, inceput: float, sfarsit: float, jurnal_arduino: dict | None) -> dict | None:
+        """O pană încheiată cât timp Pi-ul era oprit (aflată din jurnalul Arduino la repornire)."""
+        cur = self._exec(
+            "INSERT INTO evenimente_curent (inceput, sfarsit, jurnal_arduino) VALUES (?, ?, ?)",
+            (inceput, sfarsit, json.dumps(jurnal_arduino)),
+        )
+        return self.pana(cur.lastrowid)
+
+    def checkpoint(self) -> None:
+        """Scrie tot din jurnalul WAL în fișierul principal (înainte de o oprire)."""
+        with self._lacat:
+            self._con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
     def pana(self, pana_id: int) -> dict | None:
         r = self._exec("SELECT * FROM evenimente_curent WHERE id = ?", (pana_id,)).fetchone()
         if r is None:

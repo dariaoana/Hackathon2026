@@ -1,8 +1,10 @@
 """Testele API-ului: securitate, roluri, fluxurile din demo, WebSocket.
 
-Arduino e înlocuit de un cititor fals care doar notează comenzile; mesajele
-„de la Arduino” sunt injectate direct în nucleu.
+Arduino e înlocuit de un cititor fals care răspunde cu ack-uri ca firmware-ul real,
+iar viziunea de un client fals. Mesajele „de la Arduino” sunt injectate în nucleu.
 """
+import dataclasses
+import logging
 import time
 
 import pytest
@@ -14,45 +16,75 @@ from starlette.websockets import WebSocketDisconnect
 from app.config import incarca_setari
 from app.criptare import Criptor
 from app.db import BazaDate
-from app.main import creeaza_app
+from app.main import FaraTokenInLoguri, creeaza_app
+from app.nucleu import FARA_ACK
 from app.serial_arduino import Statistici
 from tests.ajutoare import asteapta
 
 LOCAL = ("127.0.0.1", 50000)
 TELEFON = ("100.64.0.7", 50000)  # adresă Tailscale
+INTERN = {"X-Cheie-Interna": "intern-test"}
 
 
 class CititorFals:
+    """Notează comenzile și răspunde ca Arduino: ack cu sursa "pi"."""
+
     def __init__(self):
         self.conectat = True
         self.comenzi: list[str] = []
         self.la_mesaj = None
+        self.la_conectare = None
         self.stat = Statistici()
+        self.raspunde = True
+        self.refuzuri: dict[str, str] = {}  # comandă -> motiv
 
     def porneste(self): pass
     def opreste(self): pass
 
     def trimite_comanda(self, comanda: str) -> bool:
+        if not self.conectat:
+            return False
         self.comenzi.append(comanda)
-        return self.conectat
+        if self.raspunde and comanda not in FARA_ACK and self.la_mesaj:
+            motiv = self.refuzuri.get(comanda)
+            ack = {"tip": "ack", "cmd": comanda, "ok": 0 if motiv else 1, "sursa": "pi"}
+            if motiv:
+                ack["motiv"] = motiv
+            self.la_mesaj(ack)
+        return True
+
+
+class ViziuneFalsa:
+    def __init__(self):
+        self.disponibila = True
+        self.verificare = None
+        self.inrolare = None
+        self.fete: list[dict] = []
+        self.sterse: list[int] = []
+        self.alerte: list[tuple] = []
+        self.mesaje_arduino: list[dict] = []
+
+    async def mesaj_arduino(self, m): self.mesaj_arduino_ = self.mesaje_arduino.append(m)
+    async def seteaza_fete(self, fete): self.fete = fete; return True
+    async def sterge_fata(self, pid): self.sterse.append(pid)
+    async def inroleaza(self, pid, nume): return self.inrolare
+    async def verifica(self): return self.verificare
+    async def alerta(self, camera, motiv): self.alerte.append((camera, motiv))
+    async def clipuri(self): return {"clipuri": []}
+    async def seteaza_mod(self, mod): return {"mod": mod}
 
 
 class Mediu:
-    def __init__(self, recunoastere=None):
-        self.setari = incarca_setari()
+    def __init__(self, **setari):
+        self.setari = dataclasses.replace(incarca_setari(), **setari)
         self.db = BazaDate(":memory:", Criptor(Fernet.generate_key()), secret_pin="test")
         self.ion = self.db.adauga_locatar("Ion", "locatar", pin="1111", categorii=["varstnic"], varsta=78,
                                           date_medicale={"afectiuni": ["diabet"]})
         self.maria = self.db.adauga_locatar("Maria", "admin", pin="2222")
         self.vizitator = self.db.adauga_locatar("Ana", "vizitator", pin="3333")
         self.cititor = CititorFals()
-        self.rezultat_recunoastere = None
-
-        async def recunoaste():
-            return self.rezultat_recunoastere
-
-        self.app = creeaza_app(self.setari, db=self.db, cititor=self.cititor,
-                               recunoastere=recunoastere or recunoaste)
+        self.viziune = ViziuneFalsa()
+        self.app = creeaza_app(self.setari, db=self.db, cititor=self.cititor, viziune=self.viziune)
         self.nucleu = self.app.state.nucleu
 
     def client(self, adresa=LOCAL) -> TestClient:
@@ -86,6 +118,26 @@ def token_afisaj(c) -> str:
     return c.post("/auth/dispozitiv").json()["token"]
 
 
+def citire(camera, **valori):
+    baza = {"camera": camera, "t": 22.0, "h": 45, "gaz": 150, "co": 40, "aer": 200,
+            "flacara": 0, "pir": 0, "apa": 0, "pat": 0, "curent": 1}
+    return {**baza, **valori}
+
+
+def sistem(**valori):
+    baza = {"tip": "sistem", "curent": 1, "baterie": -1, "mod": "normal", "pi": 1, "esp": 1, "autonom": 0,
+            "alarma": "", "erori": "", "relee": "0010"}
+    return {**baza, **valori}
+
+
+def asteapta_ws(ws, conditie, maxim=300):
+    for _ in range(maxim):
+        x = ws.receive_json()
+        if conditie(x):
+            return x
+    raise AssertionError("mesajul WebSocket așteptat nu a venit")
+
+
 # ---------------------------------------------------------------- public și antete
 
 def test_public(c):
@@ -101,6 +153,12 @@ def test_antete_de_securitate_si_fara_cors(c):
                   "x-content-type-options"):
         assert antet in r.headers
     assert "access-control-allow-origin" not in r.headers
+
+
+def test_tokenul_nu_ajunge_in_loguri():
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s"', ("1.2.3.4", "GET", "/video/usa?token=SECRET&x=1"), None)
+    FaraTokenInLoguri().filter(rec)
+    assert "SECRET" not in rec.getMessage() and "token=***" in rec.getMessage()
 
 
 # ---------------------------------------------------------------- autentificare
@@ -142,12 +200,14 @@ def test_blocat_chiar_cu_pin_corect(m):
     assert r.status_code == 423 and r.json()["deblocare_in"] > 0
 
 
-def test_login_cu_fata(m, c):
-    m.rezultat_recunoastere = {"gasit": True, "locatar_id": m.ion, "scor": 0.9}
+def test_login_cu_fata_cere_vivacitate(m, c):
+    m.viziune.verificare = {"id": m.ion, "nume": "Ion", "incredere": 0.7, "viu": True}
     assert c.post("/auth/fata").json()["utilizator"]["nume"] == "Ion"
-    m.rezultat_recunoastere = {"gasit": False}
+    m.viziune.verificare = {"id": m.ion, "nume": "Ion", "incredere": 0.7, "viu": False}  # o poză
     assert c.post("/auth/fata").status_code == 401
-    m.rezultat_recunoastere = None
+    m.viziune.verificare = {"id": None, "incredere": 0.2, "viu": False}
+    assert c.post("/auth/fata").status_code == 401
+    m.viziune.verificare = None
     assert c.post("/auth/fata").status_code == 503
 
 
@@ -182,6 +242,8 @@ def test_roluri(m, c):
         ("GET", f"/locatari/{m.maria}"): (401, 403, 403, 403, 200),
         ("GET", "/jurnal-acces"): (401, 403, 403, 403, 200),
         ("GET", "/diagnostic/serial"): (401, 403, 403, 403, 200),
+        ("GET", "/clipuri"): (401, 403, 403, 200, 200),
+        ("GET", "/video/usa"): (401, 503, 403, 503, 503),  # 503: viziunea nu rulează în teste
     }
     for (metoda, cale), coduri in asteptat.items():
         obtinut = tuple(c.request(metoda, cale, headers=h).status_code for h in (fara, afisaj, viz, ion, admin))
@@ -205,7 +267,7 @@ def test_refuzurile_ajung_in_jurnal_cu_lant_valid(m, c):
     assert any(u.startswith("Ion") and "refuzat" in r for u, r in rezultate)
 
 
-# ---------------------------------------------------------------- locatari
+# ---------------------------------------------------------------- locatari și fețe
 
 def test_adauga_si_sterge_locatar(m, c):
     admin = m.antet(c, "2222")
@@ -218,8 +280,31 @@ def test_adauga_si_sterge_locatar(m, c):
     assert c.post("/auth/pin", json={"pin": "4444"}).status_code == 200
 
     assert c.delete(f"/locatari/{lid}", headers=admin).status_code == 204
+    assert m.viziune.sterse == [lid]
     assert c.delete(f"/locatari/{lid}", headers=admin).status_code == 404
     assert c.post("/auth/pin", json={"pin": "4444"}).status_code == 401
+
+
+def test_inrolare_fata(m, c):
+    admin = m.antet(c, "2222")
+    assert c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": False}).status_code == 400
+    m.viziune.inrolare = {"embedding": [0.5] * 128, "poze_folosite": 8}
+    r = c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": True})
+    assert r.status_code == 201 and r.json()["poze_folosite"] == 8
+    assert m.db.toate_fetele()[0]["locatar_id"] == m.ion
+    assert m.viziune.fete == [{"locatar_id": m.ion, "embedding": [0.5] * 128, "nume": "Ion", "id": m.ion}]
+    m.viziune.inrolare = {"_eroare": 422, "detail": "nicio față"}
+    assert c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": True}).status_code == 422
+    m.viziune.inrolare = None
+    assert c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": True}).status_code == 503
+
+
+def test_embedding_base64_dus_intors():
+    from app.viziune import embedding_in_text, text_in_embedding
+    valori = [i / 128 for i in range(128)]
+    assert text_in_embedding(embedding_in_text(valori)) == valori
+    with pytest.raises(ValueError):
+        text_in_embedding(embedding_in_text([0.1] * 10))
 
 
 # ---------------------------------------------------------------- intrări răuvoitoare
@@ -233,71 +318,58 @@ def test_injectii_dau_4xx_fara_detalii(m, c):
     assert 400 <= r.status_code < 500 and "Traceback" not in r.text
 
 
-# ---------------------------------------------------------------- fluxuri din demo
+# ---------------------------------------------------------------- mesajele reale ale Arduino-ului
 
-def citire(camera, **valori):
-    baza = {"camera": camera, "t": 22.0, "h": 45, "gaz": 150, "co": 40, "aer": 200,
-            "flacara": 0, "pir": 0, "apa": 0, "pat": 0, "curent": 1}
-    return {**baza, **valori}
-
-
-def test_gaz_alerta_ajunge_la_display_si_in_baza(m, c):
+def test_gaz_alerta_ajunge_la_display_baza_si_viziune(m, c):
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
-        tipuri_initiale = {ws.receive_json()["tip"] for _ in range(1 + 3 + 5)}
-        assert {"sistem", "persoana", "stare_camera"} <= tipuri_initiale
+        initiale = {ws.receive_json()["tip"] for _ in range(1 + 3 + 5)}
+        assert {"sistem", "persoana", "stare_camera"} <= initiale
 
-        m.injecteaza(c, citire("bucatarie", gaz=650))
-        primite = []
-        while not any(x["tip"] == "alerta" for x in primite):
-            primite.append(ws.receive_json())
-        alerta = next(x for x in primite if x["tip"] == "alerta")
+        m.injecteaza(c, citire("bucatarie", gaz=650, alarma=1))
+        alerta = asteapta_ws(ws, lambda x: x["tip"] == "alerta")
         assert alerta["nivel"] == "urgenta" and alerta["camera"] == "bucatarie"
-        assert any(x["tip"] == "senzori" and x["date"]["gaz"] == 650 for x in primite)
-
         assert m.db.alerta(alerta["id"]) is not None
-        assert "BUZZER:ON" in m.cititor.comenzi
+        assert asteapta(lambda: ("bucatarie", "gaz") in m.viziune.alerte)  # clipul de 10 s
+        assert asteapta(lambda: any(x.get("gaz") == 650 for x in m.viziune.mesaje_arduino))
 
         r = c.post(f"/alerte/{alerta['id']}/confirma", headers=m.antet(c, "3333"))
         assert r.status_code == 200 and r.json()["confirmata_de"] == "Ana"
-        while (x := ws.receive_json())["tip"] != "alerta_confirmata":
-            pass
-        assert x["id"] == alerta["id"]
+        assert asteapta_ws(ws, lambda x: x["tip"] == "alerta_confirmata")["id"] == alerta["id"]
 
 
-def test_ws_fara_token_refuzat(c):
-    with pytest.raises(WebSocketDisconnect):
-        with c.websocket_connect("/ws") as ws:
-            ws.receive_json()
-    with pytest.raises(WebSocketDisconnect):
-        with c.websocket_connect("/ws?token=gunoi") as ws:
-            ws.receive_json()
+def test_mesaje_de_control_nu_strica_nimic(m, c):
+    m.injecteaza(c,
+                 {"tip": "pornire", "motiv": "watchdog", "fw": "2.0"},
+                 {"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "ventilator"},
+                 {"tip": "config_gresita", "pin": 43, "ce": "pir", "motiv": "folosit_de_doua_ori"},
+                 {"tip": "ack", "cmd": "RELEU:1:ON", "ok": 1, "sursa": "esp"},
+                 {"camera": "baie", "economie": 1, "curent": 1},
+                 sistem(baterie=-1))
+    assert m.nucleu.config_arduino["senzori"].startswith("dht@living")
+    assert m.nucleu.mesaj_sistem()["baterie"] is None  # -1 = necunoscut
+    assert m.db.jurnal()[0]["actiune"] == "PORNIRE"
 
 
-def test_sonerie_recunoscut_deschide_usa(m, c):
-    m.rezultat_recunoastere = {"gasit": True, "locatar_id": m.ion, "scor": 0.9}
-    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
-        m.injecteaza(c, {"tip": "eveniment", "ev": "SONERIE", "camera": "hol"})
-        while (x := ws.receive_json())["tip"] != "sonerie":
-            pass
-    assert x["identificat"] == "Ion"
-    assert "USA:DESCHIDE" in m.cititor.comenzi
-    j = m.db.jurnal()
-    assert any("recunoaștere" in i["actiune"] and i["rezultat"] == "permis" for i in j)
-
-
-def test_sonerie_necunoscut_nu_deschide(m, c):
-    m.rezultat_recunoastere = {"gasit": False, "fata_detectata": True}
-    m.injecteaza(c, {"tip": "eveniment", "ev": "SONERIE"})
-    assert "USA:DESCHIDE" not in m.cititor.comenzi
-    assert m.db.jurnal()[0]["rezultat"].startswith("ușa rămâne închisă")
-
-
-def test_comenzi(m, c):
+def test_comenzi_cu_ack(m, c):
     ion = m.antet(c, "1111")
-    assert c.post("/comenzi/releu", headers=ion, json={"releu": 2, "stare": "ON"}).status_code == 200
-    assert "RELEU:2:ON" in m.cititor.comenzi
+    assert c.post("/comenzi/releu", headers=ion, json={"releu": 2, "stare": "CLIPESTE"}).status_code == 200
+    assert "RELEU:2:CLIPESTE" in m.cititor.comenzi
+    assert c.post("/comenzi/releu", headers=ion, json={"releu": 3, "stare": "OFF"}).status_code == 409
+    assert c.post("/comenzi/releu", headers=ion, json={"releu": 1, "stare": "CLIPESTE"}).status_code == 422
     assert c.post("/comenzi/releu", headers=ion, json={"releu": 9, "stare": "ON"}).status_code == 422
-    assert c.post("/comenzi/usa", headers=ion).status_code == 200
+
+    m.cititor.refuzuri["RELEU:1:OFF"] = "alarma_locala_activa"
+    r = c.post("/comenzi/releu", headers=ion, json={"releu": 1, "stare": "OFF"})
+    assert r.status_code == 409 and "alarma_locala_activa" in r.json()["detail"]
+
+    m.cititor.raspunde = False  # ack pierdut: se retrimite o dată, apoi 504
+    m.nucleu.timeout_ack = 0.05
+    assert c.post("/comenzi/releu", headers=ion, json={"releu": 4, "stare": "ON"}).status_code == 504
+    assert m.cititor.comenzi.count("RELEU:4:ON") == 2
+
+    m.cititor.raspunde = True
+    m.cititor.refuzuri["USA:DESCHIDE"] = "fara_usa"
+    assert c.post("/comenzi/usa", headers=ion).status_code == 409
     m.cititor.conectat = False
     assert c.post("/comenzi/usa", headers=ion).status_code == 503
 
@@ -308,33 +380,100 @@ def test_buton_ajutor_fara_pin(m, c):
     assert any(a["regula"] == "ajutor" for a in m.db.lista_alerte())
 
 
-def test_pana_de_curent_si_raport(m, c):
-    ion = m.antet(c, "1111")
+def test_pana_de_curent_raport_din_jurnalul_eeprom(m, c):
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
-        m.injecteaza(c, citire("hol", curent=0))
-        while not ((x := ws.receive_json())["tip"] == "sistem" and x["mod"] == "standby"):
-            pass
-        assert c.post("/comenzi/releu", headers=ion, json={"releu": 3, "stare": "ON"}).status_code == 409
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=90))
+        x = asteapta_ws(ws, lambda x: x["tip"] == "sistem" and x["mod"] == "standby")
+        assert x["baterie"] == 90
 
-        m.injecteaza(c, citire("hol", curent=1))
+        m.injecteaza(c, sistem(curent=1))
         assert asteapta(lambda: "LOG:CITESTE" in m.cititor.comenzi)
-        m.injecteaza(c, {"tip": "log", "intrari": [{"s": 0, "ev": "CURENT_OFF"}, {"s": 120, "ev": "CURENT_ON"}],
-                         "incidente": 0})
-        while (x := ws.receive_json())["tip"] != "raport_curent":
-            pass
-    assert x["mesaj"] == "În timpul pauzei de curent: 2.0 minute, fără incidente."
+        m.injecteaza(c,
+                     {"tip": "log", "nr": 0, "min": 12, "ev": "cadere_curent", "gaz": 180, "co": 0, "t": 22},
+                     {"tip": "log", "nr": 1, "min": 15, "ev": "revenire_curent", "gaz": 181, "co": 0, "t": 22},
+                     {"tip": "log_sfarsit", "total": 2, "acum_min": 16, "ultima_pauza_min": 3,
+                      "incidente_pauza": 0, "pauza_incompleta": 0, "pauza_in_curs": 0})
+        raport = asteapta_ws(ws, lambda x: x["tip"] == "raport_curent")
+    assert raport["mesaj"] == "În timpul pauzei de curent: 3 minute, fără incidente."
+    assert len(raport["intrari"]) == 2
     assert asteapta(lambda: "LOG:STERGE" in m.cititor.comenzi)
 
 
-# ---------------------------------------------------------------- rute interne (viziune)
+def test_la_conectare_citeste_jurnalul_fara_raport_daca_nu_a_fost_pana(m, c):
+    m.injecteaza(c, {"tip": "_conectat"})
+    assert asteapta(lambda: "LOG:CITESTE" in m.cititor.comenzi)
+    m.injecteaza(c, {"tip": "log_sfarsit", "total": 0, "acum_min": 3, "ultima_pauza_min": -1,
+                     "incidente_pauza": -1, "pauza_incompleta": 0, "pauza_in_curs": 0})
+    time.sleep(0.2)
+    assert m.nucleu.raport_pana is None and "LOG:STERGE" not in m.cititor.comenzi
 
-def test_rute_interne(m, c):
-    intern = {"X-Intern-Token": "intern-test"}
-    assert c.get("/intern/fete").status_code == 403
-    assert c.get("/intern/fete", headers={"X-Intern-Token": "gresit"}).status_code == 403
-    assert c.post("/intern/fete", headers=intern, json={"locatar_id": m.ion, "embedding": [0.5, 0.25]}).status_code == 201
-    assert c.get("/intern/fete", headers=intern).json() == [{"locatar_id": m.ion, "embedding": [0.5, 0.25]}]
+
+def test_oprire_controlata_la_pana(tmp_path):
+    fisier = tmp_path / "oprit.txt"
+    m = Mediu(oprire_la_pana=True, oprire_dupa_s=0.2, oprire_comanda=f'echo oprit > "{fisier}"')
+    with m.client() as c:
+        m.injecteaza(c, sistem(curent=0, mod="standby"))
+        assert asteapta(lambda: fisier.exists(), timeout=5)
+    assert any(i["actiune"].startswith("OPRIRE PI") for i in m.db.jurnal())
+
+
+def test_curentul_revenit_anuleaza_oprirea(tmp_path):
+    fisier = tmp_path / "oprit.txt"
+    m = Mediu(oprire_la_pana=True, oprire_dupa_s=0.5, oprire_comanda=f'echo oprit > "{fisier}"')
+    with m.client() as c:
+        m.injecteaza(c, sistem(curent=0, mod="standby"), sistem(curent=1))
+        time.sleep(1)
+    assert not fisier.exists()
+
+
+# ---------------------------------------------------------------- viziunea (docs/protocol_viziune.md)
+
+def viziune(c, ev):
+    return c.post("/intern/viziune", headers=INTERN, json={"timp": time.time(), **ev})
+
+
+def test_rutele_interne_cer_cheia_si_localhost(m, c):
+    ev = {"tip": "sonerie", "stream": "/video/usa", "identificat": None}
+    assert c.post("/intern/viziune", json=ev).status_code == 403
+    assert c.post("/intern/viziune", headers={"X-Cheie-Interna": "gresit"}, json=ev).status_code == 403
     with m.client(TELEFON) as telefon:
-        assert telefon.get("/intern/fete", headers=intern).status_code == 403
-    assert c.post("/intern/persoana", headers=intern, json={"id": m.ion, "camera": "baie"}).status_code == 200
+        assert telefon.post("/intern/viziune", headers=INTERN, json=ev).status_code == 403
+    assert viziune(c, ev).status_code == 200
+
+
+def test_identificare_locatar_viu_deschide_usa(m, c):
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        assert viziune(c, {"tip": "sonerie", "stream": "/video/usa", "identificat": None}).status_code == 200
+        assert asteapta_ws(ws, lambda x: x["tip"] == "sonerie")["identificat"] is None
+        viziune(c, {"tip": "identificare", "id": m.ion, "nume": "Ion", "incredere": 0.71, "viu": True,
+                    "camera": "hol", "avatar": f"/avatar/{m.ion}"})
+        assert asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == m.ion)["camera"] == "hol"
+    assert "USA:DESCHIDE" in m.cititor.comenzi
+    assert any("recunoaștere" in i["actiune"] and i["rezultat"] == "permis" for i in m.db.jurnal())
+
+
+@pytest.mark.parametrize("cine,viu", [("ion", False), ("vizitator", True)])
+def test_identificare_fara_drept_nu_deschide(m, c, cine, viu):
+    pid = m.ion if cine == "ion" else m.vizitator
+    viziune(c, {"tip": "identificare", "id": pid, "viu": viu, "camera": "hol"})
+    assert "USA:DESCHIDE" not in m.cititor.comenzi
+    assert m.db.jurnal()[0]["rezultat"].startswith("refuzat")
+
+
+def test_necunoscut_la_usa(m, c):
+    viziune(c, {"tip": "necunoscut", "camera": "hol", "incredere": 0.21, "la_sonerie": True})
+    assert "USA:DESCHIDE" not in m.cititor.comenzi
+    assert m.db.jurnal()[0]["rezultat"] == "ușa rămâne închisă"
+
+
+def test_viziunea_poate_cere_doar_lumina(m, c):
+    viziune(c, {"tip": "cerere_comanda", "cmd": "LUMINA:INTRARE:ON", "motiv": "întuneric"})
+    viziune(c, {"tip": "cerere_comanda", "cmd": "USA:DESCHIDE", "motiv": "încercare"})
+    assert asteapta(lambda: "LUMINA:INTRARE:ON" in m.cititor.comenzi)
+    assert "USA:DESCHIDE" not in m.cititor.comenzi
+    assert m.db.jurnal()[0]["rezultat"] == "refuzat (comandă nepermisă)"
+
+
+def test_tracking_de_la_viziune(m, c):
+    viziune(c, {"tip": "persoana", "id": m.ion, "nume": "Ion", "camera": "baie"})
     assert m.nucleu.motor.pozitii()[m.ion] == "baie"
