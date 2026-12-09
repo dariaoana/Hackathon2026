@@ -53,6 +53,9 @@ const DefSenzor SENZORI[] = {
   { S_PIR,     LIVING,    41,  false },
   { S_PIR,     BUCATARIE, 42,  false },
   { S_PIR,     DORMITOR,  44,  false },
+  // prezenta in fata usii de intrare (pe dinafara): activeaza singur camera de la usa
+  // si recunoasterea faciala. Radar RCWL-0516 sau PIR, iesire digitala (1 = cineva la usa).
+  { S_PREZENTA, HOL,      46,  false },
   // gaz: al doilea senzor în bucătărie = redundanță
   { S_MQ2,     BUCATARIE, A8,  false },
   // monoxid de carbon (MQ-7): bucătărie + dormitor (sobe, centrală)

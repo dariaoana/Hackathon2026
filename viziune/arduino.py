@@ -131,7 +131,7 @@ class SursaSimulator:
         self.la_mesaj, self.publica = la_mesaj, publica
 
     def porneste(self):
-        print("[simulator] s = sonerie | p <camera> = mișcare (ex. p baie) | q = ieșire")
+        print("[simulator] s = sonerie | u = cineva la ușă (senzorul de prezență) | p <camera> = mișcare | q = ieșire")
         threading.Thread(target=self._tastatura, name="simulator", daemon=True).start()
 
     def _tastatura(self):
@@ -141,6 +141,8 @@ class SursaSimulator:
                 continue
             if parti[0] == "s":
                 self.la_mesaj({"camera": "hol", "sonerie": 1, "curent": 1})
+            elif parti[0] == "u":
+                self.la_mesaj({"camera": "hol", "prezenta": 1, "curent": 1})
             elif parti[0] == "p" and len(parti) == 2:
                 self.la_mesaj({"camera": parti[1], "pir": 1, "curent": 1})
             elif parti[0] == "q":

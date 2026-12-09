@@ -60,6 +60,9 @@ LATIME, INALTIME = 640, 480                        # pas 4.4
 ANALIZEAZA_DIN = 3                                 # 1 cadru din 3 (pas 4.4)
 
 # ---- recunoaștere ----
+# arcface = InsightFace ArcFace (cel mai bun pe Pi 4) | sface = OpenCV SFace | auto = ArcFace daca exista
+MODEL_RECUNOASTERE = _text("MODEL_RECUNOASTERE", "auto")
+PRAG_ARCFACE = _real("PRAG_ARCFACE", 0.35)              # similaritate cosinus ArcFace (mai mare = mai strict)
 PRAG_RECUNOASTERE = _real("PRAG_RECUNOASTERE", 0.363)  # similaritate cosinus SFace
 PRAG_DETECTIE = _real("PRAG_DETECTIE", 0.8)
 POZE_INROLARE = 8                                       # 5-10 (pas 4.5)

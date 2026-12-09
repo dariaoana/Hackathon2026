@@ -22,7 +22,8 @@ enum TipSenzor : uint8_t {
   S_FLACARA,    // modul flacără, ieșirea DO -> "flacara"
   S_PIR,        // mișcare              -> "pir"
   S_APA,        // inundație (analogic) -> "apa"
-  S_PAT         // FSR în pat (analogic) -> "pat"
+  S_PAT,        // FSR în pat (analogic) -> "pat"
+  S_PREZENTA    // prezenta in fata usii, AFARA (radar RCWL-0516 / PIR) -> "prezenta": porneste camera
 };
 
 // Funcțiile releelor. Numărul din comanda RELEU:<n> = funcția + 1.
@@ -107,7 +108,7 @@ struct Agregat {
   bool areT;
   float t, h;
   int16_t gaz, co, aer;      // -1 = camera nu are senzorul
-  int8_t flacara, pir, apa, pat;
+  int8_t flacara, pir, apa, pat, prezenta;
   bool alarma;
   char eroare[40];
 };

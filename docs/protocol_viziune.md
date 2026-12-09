@@ -38,6 +38,7 @@ Toate cererile au antetul `X-Cheie-Interna`.
 | `POST /intern/verifica` | – | pentru `POST /auth/fata`. Răspuns: `{"id":3,"nume":"Ion","incredere":0.71,"viu":true}` sau `{"id":null,...}`. Token-ul îl emite **doar dacă `viu` e true** |
 | `POST /intern/alerta` | `{"camera":"baie","motiv":"inactivitate"}` | la orice alertă de nivel urgență: se salvează criptat ultimele 10 s (pas 4.14) |
 | `GET /intern/clipuri` | – | lista clipurilor (se șterg singure după 24 h) |
+| `GET /intern/fete` | – | doar ID-urile persoanelor cu fața înrolată: `{"ids":[3],"model":"arcface"}` |
 | `POST /intern/mod` | `{"mod":"intrare"}` sau `{"mod":"supraveghere"}` | comutatorul de rol al camerei (pas 4.11) |
 
 `embedding` = 128 de valori `float32`, codificate base64 (512 bytes).
@@ -55,6 +56,7 @@ Antet `X-Cheie-Interna`. Fiecare eveniment are și câmpul `"timp"`.
 | `{"tip":"persoana","id":3,"nume":"Ion","camera":"baie"}` | WebSocket → avatarul se mută pe plan; Persoana 3 îl folosește pentru regulile de inactivitate |
 | `{"tip":"cere_miscare_cap","mesaj":"Întoarceți ușor capul..."}` | afișează mesajul pe ecranul de sonerie |
 | `{"tip":"cerere_comanda","cmd":"LUMINA:INTRARE:ON","motiv":"..."}` | trimite comanda la Arduino (e întuneric la intrare) |
+| `{"tip":"prezenta_usa","camera":"hol","identificat":null}` | senzorul de prezență de la ușă (`prezenta` de la Arduino) a pornit camera; al doilea mesaj vine cu `"identificat":"Ion"`. Interfața deschide singură fereastra camerei |
 | `{"tip":"miscare_camera","camera":"hol"}` | a treia sursă de prezență, după PIR și FSR (pas 9.4) |
 | `{"tip":"camera_stare","functioneaza":false,"mod":"intrare","intuneric":true}` | camera căzută → login doar cu PIN, tracking doar pe PIR (tabelul 9.7) |
 | `{"tip":"clip_salvat","id":"1765300000_ab12cd34","alerta_camera":"baie","expira_ore":24}` | atașează clipul la alertă |
@@ -66,7 +68,7 @@ URL. Token-ul e valabil 15 minute, iar fluxul se oprește când expiră.
 
 | Rută | Roluri |
 |---|---|
-| `GET /video/usa` | admin, locatar (MJPEG, ~10 cadre/s) |
+| `GET /video/usa` | admin, locatar (MJPEG, ~10 cadre/s). `&cutii=1`: chenarul și numele recunoscut desenate peste imagine |
 | `GET /clip/{id}` | admin, locatar |
 | `GET /avatar/{id}` | admin, locatar, vizitator (JPEG 96×96, doar din memorie) |
 | `GET /stare` | fără token: doar dacă merge camera, fără date personale |

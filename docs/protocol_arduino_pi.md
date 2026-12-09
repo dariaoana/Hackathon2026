@@ -91,6 +91,7 @@ valoarea combinată:
 | `pir` | 0/1 | 1 = mișcare de la ultimul mesaj |
 | `apa` | 0/1 | |
 | `pat` | 0/1 | FSR: 1 = cineva în pat |
+| `prezenta` | 0/1 | doar în hol: senzorul de prezență de **afară**, din fața ușii (`S_PREZENTA`, D46, placeholder). 1 = cineva la ușă: viziunea pornește singură camera și recunoașterea, Arduino aprinde lumina de la intrare. Mesaj imediat |
 | `alarma` | 1 | apare doar dacă un senzor din cameră e în alarmă → camera devine **ROȘIE** |
 | `usa` | 0/1 | doar în hol, când există ușă |
 | `sonerie` | 1 | o singură dată, imediat la apăsare |

@@ -19,8 +19,8 @@ def emb_in_text(e: np.ndarray) -> str:
 
 def text_in_emb(t: str) -> np.ndarray:
     e = np.frombuffer(base64.b64decode(t), dtype=np.float32)
-    if e.shape != (128,):
-        raise ValueError("embedding invalid (trebuie 128 de valori)")
+    if e.shape not in ((128,), (512,)):   # SFace / ArcFace
+        raise ValueError("embedding invalid (trebuie 128 sau 512 valori)")
     return e / (np.linalg.norm(e) + 1e-9)
 
 

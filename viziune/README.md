@@ -7,7 +7,7 @@ backend-ul Persoanei 2 (`docs/protocol_viziune.md`).
 ```
 serviciu.py        serviciul principal (camera + API local pe 127.0.0.1:8001)
 camera.py          captura: picamera2 (camera NoIR) sau OpenCV (webcam pe laptop)
-fete.py            YuNet + SFace, anti-spoofing, avatar 96x96, întuneric, mișcare
+fete.py            YuNet + ArcFace (sau SFace), anti-spoofing, avatar 96x96, întuneric, mișcare
 baza_fete.py       embedding-urile, DOAR în memorie (sau criptate local, la dezvoltare)
 clipuri.py         ultimele 10 s în RAM; la alertă salvat criptat; șterse după 24 h
 urmarire.py        tracking: persoana identificată + PIR -> camera în care e
@@ -18,6 +18,22 @@ unelte_dev.py      înrolare, token de test, secrete - cât backend-ul nu e gata
 descarca_modele.py modelele ONNX (rulați ÎNAINTE de hackathon)
 test_logica.py     teste fără cameră
 ```
+
+## Recunoașterea facială: ArcFace
+
+- **Detecție:** YuNet (OpenCV). **Recunoaștere:** ArcFace de la InsightFace (MobileFaceNet
+  antrenat pe WebFace600K, 512 numere pe față, `w600k_mbf.onnx` din `buffalo_sc`), prin
+  ONNX Runtime. E cel mai precis model care rulează în timp real pe Raspberry Pi 4:
+  măsurat pe placă ~90 ms pe față (+ ~115 ms detecția). Modelele ArcFace mari (ResNet-50)
+  sunt puțin mai precise, dar de ~10 ori mai lente pe Pi.
+- Rezervă automată: SFace (OpenCV, 128 numere) dacă lipsesc onnxruntime sau modelul.
+  `MODEL_RECUNOASTERE=auto|arcface|sface` în `.env`. Fețele înrolate cu un model nu se
+  compară cu celălalt: după schimbarea modelului, fețele se rescanează.
+- Pragul: `PRAG_ARCFACE=0.35` (similaritate cosinus; mai mare = mai strict). Ajustați după
+  teste cu fețele echipei.
+- Licența modelelor InsightFace: cercetare / necomercial (ok pentru hackathon).
+- Pe Raspberry Pi OS Trixie: venv cu `--system-site-packages` (picamera2 din apt) și
+  **fără** `numpy<2` (picamera2 de acolo folosește numpy 2).
 
 ## Legătura cu Arduino-ul (Persoana 1)
 
@@ -71,7 +87,7 @@ Fiecare etapă se testează cu `python serviciu.py` într-un terminal și `unelt
 1. `python serviciu.py` → trebuie să scrie `camera: picamera2` (sau `opencv` pe laptop).
 2. `python unelte_dev.py token` → deschide în browser linkul **Video live**: trebuie să
    vezi camera.
-3. Pragul de recunoaștere e 0.363 (similaritate cosinus SFace). Rezoluția e 640×480 și se
+3. Pragul de recunoaștere: 0.35 cu ArcFace (0.363 cu SFace). Rezoluția e 640×480 și se
    analizează un cadru din trei.
 
 ### Ora 8–14: înrolare și identificare (pașii 4.5–4.8)

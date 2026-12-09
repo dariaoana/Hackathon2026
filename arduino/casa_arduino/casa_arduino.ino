@@ -57,6 +57,7 @@ const char *numeTip(uint8_t t) {
     case S_PIR:     return "pir";
     case S_APA:     return "apa";
     case S_PAT:     return "pat";
+    case S_PREZENTA: return "prezenta";
     default:        return "necunoscut";
   }
 }
@@ -425,7 +426,7 @@ void pasDump() {
 void agrega(uint8_t c, Agregat &a) {
   memset(&a, 0, sizeof(a));
   a.gaz = a.co = a.aer = -1;
-  a.flacara = a.pir = a.apa = a.pat = -1;
+  a.flacara = a.pir = a.apa = a.pat = a.prezenta = -1;
   float sumT = 0, sumH = 0;
   uint8_t nT = 0;
   for (uint8_t i = 0; i < NR_SENZORI; i++) {
@@ -452,6 +453,12 @@ void agrega(uint8_t c, Agregat &a) {
       }
       case S_APA: if (s.digital || a.apa < 0) a.apa = s.digital; if (s.digital) a.alarma = true; break;
       case S_PAT: if (s.digital || a.pat < 0) a.pat = s.digital; break;
+      case S_PREZENTA: {   // ca PIR-ul: 1 = cineva la usa de la ultimul mesaj
+        bool p = s.latch || digitalRead(d.pin) == HIGH;
+        s.latch = false;
+        if (p || a.prezenta < 0) a.prezenta = p;
+        break;
+      }
     }
     if (s.eroare && !strstr(a.eroare, numeTip(d.tip))) adaugaLista(a.eroare, sizeof(a.eroare), numeTip(d.tip));
   }
@@ -478,6 +485,7 @@ void trimiteCamera(uint8_t c, bool fortat) {
   if (a.pir >= 0) jNr(F("pir"), a.pir);
   if (a.apa >= 0) jNr(F("apa"), a.apa);
   if (a.pat >= 0) jNr(F("pat"), a.pat);
+  if (a.prezenta >= 0) jNr(F("prezenta"), a.prezenta);
   if (a.alarma) jNr(F("alarma"), 1);
   if (c == HOL) {
     if (USA_MONTATA && !autonom) { jNr(F("usa"), usaDeschisa ? 1 : 0); if (!restrans()) areCeva = true; }
@@ -1075,7 +1083,7 @@ void esantioneaza(unsigned long acum) {
 
   for (uint8_t i = 0; i < NR_SENZORI; i++) {
     const DefSenzor &d = SENZORI[i];
-    if (!d.montat || d.tip == S_PIR) continue;
+    if (!d.montat || d.tip == S_PIR || d.tip == S_PREZENTA) continue;   // citite separat, imediat
     if (!esteActiv(d.tip)) continue;
     if (esteDht(d.tip)) { if (mod == MOD_STANDBY) citesteDht(i, acum); continue; }  // în normal: pe rând
     if (esteAnalog(d.tip)) citesteAnalog(i, acum);
@@ -1089,7 +1097,7 @@ void esantioneaza(unsigned long acum) {
 void citestePirSiSonerie(unsigned long acum) {
   if (mod == MOD_NORMAL && !autonom) {
     for (uint8_t i = 0; i < NR_SENZORI; i++) {
-      if (!SENZORI[i].montat || SENZORI[i].tip != S_PIR) continue;
+      if (!SENZORI[i].montat || (SENZORI[i].tip != S_PIR && SENZORI[i].tip != S_PREZENTA)) continue;
       StareSenzor &s = st[i];
       bool p = digitalRead(SENZORI[i].pin) == HIGH;
       if (p) s.latch = true;
