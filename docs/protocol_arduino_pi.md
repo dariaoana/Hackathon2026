@@ -118,8 +118,12 @@ mesaje de cameră. Restul camerelor apar singure când se montează senzorii.
 
 ```json
 {"seq":2,"tip":"config","senzori":"dht@living,mq2@bucatarie,pir@baie",
- "relee":"ventilator,pi_display","buzzer":0,"sonerie":0,"usa":0,"lumina_intrare":0}
+ "relee":"ventilator,pi_display","buzzer":0,"sonerie":0,"usa":0,"lumina_intrare":0,
+ "rfid":1,"watchdog_pi":1}
 ```
+
+`rfid`: 1 = firmware-ul are cititorul de cartele activ. `watchdog_pi`: 1 = Arduino poate
+reporni Pi-ul prin releul 3 (vezi „Watchdog pentru Pi” mai jos).
 
 Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 
@@ -128,7 +132,7 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 ```json
 {"seq":7,"tip":"sistem","curent":1,"baterie":-1,"mod":"normal","pi":1,"esp":1,
  "autonom":0,"alarma":"","apa":0,"apa_blocata":0,"erori":"","incalzire":0,"calib_invalida":0,
- "prag_gaz":330,"relee":"0-1-","crc_gresit":0,"uptime_s":1234}
+ "prag_gaz":330,"relee":"0-1-","watchdog_pi":1,"restart_pi":0,"rfid":1,"crc_gresit":0,"uptime_s":1234}
 ```
 
 - `mod`: `normal` | `standby` (pe baterie) | `critic` (baterie sub 20%).
@@ -144,6 +148,20 @@ Interfața (Persoana 5) poate colora automat în gri camerele fără senzori.
 - `incalzire`: 1 = MQ-urile se încălzesc (2 min). Între timp alarma folosește pragul
   absolut 750.
 - `relee`: starea reală a releelor 1–4 (`1` = pornit, `0` = oprit, `-` = nu e montat).
+- `watchdog_pi`: 1 = activ, 0 = oprit cu `WATCHDOG:OFF`. `restart_pi`: câte reporniri la
+  rând a făcut fără niciun HEARTBEAT (revine la 0 la primul HEARTBEAT).
+- `rfid`: 1 = cititorul de cartele răspunde, 0 = nelegat / fără 3.3V (verificat la 30 s).
+
+### `tip: "rfid"` (o cartelă apropiată de cititorul de la intrare)
+
+```json
+{"seq":12,"tip":"rfid","uid":"04A1B2C3"}
+```
+
+- `uid`: 4, 7 sau 10 octeți, în hex cu majuscule.
+- **Doar la Pi**, nu și la ESP. Aceeași cartelă nu se retrimite mai des de o dată la 3 s.
+- Arduino **nu** deschide ușa: Pi-ul (backend-ul) caută cartela, decide, scrie în jurnalul
+  de acces și trimite `USA:DESCHIDE`. Activ doar ca ușa: cu curent și cu Pi-ul viu.
 
 ### `tip: "pornire"` și `tip: "config_gresita"`
 
@@ -167,7 +185,7 @@ ack-urile cu `"sursa":"esp"`.**
 
 Valori pentru `motiv`: `alarma_locala_activa`, `standby`, `rezervat`, `releu_inexistent`,
 `apa_detectata`, `autonom` (luminile nu merg fără Pi), `format`, `necunoscuta`, `crc`, `fara_usa`, `fara_buzzer`, `fara_lumina`,
-`interzis_esp`, `pi_activ`.
+`interzis_esp`, `pi_activ`, `fara_watchdog`.
 Dacă nu vine ack în 1 s, retrimiteți comanda: în timpul citirii unui DHT se pot pierde
 caractere.
 
@@ -187,6 +205,7 @@ O comandă pe linie, **cu majuscule**, terminată cu `\n`. CRC-ul e opțional pe
 | `LOG:CITESTE` / `LOG:STERGE` | jurnalul EEPROM (vezi mai jos) |
 | `STARE` | retrimite imediat `config`, toate camerele și `sistem` |
 | `CALIBREAZA` | recalibrează MQ-urile. **Doar în aer curat**, cu senzorii calzi |
+| `WATCHDOG:OFF\|ON` | oprește / pornește watchdog-ul pentru Pi (înainte de o oprire planificată). Revine singur la pornirea plăcii |
 
 Reguli de siguranță aplicate de Arduino:
 
@@ -195,6 +214,20 @@ Reguli de siguranță aplicate de Arduino:
 - Pe baterie, releele 2 și 4 rămân oprite. Comanda se reține pentru revenirea curentului.
 - Apă detectată → electrovalva se închide. Se redeschide doar cu `RELEU:4:ON`, după ce
   senzorul s-a uscat.
+
+## Watchdog pentru Pi
+
+Dacă Pi-ul nu mai trimite nicio comandă, Arduino îi taie curentul **10 s** prin releul 3
+(contact NC) și îl repornește:
+
+- după **4 min** de la pornirea Pi-ului, dacă n-a venit niciun HEARTBEAT (boot + backend);
+- după **2 min** fără HEARTBEAT, dacă Pi-ul a mers înainte.
+
+După 3 reporniri la rând fără niciun HEARTBEAT renunță (e o defecțiune) și rămâne în modul
+autonom. Doar cu curent de la rețea. Fiecare repornire se scrie în jurnalul EEPROM
+(`restart_pi`); Pi-ul o găsește la `LOG:CITESTE` după ce pornește.
+Timpii sunt în `config.h` (`PI_BLOCAT_DUPA_MS`, `PI_PORNIRE_MAX_MS`, `PI_TAIERE_MS`,
+`PI_RESTARTURI_MAX`).
 
 ## ESP → Arduino (pentru informare)
 
@@ -220,7 +253,7 @@ linia de final:
   (valabil pentru înregistrările de după ultima `pornire`).
 - `ev`: `pornire`, `cadere_curent`, `periodic` (1/minut pe baterie), `alarma_gaz`,
   `alarma_co`, `alarma_flacara`, `alarma_apa`, `alarma_stop`, `baterie_critica`,
-  `senzor_defect`, `revenire_curent`.
+  `senzor_defect`, `revenire_curent`, `restart_pi` (cu `incercare`: 1, 2, 3).
 - `gaz` și `co` = valoarea cea mai mare din casă la momentul respectiv.
 - **Raportul de la pasul 7 al demo-ului:** „Pauză de curent: `ultima_pauza_min` minute,
   `incidente_pauza` incidente”. Valoarea `-1` înseamnă că n-a existat nicio pauză.

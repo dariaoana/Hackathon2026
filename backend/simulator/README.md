@@ -69,6 +69,12 @@ print(port.readline())          # {"seq":1,"camera":"hol",...}*3F
 port.write(b"BUZZER:ON\n")      # -> {"seq":7,"tip":"ack","cmd":"BUZZER:ON","ok":1}*..
 ```
 
+Cartelă RFID (deschide ușa la fiecare sonerie, dacă e înregistrată cu `scripts/adauga_locatar.py --demo`):
+
+```powershell
+python -m simulator.arduino_fals --cartela 04A1B2C3
+```
+
 Pentru testarea erorilor:
 
 ```powershell

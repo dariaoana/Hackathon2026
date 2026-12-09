@@ -41,10 +41,31 @@ pentru siguranță:
 - Firmware-ul nu a fost compilat în această sesiune (fără Arduino IDE): compilați și
   rulați testul „Pi deconectat” de mai jos.
 
+## Watchdog pentru Pi
+
+Dacă Pi-ul nu mai trimite HEARTBEAT 2 minute (4 minute după pornire), Arduino îi taie
+curentul 10 s prin releul 3 și îl repornește. După 3 încercări fără succes renunță și
+rămâne în modul autonom. Repornirile se scriu în jurnalul EEPROM (`restart_pi`).
+Se oprește cu `#define WATCHDOG_PI 0` în `config.h` sau, temporar, cu comanda `WATCHDOG:OFF`.
+
+**Atenție la testele pe laptop:** fără backend, nimeni nu trimite HEARTBEAT, deci după 4
+minute releul 3 face „clic” (de cel mult 3 ori). E normal. Ca să nu se întâmple, scrie
+`HEARTBEAT` în Serial Monitor sau pune `WATCHDOG_PI 0` cât testezi.
+
+## Cititorul de cartele (RFID)
+
+Modul MFRC522 pe SPI: SS = D48, RST = D49, MOSI 51, MISO 50, SCK 52, **alimentat la 3.3V**
+(cablajul e în `docs/pini.txt`). La o cartelă, Arduino trimite `{"tip":"rfid","uid":"04A1B2C3"}`
+doar Pi-ului, face un bip scurt și aprinde lumina de la intrare. **Nu deschide ușa singur**:
+backend-ul decide. Fără modul legat, `sistem` arată `"rfid":0` și restul merge normal.
+Se oprește cu `#define RFID_MONTAT 0`.
+
+Test rapid: Serial Monitor (115200), scrie `HEARTBEAT`, apropie o cartelă → apare linia `rfid`.
+
 ## Instalare și încărcare
 
 1. Arduino IDE → Library Manager: **DHT sensor library** (Adafruit), **Adafruit Unified
-   Sensor**, **Servo**. Board Manager: **esp8266** (URL:
+   Sensor**, **Servo**, **MFRC522** (GithubCommunity, pentru cititorul de cartele). Board Manager: **esp8266** (URL:
    `https://arduino.esp8266.com/stable/package_esp8266com_index.json`).
 2. **Mega:** DIP 1–4 ON, placa „Arduino Mega or Mega 2560”, deschizi
    `casa_arduino.ino` → Upload.
@@ -57,7 +78,7 @@ pentru siguranță:
 4. Serial Monitor (115200, „Newline”) pe Mega: vezi mesajele și poți scrie comenzi
    (`STARE`, `RELEU:1:ON`).
 
-Compilat și verificat: Mega 9% flash / 34% RAM, ESP 28% flash / 38% RAM.
+Compilat și verificat: Mega 10% flash / 37% RAM (cu RFID și watchdog), ESP 28% flash / 38% RAM.
 
 ## Primul lucru de verificat pe placa voastră
 

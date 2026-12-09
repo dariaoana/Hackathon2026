@@ -102,6 +102,10 @@ class CerereAjutor(BaseModel):
     camera: str | None = None
 
 
+class StareWatchdog(BaseModel):
+    activ: bool
+
+
 class ModCamera(BaseModel):
     mod: Literal["intrare", "supraveghere"]
 
@@ -372,6 +376,35 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, f"permis (față înregistrată pentru #{locatar_id}, cu consimțământ)")
         return {"ok": True, "poze_folosite": rezultat.get("poze_folosite")}
 
+    @app.post("/locatari/{locatar_id}/cartela", status_code=201)
+    async def inroleaza_cartela(locatar_id: int, request: Request, u: Utilizator = admin):
+        """Butonul „Înregistrează cartela”: următoarea cartelă apropiată de cititor (în 20 s) e a lui."""
+        if db.locatar(locatar_id) is None:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        if not cititor.conectat:
+            raise HTTPException(status_code=503, detail="Arduino neconectat")
+        if nucleu.inrolare_cartela_activa:
+            raise HTTPException(status_code=409, detail="O înregistrare de cartelă e deja în curs")
+        uid = await nucleu.asteapta_cartela()
+        if uid is None:
+            raise HTTPException(status_code=408, detail="Nicio cartelă apropiată de cititor")
+        try:
+            db.adauga_cartela(locatar_id, uid)
+        except EroareDate as e:
+            raise HTTPException(status_code=409, detail=str(e)) from None
+        jurnal(request, u, f"permis (cartelă înregistrată pentru #{locatar_id})")
+        await nucleu.difuzeaza({"tip": "cartela_inrolare", "stare": "gata", "id": locatar_id})
+        return {"ok": True}
+
+    @app.delete("/locatari/{locatar_id}/cartele", status_code=204)
+    def sterge_cartele(locatar_id: int, request: Request, u: Utilizator = admin):
+        """Cartelă pierdută: toate cartelele locatarului nu mai deschid ușa."""
+        if db.locatar(locatar_id) is None:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        n = db.sterge_cartele(locatar_id)
+        jurnal(request, u, f"permis ({n} cartele șterse pentru #{locatar_id})")
+        return Response(status_code=204)
+
     @app.delete("/locatari/{locatar_id}", status_code=204)
     async def sterge_locatar(locatar_id: int, request: Request, u: Utilizator = admin):
         if not db.sterge_locatar(locatar_id):
@@ -413,6 +446,15 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return {"url": setari.serial_url, "conectat": cititor.conectat, "statistici": cititor.stat.ca_dict(),
                 "sistem": nucleu.sistem_arduino, "config": nucleu.config_arduino,
                 "raport_ultima_pana": nucleu.raport_pana, "viziune": viziune.disponibila}
+
+    @app.post("/sistem/watchdog")
+    async def watchdog_pi(cerere: StareWatchdog, request: Request, u: Utilizator = admin):
+        """Înainte de o oprire planificată a Pi-ului: altfel Arduino îl repornește după 2 minute.
+        Watchdog-ul revine singur la următoarea pornire a Pi-ului."""
+        cmd = "WATCHDOG:ON" if cerere.activ else "WATCHDOG:OFF"
+        ack = await nucleu.comanda(cmd)
+        jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
+        return raspuns_ack(ack, cmd)
 
     @app.get("/clipuri")
     async def clipuri(_u: Utilizator = Depends(cere_unul("locatar", "admin"))):

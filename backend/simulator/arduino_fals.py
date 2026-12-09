@@ -40,7 +40,7 @@ CONFIG = {
     "tip": "config",
     "senzori": ",".join(f"{s}@{c}" for c in CAMERE for s in ("dht", "mq2", "mq7", "mq135", "pir", "flacara")),
     "relee": "ventilator,lumini,pi_display,electrovalva",
-    "buzzer": 1, "sonerie": 1, "usa": 1, "lumina_intrare": 1,
+    "buzzer": 1, "sonerie": 1, "usa": 1, "lumina_intrare": 1, "rfid": 1, "watchdog_pi": 1,
 }
 
 
@@ -53,6 +53,7 @@ class ArduinoFals:
         p_pierdut: float = 0.0,
         seed: int | None = None,
         pauza_pornire: float = 0.3,
+        cartela: str | None = None,
     ):
         self.casa = casa
         self.pauza_pornire = pauza_pornire  # placa reală are nevoie de ~1,5 s după reset (bootloader)
@@ -64,6 +65,7 @@ class ArduinoFals:
         self.seq = -1
         self.ultimul_heartbeat = time.monotonic()
         self.heartbeaturi = 0
+        self.cartela = cartela  # UID-ul cartelei pe care „Ion” o apropie când sună la ușă
 
     @property
     def autonom(self) -> bool:
@@ -100,6 +102,7 @@ class ArduinoFals:
             "pi": int(not self.autonom), "esp": 1, "autonom": int(self.autonom),
             "alarma": "gaz" if casa.alarma_gaz else "", "apa": 0, "apa_blocata": 0, "erori": "",
             "incalzire": 0, "calib_invalida": 0, "prag_gaz": PRAG_GAZ, "relee": relee,
+            "watchdog_pi": int(casa.watchdog_pi), "restart_pi": 0, "rfid": 1,
             "crc_gresit": 0, "uptime_s": int(casa.timp),
         }
 
@@ -167,6 +170,8 @@ class ArduinoFals:
                 nume = ev["ev"]
                 if nume == "SONERIE" and not self.autonom:
                     await self.trimite(self.mesaj_camera("hol", sonerie=1))
+                    if self.cartela and self.casa.curent:
+                        await self.trimite({"tip": "rfid", "uid": self.cartela})
                 elif nume.startswith("ALARMA_GAZ"):
                     await self.trimite(self.mesaj_camera("bucatarie"))
                     await self.trimite(self.mesaj_sistem())
@@ -234,7 +239,7 @@ async def porneste(
 
 async def _main(args: argparse.Namespace) -> None:
     casa = Casa(args.scenariu, seed=args.seed)
-    arduino = ArduinoFals(casa, args.interval, args.corupt, args.pierde, seed=args.seed)
+    arduino = ArduinoFals(casa, args.interval, args.corupt, args.pierde, seed=args.seed, cartela=args.cartela)
     server, bucla = await porneste(arduino, args.host, args.port)
     log.info(
         "Arduino fals pornit pe socket://%s:%d  (scenariu=%s, interval=%ss)",
@@ -253,6 +258,8 @@ def main() -> None:
     p.add_argument("--corupt", type=float, default=0.0, help="probabilitatea ca un mesaj să aibă CRC greșit")
     p.add_argument("--pierde", type=float, default=0.0, help="probabilitatea ca un mesaj să se piardă (seq sărit)")
     p.add_argument("--seed", type=int, default=None, help="pentru rulări reproductibile")
+    p.add_argument("--cartela", default=None, metavar="UID",
+                   help="UID-ul unei cartele RFID (hex, ex. 04A1B2C3) apropiate de cititor la fiecare sonerie")
     args = p.parse_args()
 
     if hasattr(sys.stderr, "reconfigure"):

@@ -134,6 +134,36 @@ const bool          TAIE_PI_LA_STANDBY = true;
 const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
 
 // ---------------------------------------------------------------------
+// WATCHDOG PENTRU RASPBERRY PI (prin releul 3, care alimentează Pi-ul)
+// ---------------------------------------------------------------------
+// Dacă Pi-ul nu mai trimite HEARTBEAT (s-a blocat sau backend-ul a murit),
+// Arduino îi taie curentul PI_TAIERE_MS și îl repornește. După
+// PI_RESTARTURI_MAX încercări fără niciun HEARTBEAT se oprește (e o
+// defecțiune, nu un blocaj) și rămâne în modul autonom.
+// Merge doar cu curent de la rețea (pe baterie Pi-ul e oprit intenționat).
+// Oprire pentru mentenanță: comanda WATCHDOG:OFF (revine la pornire / WATCHDOG:ON).
+#define WATCHDOG_PI 1
+const unsigned long PI_BLOCAT_DUPA_MS = 120000UL;  // fără HEARTBEAT, după ce Pi-ul a mers
+const unsigned long PI_PORNIRE_MAX_MS = 240000UL;  // cât îi lăsăm să pornească (boot + backend)
+const unsigned long PI_TAIERE_MS      = 10000UL;   // cât stă fără curent la o repornire
+const uint8_t       PI_RESTARTURI_MAX = 3;
+
+// ---------------------------------------------------------------------
+// CITITOR RFID (MFRC522, pe SPI) - cartela de acces de la intrare
+// ---------------------------------------------------------------------
+// ATENȚIE: modulul RC522 se alimentează la 3.3V, NU la 5V.
+// SPI pe Mega: MISO 50, MOSI 51, SCK 52. Pinul 53 rămâne liber (e SS-ul plăcii).
+// Arduino doar citește cartela și trimite UID-ul Pi-ului; backend-ul decide
+// dacă deschide ușa (ca la recunoașterea facială). Nu se trimite la ESP.
+// Biblioteca: "MFRC522" (GithubCommunity), din Library Manager.
+#define RFID_MONTAT 1
+const uint8_t RFID_SS_PIN  = 48;
+const uint8_t RFID_RST_PIN = 49;
+const unsigned long RFID_INTERVAL_MS  = 150;    // cât de des caută o cartelă
+const unsigned long RFID_PAUZA_MS     = 3000;   // aceeași cartelă nu se trimite de 2 ori în 3 s
+const unsigned long RFID_VERIFICARE_MS = 30000; // verifică dacă modulul mai răspunde
+
+// ---------------------------------------------------------------------
 // TIMPI
 // ---------------------------------------------------------------------
 const unsigned long BAUD                      = 115200;  // și către Pi, și către ESP

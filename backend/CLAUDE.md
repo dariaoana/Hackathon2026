@@ -15,7 +15,8 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 | 6 | Securitate: Argon2, JWT, RBAC, blocare, slowapi, jurnal cu lanț, antete (2.9–2.12, 2.15) | ✅ (HTTPS 2.13 la pasul 8) |
 | 7 | Pana de curent (2.16, 2.17) | ✅ |
 | - | Integrare cu firmware-ul real, viziunea și motorul (`docs/probleme_backend.txt` 1–7) | ✅ |
-| 8 | Pi: setup, ufw, Tailscale, systemd, backup (2.2, 2.14, 2.19–2.21) | |
+| - | Cartela RFID (acces la ușă) și watchdog pentru Pi (Arduino + systemd, `deploy/`) | ✅ |
+| 8 | Pi: setup, ufw, Tailscale, systemd, backup (2.2, 2.14, 2.19–2.21) | parțial: `deploy/backend.service`, `deploy/watchdog.conf` |
 
 ## Comenzi
 

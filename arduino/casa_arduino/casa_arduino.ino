@@ -10,9 +10,11 @@
    - fail-safe: senzor defect = eroare raportată, nu tăcere;
    - aceleași linii JSON + CRC-8 pleacă la Pi (USB) ȘI la ESP8266 (Serial3);
      dacă Pi-ul cade, ESP-ul servește pagina web de urgență;
-   - standby la căderea curentului, jurnal EEPROM, watchdog 4 s.
+   - standby la căderea curentului, jurnal EEPROM, watchdog 4 s;
+   - watchdog pentru Pi: dacă nu mai trimite HEARTBEAT, îl repornește (releul 3);
+   - cititor RFID: UID-ul cartelei pleacă la Pi, care decide dacă deschide ușa.
    Protocol: /docs/protocol_arduino_pi.md     Pini: /docs/pini.txt
-   Biblioteci: "DHT sensor library" + "Adafruit Unified Sensor", "Servo".
+   Biblioteci: "DHT sensor library" + "Adafruit Unified Sensor", "Servo", "MFRC522".
 */
 #include <avr/wdt.h>
 #include <EEPROM.h>
@@ -20,8 +22,12 @@
 #include <Servo.h>
 #include "tipuri.h"
 #include "config.h"
+#if RFID_MONTAT
+#include <SPI.h>
+#include <MFRC522.h>
+#endif
 
-#define FW_VERSIUNE "2.0"
+#define FW_VERSIUNE "2.1"
 
 // ======================= MOTIVUL RESETULUI =========================
 uint8_t motivReset __attribute__((section(".noinit")));
@@ -76,6 +82,19 @@ Mod mod = MOD_NORMAL;
 unsigned long standbyStart = 0;
 bool piTaiat = false, ciclarePi = false;
 unsigned long ciclarePiStart = 0;
+
+// watchdog pentru Pi
+bool watchdogPi = WATCHDOG_PI;       // WATCHDOG:OFF îl oprește până la următoarea pornire
+bool piRaspunsDupaPornire = false;   // a venit vreun HEARTBEAT de când Pi-ul a primit curent?
+unsigned long piPornitLa = 0;        // când a primit Pi-ul curent ultima oară
+uint8_t piRestarturi = 0;            // repornirile la rând fără niciun HEARTBEAT
+
+#if RFID_MONTAT
+MFRC522 rfid(RFID_SS_PIN, RFID_RST_PIN);
+bool rfidOk = false;
+uint8_t ultimUid[10], ultimUidLung = 0;
+unsigned long ultimCautareRfid = 0, ultimaCartela = 0, ultimaVerificareRfid = 0;
+#endif
 
 bool curentPrezent = true;
 uint8_t cntCurentJos = 0, cntCurentSus = 0;
@@ -194,6 +213,13 @@ void jTrimite() {
 #if ESP_INTEGRAT
   scrieLinie(SERIAL_ESP, c);
 #endif
+  seq++;
+}
+// Doar la Pi (de ex. UID-ul cartelei: pagina de urgență a ESP-ului nu are ce face cu el).
+void jTrimiteDoarPi() {
+  jAdauga("}");
+  if (depasire) return;
+  scrieLinie(SERIAL_PI, crc8((const uint8_t *)linie, lung));
   seq++;
 }
 
@@ -344,6 +370,7 @@ const char *numeEveniment(uint8_t t) {
     case EV_REVENIRE_CURENT: return "revenire_curent";
     case EV_SENZOR_DEFECT:   return "senzor_defect";
     case EV_ALARMA_APA:      return "alarma_apa";
+    case EV_RESTART_PI:      return "restart_pi";
     default:                 return "necunoscut";
   }
 }
@@ -388,6 +415,8 @@ void pasDump() {
     jText(F("ev"), numeEveniment(r.tip));
     if (r.tip == EV_PORNIRE) {
       jText(F("motiv"), textMotivReset((uint8_t)r.gaz));
+    } else if (r.tip == EV_RESTART_PI) {
+      jNr(F("incercare"), r.gaz);
     } else if (r.tip == EV_SENZOR_DEFECT) {
       jText(F("senzor"), numeTip((uint8_t)r.co));
       if (r.gaz < NR_SENZORI) jText(F("camera"), NUME_CAMERA[SENZORI[r.gaz].camera]);
@@ -514,6 +543,13 @@ void trimiteSistem(unsigned long acum) {
   p = pragMinim(S_MQ7);         if (p >= 0) jNr(F("prag_co"), p);
   jText(F("relee"), r);
   if (LUMINA_INTRARE_MONTATA) jNr(F("lumina_intrare"), (luminaIntrare && mod == MOD_NORMAL) ? 1 : 0);
+#if WATCHDOG_PI
+  jNr(F("watchdog_pi"), watchdogPi ? 1 : 0);
+  jNr(F("restart_pi"), piRestarturi);
+#endif
+#if RFID_MONTAT
+  jNr(F("rfid"), rfidOk ? 1 : 0);
+#endif
   jNr(F("crc_gresit"), crcGresitCmd);
   jNr(F("uptime_s"), (long)(acum / 1000UL));
   jTrimite();
@@ -538,6 +574,8 @@ void trimiteConfig() {
   jNr(F("sonerie"), SONERIE_MONTATA ? 1 : 0);
   jNr(F("usa"), USA_MONTATA ? 1 : 0);
   jNr(F("lumina_intrare"), LUMINA_INTRARE_MONTATA ? 1 : 0);
+  jNr(F("rfid"), RFID_MONTAT ? 1 : 0);
+  jNr(F("watchdog_pi"), (WATCHDOG_PI && releuExista(R_PI_DISPLAY)) ? 1 : 0);
   jTrimite();
 }
 
@@ -579,7 +617,10 @@ void actualizeazaIesiri(unsigned long acum) {
   scrieReleu(R_LUMINI, lumini);
   bool r3 = true;
   if (!normal && TAIE_PI_LA_STANDBY && acum - standbyStart >= TAIE_PI_DUPA_MS) { r3 = false; piTaiat = true; }
-  if (ciclarePi) { if (acum - ciclarePiStart < 5000) r3 = false; else ciclarePi = false; }
+  if (ciclarePi) {
+    if (acum - ciclarePiStart < PI_TAIERE_MS) r3 = false;
+    else { ciclarePi = false; piPornitLa = acum; piRaspunsDupaPornire = false; }   // Pi-ul pornește acum
+  }
   scrieReleu(R_PI_DISPLAY, r3);
   scrieReleu(R_VALVA, normal && cerutReleu[R_VALVA] && !apaBlocata);
 
@@ -686,6 +727,30 @@ void actualizeazaAutonom(unsigned long acum) {
   }
 }
 
+// ===================== WATCHDOG PENTRU PI ==========================
+// Pi-ul trimite HEARTBEAT la 5 s. Dacă tace prea mult (blocat, kernel panic,
+// backend mort), îi tăiem curentul prin releul 3 (contact NC) și îl repornim.
+// Două limite: PI_PORNIRE_MAX_MS după ce a primit curent (boot + backend) și
+// PI_BLOCAT_DUPA_MS după ultimul HEARTBEAT. După PI_RESTARTURI_MAX încercări
+// fără niciun HEARTBEAT renunțăm: e o defecțiune, nu un blocaj.
+void verificaWatchdogPi(unsigned long acum) {
+#if WATCHDOG_PI
+  if (!watchdogPi || mod != MOD_NORMAL || ciclarePi || !releuExista(R_PI_DISPLAY)) return;
+  if (piRestarturi >= PI_RESTARTURI_MAX) return;
+  unsigned long ref = piRaspunsDupaPornire ? ultimHeartbeat : piPornitLa;
+  unsigned long limita = piRaspunsDupaPornire ? PI_BLOCAT_DUPA_MS : PI_PORNIRE_MAX_MS;
+  if (acum - ref < limita) return;
+
+  piRestarturi++;
+  scrieJurnal(EV_RESTART_PI, piRestarturi, 0);
+  ciclarePi = true; ciclarePiStart = acum;
+  actualizeazaIesiri(acum);   // taie curentul imediat
+  trimiteSistem(acum);        // pagina de urgență a ESP-ului vede "restart_pi"
+#else
+  (void)acum;
+#endif
+}
+
 // ============================ COMENZI ==============================
 int8_t hexVal(char c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -731,8 +796,16 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
     // altfel continuă mai jos, ca o comandă RELEU normală
   } else {
     piVazut = true; ultimHeartbeat = acum;   // orice comandă validă de la Pi = Pi viu
+    piRaspunsDupaPornire = true; piRestarturi = 0;
     actualizeazaAutonom(acum);
     if (!strcmp(cmd, "HEARTBEAT")) return;
+    if (!strcmp(cmd, "WATCHDOG:ON") || !strcmp(cmd, "WATCHDOG:OFF")) {
+      bool ok = WATCHDOG_PI && releuExista(R_PI_DISPLAY);
+      if (ok) watchdogPi = !strcmp(cmd + 9, "ON");
+      trimiteAck(cmd, ok, ok ? NULL : "fara_watchdog", sursa);
+      if (ok) trimiteSistem(acum);
+      return;
+    }
     if (!strcmp(cmd, "STARE")) { trimiteConfig(); trimiteTot(acum); return; }
     if (!strcmp(cmd, "BUZZER:ON")) {
       buzzerPi = true;
@@ -983,7 +1056,8 @@ void iesiStandby(unsigned long acum) {
   mod = MOD_NORMAL;
   scrieJurnal(EV_REVENIRE_CURENT);
   if (TAIE_PI_LA_STANDBY && !piTaiat && !piOnline(acum)) { ciclarePi = true; ciclarePiStart = acum; }
-  piTaiat = false;
+  if (piTaiat) { piPornitLa = acum; piRaspunsDupaPornire = false; }   // Pi-ul primește curent acum
+  piTaiat = false; piRestarturi = 0;
   // senzorii necitiți pe baterie nu trebuie să pară "înghețați"
   for (uint8_t i = 0; i < NR_SENZORI; i++) { st[i].ultimaSchimbare = acum; st[i].latch = false; }
   actualizeazaIesiri(acum);
@@ -1073,6 +1147,57 @@ void citestePirSiSonerie(unsigned long acum) {
   }
 }
 
+// ============================== RFID ===============================
+// Arduino doar citește cartela; backend-ul decide dacă deschide ușa și scrie
+// în jurnalul de acces. Activ ca ușa și soneria: doar cu curent și cu Pi-ul viu.
+#if RFID_MONTAT
+// Registrul de versiune: 0x00 sau 0xFF = modulul nu răspunde (nelegat, fără 3.3V).
+bool rfidRaspunde() {
+  uint8_t v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+  return v != 0x00 && v != 0xFF;
+}
+
+void initRfid() {
+  pinMode(53, OUTPUT);   // SS-ul plăcii trebuie să fie OUTPUT, altfel SPI trece în modul slave
+  SPI.begin();
+  rfid.PCD_Init();
+  rfidOk = rfidRaspunde();
+}
+
+void citesteRfid(unsigned long acum) {
+  // modul s-a deconectat sau s-a resetat (zgomot pe 3.3V)? încercăm să-l repornim
+  if (acum - ultimaVerificareRfid >= RFID_VERIFICARE_MS) {
+    ultimaVerificareRfid = acum;
+    bool ok = rfidRaspunde();
+    if (!ok) { rfid.PCD_Init(); ok = rfidRaspunde(); }
+    if (ok != rfidOk) { rfidOk = ok; trimiteSistem(acum); }
+  }
+  if (!rfidOk || mod != MOD_NORMAL || autonom) return;
+  if (acum - ultimCautareRfid < RFID_INTERVAL_MS) return;
+  ultimCautareRfid = acum;
+  if (!rfid.PICC_IsNewCardPresent() || !rfid.PICC_ReadCardSerial()) return;
+
+  uint8_t n = rfid.uid.size > sizeof(ultimUid) ? sizeof(ultimUid) : rfid.uid.size;
+  bool aceeasi = n == ultimUidLung && !memcmp(ultimUid, rfid.uid.uidByte, n);
+  if (!aceeasi || acum - ultimaCartela >= RFID_PAUZA_MS) {
+    const char hex[] = "0123456789ABCDEF";
+    char uid[2 * sizeof(ultimUid) + 1];
+    for (uint8_t i = 0; i < n; i++) { uid[2 * i] = hex[rfid.uid.uidByte[i] >> 4]; uid[2 * i + 1] = hex[rfid.uid.uidByte[i] & 0x0F]; }
+    uid[2 * n] = 0;
+    jInceput();
+    jText(F("tip"), "rfid");
+    jText(F("uid"), uid);
+    jTrimiteDoarPi();
+    bipSonerie = true; bipSonerieStart = acum;   // bip scurt: cartela a fost citită
+    aprindeLuminaIntrare(acum);
+  }
+  memcpy(ultimUid, rfid.uid.uidByte, n); ultimUidLung = n;
+  ultimaCartela = acum;
+  rfid.PICC_HaltA();
+  rfid.PCD_StopCrypto1();
+}
+#endif
+
 // ===================== VERIFICAREA CONFIGURAȚIEI ===================
 // Doi senzori pe același pin sau un pin rezervat = greșeală de cablaj.
 void verificaPin(int8_t pin, uint8_t *folosit, const char *ce) {
@@ -1107,6 +1232,11 @@ void verificaConfig() {
   if (USA_MONTATA) verificaPin(PIN_USA, folosit, "usa");
   if (DETECTIE_CURENT) verificaPin(PIN_CURENT, folosit, "curent");
   if (MASURARE_BATERIE) verificaPin(PIN_BATERIE, folosit, "baterie");
+#if RFID_MONTAT
+  verificaPin(RFID_SS_PIN, folosit, "rfid_ss");
+  verificaPin(RFID_RST_PIN, folosit, "rfid_rst");
+  for (int8_t p = 50; p <= 53; p++) verificaPin(p, folosit, "spi");   // MISO, MOSI, SCK, SS
+#endif
 }
 
 // ============================== SETUP ==============================
@@ -1146,6 +1276,10 @@ void setup() {
     }
   }
   initJurnal();
+#if RFID_MONTAT
+  initRfid();
+#endif
+  piPornitLa = acum;   // Pi-ul primește curent odată cu placa (releul 3 pe NC)
 
   if (USA_MONTATA) {
     if (USA_CU_SERVO) {
@@ -1197,6 +1331,10 @@ void loop() {
   verificaAlimentare(acum);
   esantioneaza(acum);
   citestePirSiSonerie(acum);
+#if RFID_MONTAT
+  citesteRfid(acum);
+#endif
+  verificaWatchdogPi(acum);
 
   if (mod == MOD_NORMAL) {
     citesteUrmatorulDht(acum);

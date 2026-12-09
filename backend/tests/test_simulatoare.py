@@ -136,3 +136,26 @@ def test_ws_demo_produce_toate_alertele():
     assert any(m["tip"] == "sonerie" for m in mesaje)
     camere_ion = [m["camera"] for m in mesaje if m["tip"] == "persoana"]
     assert camere_ion[:4] == ["hol", "living", "bucatarie", "baie"]
+
+
+def test_arduino_fals_watchdog_si_cartela():
+    from simulator.arduino_fals import CONFIG, ArduinoFals
+    casa = Casa("demo", seed=1)
+    arduino = ArduinoFals(casa, cartela="04A1B2C3")
+    assert CONFIG["rfid"] == 1 and CONFIG["watchdog_pi"] == 1
+    assert casa.comanda("WATCHDOG:OFF") == {"tip": "ack", "cmd": "WATCHDOG:OFF", "ok": 1, "sursa": "pi"}
+    assert arduino.mesaj_sistem()["watchdog_pi"] == 0
+    casa.comanda("WATCHDOG:ON")
+    assert arduino.mesaj_sistem()["watchdog_pi"] == 1
+
+
+def test_arduino_fals_trimite_cartela_la_sonerie():
+    a = ArduinoInFundal(interval=0.5, cartela="04A1B2C3")
+    try:
+        port = serial.serial_for_url(a.url, timeout=3)
+        port.write(b"HEARTBEAT\n")
+        m = asteapta_mesaj(port, lambda m: m.get("tip") == "rfid", maxim=400)
+        assert m["uid"] == "04A1B2C3"
+        port.close()
+    finally:
+        a.opreste()
