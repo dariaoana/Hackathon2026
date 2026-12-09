@@ -152,6 +152,10 @@ class ComandaReleu(BaseModel):
     stare: Literal["ON", "OFF", "CLIPESTE"]
 
 
+class CerereScenariu(BaseModel):
+    nume: str = Field(max_length=20)
+
+
 class CerereAjutor(BaseModel):
     locatar_id: int | None = None
     camera: str | None = None
@@ -394,6 +398,21 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, "permis")
         await nucleu.distribuie(nucleu.motor.cere_ajutor(locatar_id=cerere.locatar_id, camera=cerere.camera))
         return {"ok": True}
+
+    @app.post("/demo/scenariu")
+    async def demo_scenariu(cerere: CerereScenariu, request: Request):
+        """Prezentare: camerele simulate (CAMERE_SIMULATE) joacă un scenariu. Doar de pe ecranul
+        casei sau cu cont de admin; placa reală nu e atinsă."""
+        u = (Utilizator(id=None, nume="Display", rol="afisaj")
+             if token_din_cerere(request) is None and display_local(request) else cere("admin")(request))
+        if not setari.camere_simulate:
+            raise HTTPException(status_code=409, detail="Nu există camere simulate (CAMERE_SIMULATE)")
+        try:
+            durata = nucleu.porneste_scenariu(cerere.nume)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        jurnal(request, u, "permis", f"DEMO:{cerere.nume}")
+        return {"ok": True, "scenariu": cerere.nume, "durata_s": durata}
 
     # ------------------------------------------------------------ locatari
 

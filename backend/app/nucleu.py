@@ -50,6 +50,12 @@ CAMPURI_CAMERA_PUBLICE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa",
 CAMPURI_SENZOR = {"dht": ("t", "h"), "mq2": ("gaz",), "mq7": ("co",), "mq135": ("aer",),
                   "flacara": ("flacara",), "pir": ("pir",), "apa": ("apa",), "pat": ("pat",)}
 SIMULARE_PAS_S = 2.0
+# Scenariile de prezentare pe camerele simulate (butoanele de test din interfață): cât durează
+# scenarii în care persoana simulată trebuie să rămână nemișcată (PIR-ul real e ignorat cât durează)
+SCENARII_FARA_PIR_REAL = frozenset({"cadere", "demo"})
+# MUTA_CAMERE: câmpurile care rămân în camera în care sunt montate (ușa e la intrare)
+CAMPURI_FIXE = frozenset({"usa"})
+DURATA_SCENARIU_S = {"gaz": 60.0, "cadere": 75.0, "senzor": 30.0, "demo": 130.0, "normal": 0.0}
 
 
 def creeaza_motor(db: BazaDate):
@@ -84,6 +90,9 @@ class Nucleu:
         self.timeout_ack = TIMEOUT_ACK_S
         self.timeout_inrolare_cartela = TIMEOUT_INROLARE_CARTELA_S
         self.raport_watchdog: dict | None = None
+        self._scenariu_cerut: tuple[str, float] | None = None  # (nume, până când), pentru camerele simulate
+        self.scenariu_activ = "normal"
+        self._persoana_demo: tuple[int, str | None] | None = None  # (id, camera de dinainte)
 
         self._nume: dict[int, str] = {}
         self._pozitii_trimise: dict[int, str | None] = {}
@@ -169,11 +178,37 @@ class Nucleu:
     def _campuri_reale(self, camera: str) -> set[str]:
         """Câmpurile pe care placa reală le măsoară în `camera` (din mesajul `config`)."""
         reale: set[str] = set()
-        for senzor in str(self.config_arduino.get("senzori", "")).split(","):
+        for senzor in str((self.config_arduino or {}).get("senzori", "")).split(","):
             tip, _, loc = senzor.strip().partition("@")
             if loc == camera:
                 reale.update(CAMPURI_SENZOR.get(tip, ()))
         return reale
+
+    def porneste_scenariu(self, nume: str) -> float:
+        """Prezentare: camerele simulate joacă un scenariu (gaz, cădere, senzor defect, demo),
+        apoi revin la normal. Placa reală și `curent` nu sunt atinse (fără oprirea Pi-ului)."""
+        if nume not in DURATA_SCENARIU_S:
+            raise ValueError(f"Scenariu necunoscut: {nume}")
+        durata = DURATA_SCENARIU_S[nume]
+        self._scenariu_cerut = (nume, time.time() + durata)
+        return durata
+
+    async def _persoana_in_scenariu(self, in_baie: bool) -> None:
+        """Demo „cădere”: un locatar (nu cel urmărit de cameră) e dus în baie cât durează scenariul,
+        apoi revine unde era. Motorul ia poziția persoanelor din urmărire, nu din PIR."""
+        if in_baie and self._persoana_demo is None:
+            locatari = [l for l in self.db.lista_locatari() if l["rol"] == "locatar"] or self.db.lista_locatari()
+            if not locatari:
+                return
+            pid = locatari[0]["id"]
+            self._persoana_demo = (pid, self.motor.pozitii().get(pid))
+            log.info("Demo: %s e în baie cât durează scenariul (PIR-ul real nu mută persoana)", self._nume.get(pid, pid))
+            await self.distribuie(self.motor.actualizeaza_persoana(pid, "baie"))
+        elif not in_baie and self._persoana_demo is not None:
+            pid, inainte = self._persoana_demo
+            self._persoana_demo = None
+            await self.distribuie(self.motor.actualizeaza_persoana(pid, inainte))
+        await self._trimite_pozitii()
 
     async def _simuleaza_camere(self, camere: list[str]) -> None:
         """Valori simulate pentru camerele fără senzori montați (CAMERE_SIMULATE).
@@ -181,14 +216,29 @@ class Nucleu:
         from simulator.casa import Casa
 
         casa = Casa("normal")
+        scenariu, pana = "normal", 0.0
+        camera_defecta = "dormitor" if "dormitor" in camere else camere[0]
         log.info("Camere simulate: %s", ", ".join(camere))
         while True:
             await asyncio.sleep(SIMULARE_PAS_S)
+            if self._scenariu_cerut:
+                scenariu, pana = self._scenariu_cerut
+                self._scenariu_cerut = None
+                casa = Casa("normal" if scenariu == "senzor" else scenariu)
+                log.info("Scenariu de prezentare pe camerele simulate: %s", scenariu)
+                await self._persoana_in_scenariu(scenariu in SCENARII_FARA_PIR_REAL)
+            elif scenariu != "normal" and time.time() >= pana:
+                log.info("Scenariul %s s-a terminat; camerele simulate revin la normal", scenariu)
+                scenariu, casa = "normal", Casa("normal")
+                await self._persoana_in_scenariu(False)
+            self.scenariu_activ = scenariu
             casa.pas(SIMULARE_PAS_S)
             for camera in camere:
                 try:
                     excluse = self._campuri_reale(camera) | {"curent"}
                     mesaj = {k: v for k, v in casa.citire(camera).items() if k not in excluse}
+                    if scenariu == "senzor" and camera == camera_defecta:
+                        mesaj = {k: v for k, v in mesaj.items() if k not in ("t", "h")} | {"eroare": "dht"}
                     if len(mesaj) > 1:
                         await self._mesaj_camera(mesaj, simulat=True)
                 except Exception:
@@ -233,7 +283,31 @@ class Nucleu:
 
     # ------------------------------------------------------------ mesaje de la Arduino
 
+    def _muta_camera(self, mesaj: dict) -> list[dict]:
+        """MUTA_CAMERE: senzorii plăcii apar în altă cameră (ex. bucătăria -> living), fără firmware nou.
+        Starea ușii rămâne unde e ușa (holul): doar senzorii se mută."""
+        muta = self.setari.muta_camere
+        if not muta:
+            return [mesaj]
+        if mesaj.get("tip") == "config" and mesaj.get("senzori"):
+            senzori = []
+            for senzor in str(mesaj["senzori"]).split(","):
+                tip, sep, loc = senzor.strip().partition("@")
+                senzori.append(f"{tip}@{muta.get(loc, loc)}" if sep else senzor.strip())
+            return [{**mesaj, "senzori": ",".join(senzori)}]
+        camera = mesaj.get("camera")
+        if mesaj.get("tip") is not None or camera not in muta:
+            return [mesaj]
+        mutat = {k: v for k, v in mesaj.items() if k not in CAMPURI_FIXE}
+        mutat["camera"] = muta[camera]
+        ramas = {k: v for k, v in mesaj.items() if k in CAMPURI_FIXE}
+        return [mutat] + ([{**ramas, "camera": camera}] if "usa" in ramas else [])
+
     async def proceseaza(self, mesaj: dict) -> None:
+        for m in self._muta_camera(mesaj):
+            await self._proceseaza_unul(m)
+
+    async def _proceseaza_unul(self, mesaj: dict) -> None:
         tip = mesaj.get("tip")
         if tip is None and "camera" in mesaj:
             await self._mesaj_camera({k: v for k, v in mesaj.items() if k != "seq"})
@@ -265,17 +339,24 @@ class Nucleu:
             self.in_fundal(self.citeste_jurnal_arduino())
 
     async def _mesaj_camera(self, mesaj: dict, simulat: bool = False) -> None:
+        if not simulat and "pir" in mesaj and self.scenariu_activ in SCENARII_FARA_PIR_REAL:
+            # demo „cădere”: cei din fața plăcii ar muta persoana căzută (simulată) din baie
+            mesaj = {k: v for k, v in mesaj.items() if k != "pir"}
+            if len(mesaj) <= 1:
+                return
         camera = mesaj["camera"]
         acum = time.time()
         if not mesaj.get("economie"):
             self.db.salveaza_citire(mesaj, acum)
-        if camera in self.setari.camere_simulate:
-            # cameră pe jumătate reală (ex. PIR-ul din hol): valorile reale și cele simulate se completează
+        # camere cu mai multe surse: pe jumătate simulate (ex. PIR-ul din hol) sau în care MUTA_CAMERE
+        # aduce senzori din mai multe camere ale plăcii -> valorile se completează
+        combinata = camera in self.setari.camere_simulate or camera in self.setari.muta_camere.values()
+        if combinata:
             self.ultimele[camera] = {**self.ultimele.get(camera, {}), **mesaj, "timp": acum}
         else:
             self.ultimele[camera] = {**mesaj, "timp": acum}
-        # camerele pe jumătate reale se trimit întregi (interfața înlocuiește valorile camerei la fiecare mesaj)
-        trimis = self.ultimele[camera] if camera in self.setari.camere_simulate else mesaj
+        # camerele combinate se trimit întregi (interfața înlocuiește valorile camerei la fiecare mesaj)
+        trimis = self.ultimele[camera] if combinata else mesaj
         await self.difuzeaza({"tip": "senzori", "camera": camera,
                               "date": {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}})
         if not simulat:  # viziunea (tracking, soneria) primește doar ce vine de la placă
