@@ -15,6 +15,13 @@ Rute (toate cele de mai jos, DOAR de pe Pi insusi = ecranul casei; din retea: 40
   POST /intern/viziune          viziunea trimite evenimentele aici (antet X-Cheie-Interna);
                                 le dam mai departe interfetei si backend-ului
 
+Acces cu amprenta de pe telefon (deploy/acces.py, prin https Tailscale):
+  POST /acces/cod               ecranul casei: cod de inregistrare (5 min) + adresa pentru QR
+  GET  /acces/chei?nume=Ion     ecranul casei: cate telefoane are inregistrate persoana
+  POST /acces/sterge            ecranul casei: sterge amprentele persoanei
+  POST /acces/inregistrare/*    telefonul: inregistreaza cheia (amprenta ramane in telefon)
+  POST /acces/usa/*             telefonul: amprenta -> usa se deschide (doar pe Wi-Fi-ul casei)
+
 Secretele (JWT_SECRET, CHEIE_INTERNA) se citesc din viziune/.env si NU ajung in browser.
 """
 import base64
@@ -32,6 +39,8 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+import acces
 
 DIRECTOR = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/casa/interfata/out")
 PORT = int(os.environ.get("PORT_INTERFATA", "3000"))
@@ -115,11 +124,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):   # fara token-uri in jurnal
         sys.stderr.write("%s %s\n" % (self.client_address[0], fmt % args))
 
+    def _prin_proxy(self) -> bool:
+        """Cererile prin Tailscale (https) vin si ele de la 127.0.0.1, dar cu antete de proxy:
+        sunt telefoane, NU ecranul casei."""
+        return any(self.headers.get(h) for h in ("X-Forwarded-For", "X-Forwarded-Host", "Tailscale-User-Login"))
+
+    def _e_ecranul(self) -> bool:
+        return self.client_address[0] in LOCAL and not self._prin_proxy()
+
     def _local(self) -> bool:
-        if self.client_address[0] in LOCAL:
+        if self._e_ecranul():
             return True
         self._json(403, {"detail": "Camera si fetele: doar de pe ecranul casei"})
         return False
+
+    def _client(self) -> str:
+        return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+
+    def _origine(self) -> tuple[str, str]:
+        """(rp_id, origine) pentru WebAuthn: numele de domeniu al paginii (https prin Tailscale)."""
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost"
+        rp_id = host.split(":")[0]
+        schema = "https" if self.headers.get("X-Forwarded-Proto") == "https" or rp_id.endswith(".ts.net") else "http"
+        return rp_id, f"{schema}://{host}"
 
     def _json(self, cod: int, date: dict) -> None:
         corp = json.dumps(date).encode()
@@ -154,6 +181,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/viziune/evenimente"):
             if self._local():
                 self._evenimente()
+            return
+        if self.path.startswith("/acces/chei"):
+            if self._local():
+                from urllib.parse import parse_qs, urlparse
+                nume = (parse_qs(urlparse(self.path).query).get("nume") or [""])[0]
+                try:
+                    self._json(200, {"chei": acces.chei_locatar(nume)})
+                except acces.EroareAcces as e:
+                    self._json(e.cod, {"detail": str(e)})
             return
         super().do_GET()
 
@@ -212,7 +248,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if cale == "/__iesi":
             if not IESIRE:
                 self.send_error(404)
-            elif self.client_address[0] not in LOCAL:
+            elif not self._e_ecranul():
                 self.send_error(403, "Doar de pe ecranul Pi-ului")
             else:
                 self.send_response(204)
@@ -235,6 +271,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             threading.Thread(target=spre_backend, args=(corp,), daemon=True).start()
             self._json(200, {"ok": True})
             return
+        if cale.startswith("/acces/"):
+            self._acces(cale)
+            return
         if not cale.startswith("/viziune/") or not self._local():
             if not cale.startswith("/viziune/"):
                 self.send_error(404)
@@ -254,6 +293,86 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._json(*catre_viziune("POST", "/intern/arduino", {"camera": "hol", "prezenta": 1, "curent": 1}))
         else:
             self.send_error(404)
+
+
+def deschide_usa(persoana: dict) -> tuple[bool, str]:
+    """Usa se deschide prin backend (singurul care vorbeste cu Arduino); intra in jurnalul de acces."""
+    token = acces.token_backend(JWT_SECRET, persoana["locatar_id"], persoana["nume"], persoana["rol"])
+    cerere = urllib.request.Request(f"{BACKEND}/comenzi/usa", data=b"{}", method="POST",
+                                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(cerere, timeout=5) as r:
+            d = json.loads(r.read() or b"{}")
+            return True, str(d.get("motiv") or d.get("detail") or "")
+    except urllib.error.HTTPError as e:
+        try:
+            return False, str(json.loads(e.read() or b"{}").get("detail", e.code))
+        except ValueError:
+            return False, str(e.code)
+    except Exception as e:
+        return False, f"backend indisponibil ({e.__class__.__name__})"
+
+
+def anunta_usa(nume: str) -> None:
+    """Ecranul casei: "Usa deschisa - Bun venit, Ion!" + usa rosie pe plan 5 s."""
+    difuzeaza({"tip": "cartela", "rezultat": "permis", "nume": nume, "metoda": "amprenta"})
+    difuzeaza({"camera": "hol", "usa": 1, "curent": 1})
+    threading.Timer(5.0, lambda: difuzeaza({"camera": "hol", "usa": 0, "curent": 1})).start()
+
+
+ACCES = acces.Acces()
+
+
+def _acces(self: Handler, cale: str) -> None:
+    c = self._corp()
+    rp_id, origine = self._origine()
+    client = self._client()
+    try:
+        if cale == "/acces/cod":                        # pe ecranul casei
+            if not self._local():
+                return
+            r = ACCES.cod_nou(str(c.get("nume", "")))
+            adresa = acces.adresa_tailscale()
+            r["url"] = f"{adresa}/usa/?cod={r['cod']}" if adresa else None
+            self._json(200, r)
+        elif cale == "/acces/sterge":
+            if self._local():
+                self._json(200, {"sterse": acces.sterge_chei(str(c.get("nume", "")))})
+        elif cale == "/acces/inregistrare/start":
+            self._json(200, ACCES.inregistrare_start(str(c.get("cod", "")), rp_id))
+        elif cale == "/acces/inregistrare/final":
+            self._json(200, ACCES.inregistrare_final(c["raspuns"], origine, self.headers.get("User-Agent", "")))
+        elif cale == "/acces/usa/start":
+            ACCES.blocat(client)
+            self._json(200, ACCES.usa_start(rp_id))
+        elif cale == "/acces/usa/final":
+            ACCES.blocat(client)
+            try:
+                persoana = ACCES.usa_final(c["raspuns"], origine)
+            except acces.EroareAcces:
+                ACCES.esec(client)
+                raise
+            # regula: doar de pe ecranul casei sau cu telefonul pe Wi-Fi-ul casei (conexiune directa)
+            if not self._e_ecranul() and not acces.telefon_acasa(client):
+                sys.stderr.write(f"[acces] REFUZAT {persoana['nume']}: telefonul nu e pe Wi-Fi-ul casei ({client})\n")
+                raise acces.EroareAcces("Usa se deschide cu amprenta doar cand telefonul e pe Wi-Fi-ul casei.", 403)
+            ACCES.succes(client)
+            ok, motiv = deschide_usa(persoana)
+            sys.stderr.write(f"[acces] amprenta {persoana['nume']}: usa {'DESCHISA' if ok else 'NU s-a deschis'} {motiv}\n")
+            if ok:
+                anunta_usa(persoana["nume"])
+                self._json(200, {"ok": True, "nume": persoana["nume"], "mesaj": f"Bun venit, {persoana['nume']}! Usa s-a deschis."})
+            else:
+                self._json(502, {"ok": False, "detail": f"Amprenta e corecta, dar usa nu a raspuns ({motiv})."})
+        else:
+            self.send_error(404)
+    except acces.EroareAcces as e:
+        self._json(e.cod, {"detail": str(e)})
+    except (KeyError, TypeError, ValueError):
+        self._json(400, {"detail": "Cerere invalida"})
+
+
+Handler._acces = _acces
 
 
 if __name__ == "__main__":
