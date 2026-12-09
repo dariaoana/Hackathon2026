@@ -57,7 +57,7 @@ export class Simulator {
       tip: 'sistem', curent: this.curent ? 1 : 0, baterie: this.curent ? -1 : 78,
       mod: this.curent ? 'normal' : 'standby',
       // ca pe Arduino: pe baterie luminile si electrovalva sunt oprite (starea REALA a releelor)
-      relee: this.relee.map((r, i) => (!this.curent && (i === 1 || i === 3) ? '0' : r)).join(''),
+      relee: this.relee.map((r, i) => (!this.curent && (i === 1 || i === 3) ? '0' : r)).join('') + (this.curent ? '0' : '1'),
       lumini: CAMERE.map((c) => (this.curent && this.lumini[c] ? '1' : '0')).join(''),
       alarma: this.gaz > 330 ? 'gaz' : '',
     });
