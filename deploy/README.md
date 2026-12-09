@@ -32,6 +32,15 @@ sudo systemctl restart casa-backend      # dupa ce schimbi codul sau backend/.en
 pkill -f "chromium.*casa-kios[k]"        # inchide pagina de pe ecran
 ```
 
+## Iesirea din interfata (kiosk)
+
+- **Cu tastatura:** `Alt+F4` inchide interfata si ramane desktop-ul.
+- **Fara tastatura (din SSH):** `~/casa/deploy/iesi.sh`
+- **Inapoi in interfata:** dublu-clic pe iconita **Casa Sigura** de pe desktop, sau
+  `~/casa/deploy/ecran.sh` din SSH. La urmatoarea pornire a Pi-ului se deschide oricum singura.
+
+Serviciile (backend, interfata) raman pornite cand inchideti doar pagina.
+
 ## Cand legati Arduino-ul real
 
 ```bash
