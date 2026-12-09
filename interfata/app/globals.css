@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(.96); }
+  to   { opacity: 1; transform: none; }
+}
+/* ecranul de urgență clipește pentru persoanele cu deficiențe de auz */
+@keyframes clipire {
+  0%   { background-color: #b91c1c; }
+  100% { background-color: #ea580c; }   /* portocaliu: textul alb rămâne lizibil */
+}
+
+.anim-fade-up  { animation: fade-up .45s cubic-bezier(.2,.7,.2,1) both; }
+.anim-scale-in { animation: scale-in .35s cubic-bezier(.2,.7,.2,1) both; }
+
+/* touch: fără highlight albastru pe ecranul tactil */
+* { -webkit-tap-highlight-color: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade-up, .anim-scale-in, .animate-ping, .animate-pulse { animation: none !important; }
+}
