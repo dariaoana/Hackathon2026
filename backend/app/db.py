@@ -394,6 +394,11 @@ class BazaDate:
         r = self._exec("SELECT rol FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
         return r["rol"] if r else None
 
+    def primul_admin(self) -> int | None:
+        """Id-ul primului cont de admin (rolul e în clar, merge și fără stick)."""
+        r = self._exec("SELECT id FROM locatari WHERE rol = 'admin' ORDER BY id LIMIT 1").fetchone()
+        return r["id"] if r else None
+
     def gaseste_dupa_pin(self, pin: str) -> dict | None:
         amprenta = amprenta_pin(pin, self._secret_pin)
         r = self._exec(
