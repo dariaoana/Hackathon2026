@@ -1,22 +1,15 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import { facutAzi, intelegeDictare, momentAzi, stareReminder, zi } from '@/lib/remindere';
 import type { Reminder, Repetare } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
+import Microfon from '@/components/Microfon';
+import { poateDicta as telefonulDicteaza } from '@/lib/dictare';
 import { Card, Pill, Titlu, btnPrimar, camp } from '@/components/ui';
 
 type Cand = 'azi' | 'maine' | 'zilnic';
-
-// Web Speech API (Chrome): trimite sunetul la serviciul Google -> optional, doar pe telefon.
-type Recunoastere = { lang: string; interimResults: boolean; start(): void; onresult: ((e: { results: { 0: { transcript: string } }[] }) => void) | null; onend: (() => void) | null };
-function creeazaRecunoastere(): Recunoastere | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as Record<string, new () => Recunoastere>;
-  const C = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  return C ? new C() : null;
-}
 
 function Formular() {
   const { adaugaReminder, locatari, sesiune, acum } = useCasa();
@@ -26,29 +19,19 @@ function Formular() {
   const [cand, setCand] = useState<Cand>('azi');
   const [pentru, setPentru] = useState(sesiune?.nume && nume.includes(sesiune.nume) ? sesiune.nume : nume[0]);
   const [discret, setDiscret] = useState(false);
-  const [ascult, setAscult] = useState(false);
-  const rec = useRef<Recunoastere | null>(null);
-  const poateDicta = useMemo(() => creeazaRecunoastere() !== null, []);
+  const [poateDicta, setPoateDicta] = useState(false);
+  useEffect(() => setPoateDicta(telefonulDicteaza()), []);
 
-  const dicteaza = () => {
-    const r = creeazaRecunoastere();
-    if (!r) return;
-    r.lang = 'ro-RO';
-    r.interimResults = false;
-    r.onresult = (e) => {
-      const d = intelegeDictare(e.results[0][0].transcript, Date.now());
-      setText(d.text);
-      if (d.ora) setOra(d.ora);
-      setCand(d.repetare === 'zilnic' ? 'zilnic' : d.data === zi(Date.now()) ? 'azi' : 'maine');
-      if (d.pentru) {
-        const gasit = nume.find((n) => n.toLowerCase() === d.pentru!.toLowerCase());
-        if (gasit) setPentru(gasit);
-      }
-    };
-    r.onend = () => setAscult(false);
-    rec.current = r;
-    setAscult(true);
-    r.start();
+  // dictarea (Microfon, lib/dictare.ts): textul auzit se intelege pe masura ce vine
+  const dictat = (t: string) => {
+    const d = intelegeDictare(t, Date.now());
+    setText(d.text);
+    if (d.ora) setOra(d.ora);
+    setCand(d.repetare === 'zilnic' ? 'zilnic' : d.data === zi(Date.now()) ? 'azi' : 'maine');
+    if (d.pentru) {
+      const gasit = nume.find((n) => n.toLowerCase() === d.pentru!.toLowerCase());
+      if (gasit) setPentru(gasit);
+    }
   };
 
   const trimite = (e: React.FormEvent) => {
@@ -72,14 +55,9 @@ function Formular() {
   return (
     <Card className="p-5">
       <form onSubmit={trimite} className="space-y-3">
-        <div className="flex gap-2">
+        <div className="relative flex gap-2">
           <input className={camp} value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: Pastila de tensiune" aria-label="Text" />
-          {poateDicta && (
-            <button type="button" onClick={dicteaza} aria-label="Dicteaza" title="Dicteaza (trimite sunetul la Google)"
-              className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl border ${ascult ? 'animate-pulse border-accent text-accent' : 'border-scris/15 text-estompat'}`}>
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
-            </button>
-          )}
+          <Microfon text="" peText={dictat} className="h-12 w-12" />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs text-estompat">Ora (optional)

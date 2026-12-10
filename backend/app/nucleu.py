@@ -21,7 +21,7 @@ from collections import deque
 from dataclasses import dataclass, field
 
 from app.config import BACKEND_DIR, Setari
-from app.db import BazaDate
+from app.db import DIZABILITATI, BazaDate
 from app.mesaje import Conversatie
 from app.stick import PazaStick, Schimbare
 from app.systemd import notifica
@@ -727,15 +727,34 @@ class Nucleu:
         cine = f"{locatar['nume']} (#{locatar['id']})"
         if ev.get("camera"):
             await self.distribuie(self.motor.actualizeaza_persoana(locatar["id"], ev["camera"]))
-        if not ev.get("viu"):
-            self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", "refuzat (fără vivacitate)")
-        elif locatar["rol"] not in ("locatar", "admin"):
-            self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", f"refuzat (rol {locatar['rol']})")
+        motiv = self.refuz_usa_fata(locatar, bool(ev.get("viu")))
+        if motiv:
+            self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", f"refuzat ({motiv})")
         else:
             ack = await self.deschide_usa()
             rezultat = "permis" if ack and ack.get("ok") else f"eșuat ({(ack or {}).get('motiv', 'fără răspuns')})"
             self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoaștere facială)", rezultat)
         await self.difuzeaza(ev)
+
+    @staticmethod
+    def refuz_usa_fata(locatar: dict, viu: bool) -> str | None:
+        """De ce NU se deschide ușa la recunoașterea feței (None = se deschide).
+
+        Doar pentru persoanele cu dizabilități (poate nu pot folosi cheia, cartela sau telefonul);
+        ceilalți intră cu cartela sau PIN-ul. Mai puține fețe care deschid ușa = mai puține de falsificat.
+        Categoriile sunt criptate: fără stick nu se știe cine are dizabilități, deci ușa rămâne închisă.
+        """
+        if not viu:
+            return "fără vivacitate"
+        if locatar["rol"] not in ("locatar", "admin"):
+            return f"rol {locatar['rol']}"
+        if locatar.get("date_blocate"):
+            return "date blocate: nu se știe dacă are dizabilități"
+        if not DIZABILITATI.intersection(locatar.get("categorii") or []):
+            return "fața deschide ușa doar persoanelor cu dizabilități"
+        if not locatar.get("usa_fata", True):
+            return "oprit de administrator"
+        return None
 
     async def deschide_usa(self) -> dict | None:
         ack = await self.comanda("USA:DESCHIDE")

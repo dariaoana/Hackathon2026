@@ -70,7 +70,7 @@ def test_lista_locatari_fara_date_sensibile(db):
     adauga_ion(db)
     (ion,) = db.lista_locatari()
     assert ion == {"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "astm"],
-                   "varsta": 78, "are_fata": False, "are_cartela": False}
+                   "varsta": 78, "are_fata": False, "are_cartela": False, "usa_fata": True}
 
 
 # ---------------------------------------------------------------- PIN

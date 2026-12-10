@@ -132,6 +132,9 @@ export const CATEGORII: Record<string, string> = {
   hipertensiune: 'Hipertensiune',
 };
 
+/** Categoriile care inseamna dizabilitate (backend/app/db.py DIZABILITATI): acces redus, usa cu fata. */
+export const DIZABILITATI = ['imobilizat', 'mobilitate_redusa', 'deficiente_auz', 'dementa', 'orb', 'scaun_rotile', 'amputat'];
+
 export interface Locatar {
   id: number;
   nume: string;
@@ -141,6 +144,7 @@ export interface Locatar {
   afectiuni?: string;       // date medicale: doar pentru persoana insasi si admin
   contact?: string;
   fata: boolean;
+  usa_fata?: boolean;       // camera de la intrare ii deschide usa (doar cu dizabilitate, vezi DIZABILITATI)
   pin?: string;             // doar la adaugare (6 cifre); backend-ul pastreaza doar hash-ul
 }
 
