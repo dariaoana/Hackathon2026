@@ -53,6 +53,7 @@ export default function Administratie() {
   const [parolaNoua, setParolaNoua] = useState<string | null>(null);
   const [confirmCheie, setConfirmCheie] = useState('');
   const [arataCheie, setArataCheie] = useState(false);
+  const [arataRecuperare, setArataRecuperare] = useState(false);
   const token = sesiune?.token;
 
   const cere = useCallback(async (metoda: 'GET' | 'POST', cale: string, corp?: unknown): Promise<Raspuns> => {
@@ -153,6 +154,24 @@ export default function Administratie() {
 
   const deblocat = s?.date_deblocate ?? false;
 
+  // casete una langa alta (2 coloane pe ecranul casei, 3 pe ecran mare); pe telefon una sub alta
+  const caseta = 'flex flex-col gap-3 p-5';
+  const titluCaseta = (icon: string, text: string) => (
+    <h2 className="flex items-center gap-2 font-semibold">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primar/12 text-primar">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={icon} /></svg>
+      </span>
+      {text}
+    </h2>
+  );
+  const ICON = {
+    stare: 'M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6zM9 12l2 2 4-4',
+    recuperare: 'M15 7a4 4 0 1 1-3.5 6L5 19.5V22H2.5v-2.5l6.5-6.5A4 4 0 0 1 15 7zm1.5 2.5h.01',
+    cheie: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4',
+    stick: 'M8 3h8v6H8zM6 9h12v9a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM10 5.5h.01M14 5.5h.01',
+    parola: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+  };
+
   return (
     <div className="aparitie space-y-4">
       <Titlu eticheta="Administratie" titlu="Cheia casei" />
@@ -161,125 +180,119 @@ export default function Administratie() {
       {mesaj && <p role="status" className="rounded-2xl bg-ok/15 px-4 py-2 text-sm">{mesaj}</p>}
       {eroare && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2 text-sm text-accent">{eroare}</p>}
 
-      <Card className="space-y-3 p-5">
-        <h2 className="font-semibold">Starea datelor</h2>
-        {!s ? <p className="text-sm text-estompat">Incarc...</p> : (
-          <div className="flex flex-wrap items-center gap-2">
-            {deblocat ? <Pill ton="ok">date deschise</Pill> : <Pill ton="alerta">date blocate</Pill>}
-            {s.deblocat_prin === 'stick' && <Pill ton="ok">cu stick-ul</Pill>}
-            {s.deblocat_prin === 'recuperare' && (
-              <Pill ton="atentie">cu parola de recuperare · se blocheaza in {minute(s.recuperare_expira_in ?? 0)}</Pill>
-            )}
-            {s.are_recuperare ? <Pill ton="neutru">parola de recuperare: da</Pill> : <Pill ton="atentie">fara parola de recuperare</Pill>}
-          </div>
-        )}
-        {deblocat && (
-          <>
-            <p className="text-sm text-estompat">
-              Blocate, datele raman inchise chiar daca cheia sta mereu in Raspberry Pi. Se deschid la loc doar cu
-              butonul de aici, cu stick-ul scos si pus la loc sau cu parola de recuperare.
-            </p>
-            <button type="button" className={btnSecundar} disabled={lucrez} onClick={() => void blocheaza()}>
-              {lucrez ? 'Blochez...' : 'Blocheaza datele acum'}
-            </button>
-          </>
-        )}
-        {s && !deblocat && (s.blocat_manual || s.stickuri.some((st) => st.are_cheie)) && (
-          <>
-            <p className="text-sm text-estompat">Datele au fost blocate din acest ecran. Cheia casei e inca in Raspberry Pi.</p>
-            <button type="button" className={btnPrimar} disabled={lucrez} onClick={() => void redeschide()}>
-              {lucrez ? 'Deschid...' : 'Redeschide cu cheia'}
-            </button>
-          </>
-        )}
-      </Card>
-
-      {s && !deblocat && (
-        <Card className="space-y-3 p-5">
-          <h2 className="font-semibold">Stick-ul s-a pierdut?</h2>
-          <p className="text-sm text-estompat">
-            Introduceti parola de recuperare primita la instalarea sistemului (20 de semne, pe hartie).
-            Datele se deschid pentru 30 de minute: timp sa faceti o cheie noua si s-o scrieti pe alt stick.
-          </p>
-          {s.recuperare_blocata_in > 0 ? (
-            <p className="text-sm text-accent">Prea multe incercari gresite. Mai incercati peste {minute(s.recuperare_blocata_in)}.</p>
-          ) : !s.are_recuperare ? (
-            <p className="text-sm text-accent">Sistemul nu are parola de recuperare. Fara stick, datele nu se pot deschide.</p>
-          ) : (
-            <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); void deblocheaza(); }}>
-              <input className={`${camp} flex-1 font-mono uppercase tracking-widest`} placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
-                autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64}
-                value={parola} onChange={(e) => setParola(e.target.value)} aria-label="Parola de recuperare" />
-              <button type="submit" className={btnPrimar} disabled={lucrez || parola.replace(/[^0-9a-z]/gi, '').length < 20}>
-                {lucrez ? 'Verific...' : 'Deschide datele'}
+      <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <Card className={caseta}>
+          {titluCaseta(ICON.stare, 'Starea datelor')}
+          {!s ? <p className="text-sm text-estompat">Incarc...</p> : (
+            <div className="flex flex-wrap items-center gap-2">
+              {deblocat ? <Pill ton="ok">date deschise</Pill> : <Pill ton="alerta">date blocate</Pill>}
+              {s.deblocat_prin === 'stick' && <Pill ton="ok">cu stick-ul</Pill>}
+              {s.deblocat_prin === 'recuperare' && (
+                <Pill ton="atentie">cu parola · se blocheaza in {minute(s.recuperare_expira_in ?? 0)}</Pill>
+              )}
+              {s.are_recuperare ? <Pill ton="neutru">parola de recuperare: da</Pill> : <Pill ton="atentie">fara parola de recuperare</Pill>}
+            </div>
+          )}
+          {deblocat && (
+            <>
+              <p className="text-sm text-estompat">Blocate, datele raman inchise chiar daca cheia sta mereu in Raspberry Pi.</p>
+              <button type="button" className={`${btnSecundar} mt-auto`} disabled={lucrez} onClick={() => void blocheaza()}>
+                {lucrez ? 'Blochez...' : 'Blocheaza datele acum'}
               </button>
-            </form>
+            </>
+          )}
+          {s && !deblocat && (s.blocat_manual || s.stickuri.some((st) => st.are_cheie)) && (
+            <>
+              <p className="text-sm text-estompat">Datele au fost blocate din acest ecran. Cheia casei e inca in Raspberry Pi.</p>
+              <button type="button" className={`${btnPrimar} mt-auto`} disabled={lucrez} onClick={() => void redeschide()}>
+                {lucrez ? 'Deschid...' : 'Redeschide cu cheia'}
+              </button>
+            </>
           )}
         </Card>
-      )}
 
-      {s && deblocat && (
-        <>
-          <Card className="space-y-3 p-5">
-            <h2 className="font-semibold">Cheie noua (stick pierdut sau furat)</h2>
+        {s && !deblocat && (
+          <Card className={caseta}>
+            {titluCaseta(ICON.recuperare, 'Stick-ul s-a pierdut?')}
             <p className="text-sm text-estompat">
-              Face o cheie noua pentru toata casa. Datele raman, dar stick-urile vechi si parola de recuperare veche
-              nu le mai deschid. Primiti o parola de recuperare noua; apoi scrieti cheia pe un stick nou.
+              Parola de recuperare (20 de semne, pe hartie) deschide datele 30 de minute: timp pentru o cheie noua pe alt stick.
             </p>
-            {!arataCheie ? (
-              <button type="button" className={btnPericol} onClick={() => setArataCheie(true)}>Cheie noua...</button>
+            {s.recuperare_blocata_in > 0 ? (
+              <p className="text-sm text-accent">Prea multe incercari gresite. Mai incercati peste {minute(s.recuperare_blocata_in)}.</p>
+            ) : !s.are_recuperare ? (
+              <p className="text-sm text-accent">Sistemul nu are parola de recuperare. Fara stick, datele nu se pot deschide.</p>
+            ) : !arataRecuperare ? (
+              <button type="button" className={`${btnSecundar} mt-auto`} onClick={() => setArataRecuperare(true)}>Introdu parola de recuperare</button>
             ) : (
-              <div className="space-y-2">
-                <label className="block text-sm">Scrieti <b className="font-mono">CHEIE NOUA</b> ca sa confirmati:</label>
-                <input className={`${camp} w-full font-mono`} value={confirmCheie} onChange={(e) => setConfirmCheie(e.target.value.toUpperCase())}
-                  autoComplete="off" aria-label="Confirmare cheie noua" />
+              <form className="mt-auto flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void deblocheaza(); }}>
+                <input className={`${camp} font-mono uppercase tracking-widest`} placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+                  autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} autoFocus
+                  value={parola} onChange={(e) => setParola(e.target.value)} aria-label="Parola de recuperare" />
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" className={btnPericol} disabled={lucrez || confirmCheie !== 'CHEIE NOUA'} onClick={() => void cheieNoua()}>
-                    {lucrez ? 'Schimb cheia...' : 'Fa cheia noua'}
+                  <button type="submit" className={btnPrimar} disabled={lucrez || parola.replace(/[^0-9a-z]/gi, '').length < 20}>
+                    {lucrez ? 'Verific...' : 'Deschide'}
                   </button>
-                  <button type="button" className={btnSecundar} onClick={() => { setArataCheie(false); setConfirmCheie(''); }}>Anuleaza</button>
+                  <button type="button" className={btnSecundar} onClick={() => { setArataRecuperare(false); setParola(''); }}>Anuleaza</button>
                 </div>
-              </div>
+              </form>
             )}
           </Card>
+        )}
 
-          <Card className="space-y-3 p-5">
-            <h2 className="font-semibold">Scrie cheia pe stick</h2>
-            <p className="text-sm text-estompat">
-              Introduceti un stick USB in Raspberry Pi. Cheia se scrie criptata si legata de seria stick-ului
-              (copiata pe alt stick nu merge).
-            </p>
-            {s.stickuri.length === 0 ? (
-              <p className="text-sm text-atentie-scris">Niciun stick montat. Introduceti unul si asteptati cateva secunde.</p>
-            ) : (
-              <ul className="space-y-2">
-                {s.stickuri.map((st) => (
-                  <li key={st.folder} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-fond/60 p-3">
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{st.folder.startsWith('/media/') ? 'Stick USB' : 'Cardul Raspberry Pi (mereu conectat)'}</span>
-                      <span className="block break-all font-mono text-xs text-estompat">{st.folder}</span>
-                    </span>
-                    <span className="flex items-center gap-2">
-                      {st.are_cheie && <Pill ton="gri">are deja o cheie</Pill>}
+        {s && deblocat && (
+          <>
+            <Card className={caseta}>
+              {titluCaseta(ICON.stick, 'Scrie cheia pe stick')}
+              <p className="text-sm text-estompat">Cheia se scrie criptata si legata de seria stick-ului (copiata pe alt stick nu merge).</p>
+              {s.stickuri.length === 0 ? (
+                <p className="text-sm text-atentie-scris">Niciun stick montat. Introduceti unul si asteptati cateva secunde.</p>
+              ) : (
+                <ul className="mt-auto space-y-2">
+                  {s.stickuri.map((st) => (
+                    <li key={st.folder} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-fond/60 p-3">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium">{st.folder.startsWith('/media/') ? 'Stick USB' : 'Cardul Raspberry Pi (mereu conectat)'}</span>
+                        <span className="block break-all font-mono text-[11px] text-estompat">{st.folder}</span>
+                      </span>
                       <button type="button" className={btnPrimar} disabled={lucrez} onClick={() => void scriePeStick(st.folder)}>
-                        {st.are_cheie ? 'Rescrie cheia' : 'Scrie cheia'}
+                        {st.are_cheie ? 'Rescrie' : 'Scrie cheia'}
                       </button>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
 
-          <Card className="space-y-3 p-5">
-            <h2 className="font-semibold">Parola de recuperare</h2>
-            <p className="text-sm text-estompat">
-              Daca parola de pe hartie s-a pierdut sau a vazut-o altcineva: faceti una noua. Cea veche nu mai merge.
-            </p>
-            <button type="button" className={btnSecundar} disabled={lucrez} onClick={() => void recuperareNoua()}>Parola de recuperare noua</button>
-          </Card>
-        </>
-      )}
+            <Card className={caseta}>
+              {titluCaseta(ICON.parola, 'Parola de recuperare')}
+              <p className="text-sm text-estompat">Daca parola de pe hartie s-a pierdut sau a vazut-o altcineva: faceti una noua. Cea veche nu mai merge.</p>
+              <button type="button" className={`${btnSecundar} mt-auto`} disabled={lucrez} onClick={() => void recuperareNoua()}>Parola noua</button>
+            </Card>
+
+            <Card className={caseta}>
+              {titluCaseta(ICON.cheie, 'Cheie noua')}
+              <p className="text-sm text-estompat">
+                Stick pierdut sau furat: datele raman, dar stick-urile vechi si parola veche nu le mai deschid.
+              </p>
+              {!arataCheie ? (
+                <button type="button" className={`${btnPericol} mt-auto`} onClick={() => setArataCheie(true)}>Cheie noua...</button>
+              ) : (
+                <div className="mt-auto space-y-2">
+                  <label className="block text-sm">Scrieti <b className="font-mono">CHEIE NOUA</b> ca sa confirmati:</label>
+                  <input className={`${camp} font-mono`} value={confirmCheie} onChange={(e) => setConfirmCheie(e.target.value.toUpperCase())}
+                    autoComplete="off" aria-label="Confirmare cheie noua" autoFocus />
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" className={btnPericol} disabled={lucrez || confirmCheie !== 'CHEIE NOUA'} onClick={() => void cheieNoua()}>
+                      {lucrez ? 'Schimb...' : 'Fa cheia noua'}
+                    </button>
+                    <button type="button" className={btnSecundar} onClick={() => { setArataCheie(false); setConfirmCheie(''); }}>Anuleaza</button>
+                  </div>
+                </div>
+              )}
+            </Card>
+          </>
+        )}
+      </div>
     </div>
   );
 }

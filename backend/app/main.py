@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import glob
 import hmac
+import html
 import logging
 import os
 import re
@@ -24,7 +25,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from jose import jwt
 from pydantic import BaseModel, Field
@@ -41,6 +42,7 @@ from app.config import Setari, incarca_setari
 from app.db import BazaDate, EroareDate
 from app.nucleu import Nucleu
 from app.stick import Schimbare
+from app.spotify import EroareSpotify, Spotify
 from app.seif import (NUME_FISIER_STICK, DateBlocate, EroareCriptare, EroareStick, Seif, continut_fisier_stick,
                       normalizeaza_parola, serie_stick)
 from app.serial_arduino import CititorSerial
@@ -77,7 +79,7 @@ ANTETE_SECURITATE = {
 
 # Paginile interfeței (Next.js export static) au scripturi inline: CSP-ul lor le permite, restul rămâne strict
 CSP_PAGINI = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-              "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+              "img-src 'self' data: blob: https://i.scdn.co; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
 
 
 class FaraPrefixApi:
@@ -180,8 +182,9 @@ def _text_contact(date: dict | None) -> str:
     return " – ".join(str(date[k]) for k in ("nume", "telefon") if date.get(k))
 
 
-class CererePin(BaseModel):
-    pin: str = Field(min_length=1, max_length=16)
+class ComandaSpotify(BaseModel):
+    actiune: Literal["play", "pauza", "urmatoarea", "anterioara", "volum"]
+    valoare: int | None = Field(default=None, ge=0, le=100)
 
 
 class CerereInrolare(BaseModel):
@@ -235,13 +238,14 @@ DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "
 
 
 def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, cititor=None,
-                motor=None, viziune=None) -> FastAPI:
+                motor=None, viziune=None, spotify: Spotify | None = None) -> FastAPI:
     setari = setari or incarca_setari()
     db = db or BazaDate(setari.db_path, Seif(setari.cheie_publica, setari.fernet_key or None),
                         secret_pin=setari.jwt_secret)
     cititor = cititor or CititorSerial(setari.serial_url, setari.serial_baud)
     viziune = viziune or ClientViziune(setari.viziune_url, setari.cheie_interna)
     nucleu = Nucleu(setari, db, cititor, viziune, motor=motor)
+    spotify = spotify or Spotify(setari.spotify_client_id, setari.spotify_redirect_uri, db)
     tokenuri = ServiciuToken(setari.jwt_secret, setari.jwt_expira_min)
     blocare = Blocare(setari.login_max_incercari, setari.login_blocare_min * 60)
     # parola de recuperare: o singură numărătoare pentru toată casa (se cere doar de pe ecran)
@@ -843,6 +847,83 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return {"ok": True, "folder": str(folder), "legat_de_serie": serie is not None}
 
     # ------------------------------------------------------------ admin
+
+    # ------------------------------------------------------------ Divertisment: Spotify
+
+    def ascultator(request: Request) -> Utilizator:
+        """Muzica: ecranul casei și fără PIN; de pe telefon, doar un locatar."""
+        if display_local(request):
+            return afisaj_sau_display_local(request)
+        u = autentifica(request)
+        if not u.are_rol("locatar"):
+            jurnal(request, u, "refuzat (403)")
+            raise interzis()
+        return u
+
+    def pagina_simpla(titlu: str, text: str, cod: int = 200) -> HTMLResponse:
+        corp = ("<!doctype html><html lang=ro><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                f"<title>{html.escape(titlu)}</title><body style='font-family:sans-serif;padding:2rem;max-width:30rem'>"
+                f"<h1>{html.escape(titlu)}</h1><p>{html.escape(text)}</p></body></html>")
+        return HTMLResponse(corp, status_code=cod,
+                            headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+    @app.get("/spotify/stare")
+    def spotify_stare(u: Utilizator = Depends(ascultator)):
+        raspuns = {"configurat": spotify.configurat, "conectat": False, "redare": None, "eroare": None,
+                   "date_deblocate": db.deblocat}
+        if not spotify.configurat or not db.deblocat:
+            return raspuns
+        raspuns["conectat"] = spotify.conectat
+        if raspuns["conectat"]:
+            try:
+                raspuns["redare"] = spotify.stare()
+            except EroareSpotify as e:
+                raspuns["eroare"] = str(e)
+                raspuns["conectat"] = spotify.conectat
+        return raspuns
+
+    @app.post("/spotify/comanda")
+    def spotify_comanda(cerere: ComandaSpotify, u: Utilizator = Depends(ascultator)):
+        try:
+            spotify.comanda(cerere.actiune, cerere.valoare)
+        except EroareSpotify as e:
+            raise HTTPException(status_code=e.cod, detail=str(e)) from None
+        return {"ok": True}
+
+    @app.post("/spotify/conectare", dependencies=ECRAN_STICK)
+    def spotify_conectare(request: Request, u: Utilizator = locatar):
+        """Codul QR pentru telefon (5 minute, de unică folosință)."""
+        if not spotify.configurat:
+            raise HTTPException(status_code=503, detail="Spotify nu e configurat: SPOTIFY_CLIENT_ID și "
+                                                        "SPOTIFY_REDIRECT_URI în .env (vezi .env.example)")
+        jurnal(request, u, "permis (cod QR)", "SPOTIFY CONECTARE")
+        return {"url": f"{spotify.adresa_start}?cod={spotify.cod_nou()}", "expira_in": 300}
+
+    @app.get("/spotify/start")
+    def spotify_start(cod: str = Query("", max_length=64)):
+        url = spotify.url_autorizare(cod) if spotify.configurat else None
+        if url is None:
+            return pagina_simpla("Cod expirat", "Generați un cod QR nou de pe ecranul casei (Acasă > Divertisment).", 400)
+        return RedirectResponse(url, status_code=302)
+
+    @app.get("/spotify/callback")
+    def spotify_callback(state: str = Query("", max_length=64), code: str = Query("", max_length=2048),
+                         error: str = Query("", max_length=100)):
+        if error or not code:
+            return pagina_simpla("Spotify nu a fost conectat", "Ați refuzat accesul sau a apărut o eroare. "
+                                 "Încercați din nou cu un cod QR nou.", 400)
+        try:
+            spotify.finalizeaza(state, code)
+        except EroareSpotify as e:
+            return pagina_simpla("Spotify nu a fost conectat", str(e), 400)
+        db.adauga_jurnal("telefon (cod QR)", "SPOTIFY CONECTAT", "permis")
+        return pagina_simpla("Gata!", "Spotify e conectat la casă. Puteți închide pagina și controla muzica de pe ecran.")
+
+    @app.post("/spotify/deconectare", dependencies=ECRAN)
+    def spotify_deconectare(request: Request, u: Utilizator = locatar):
+        spotify.deconecteaza()
+        jurnal(request, u, "permis", "SPOTIFY DECONECTAT")
+        return {"ok": True}
 
     @app.get("/jurnal-acces", dependencies=ECRAN)
     def jurnal_acces(limita: int = Query(100, ge=1, le=1000), _u: Utilizator = admin):

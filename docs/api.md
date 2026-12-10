@@ -265,6 +265,18 @@ Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, disc
 ### `GET /diagnostic/serial` admin
 Statistici CRC, mesaje pierdute, ultima `sistem` și `config`, raportul ultimei pene.
 
+### Divertisment: Spotify
+Secțiunea de sub planul casei (Acasă). Configurare în `.env`: `SPOTIFY_CLIENT_ID` (aplicație Spotify, fără secret: login PKCE) și `SPOTIFY_REDIRECT_URI` (adresa HTTPS a casei prin Tailscale, ex. `https://casa-sigura.<tailnet>.ts.net/api/spotify/callback`, aceeași și în aplicația Spotify). Tokenul de reîmprospătare se păstrează criptat (tabelul `spotify`): cu datele blocate secțiunea nu merge. Controlul redării cere cont Spotify Premium.
+
+| Rută | Cine | Corp / răspuns |
+|---|---|---|
+| `GET /spotify/stare` | ecranul casei (și fără PIN); telefon: locatar+ | `{"configurat", "conectat", "date_deblocate", "eroare", "redare": {"activ", "ruleaza", "titlu", "artist", "album", "coperta", "progres_ms", "durata_ms", "dispozitiv", "volum", "volum_reglabil"} \| null}` |
+| `POST /spotify/comanda` | ca mai sus | `{"actiune": "play"\|"pauza"\|"urmatoarea"\|"anterioara"\|"volum", "valoare": 0-100}` → `{"ok"}`; 403 fără Premium; 409 niciun dispozitiv activ |
+| `POST /spotify/conectare` | locatar+, ecranul casei, date deblocate | `{"url", "expira_in": 300}`: codul QR (de unică folosință); 503 neconfigurat |
+| `GET /spotify/start?cod=` | public (codul QR) | 302 spre Spotify; 400 cod expirat |
+| `GET /spotify/callback` | public (Spotify) | pagină „Gata!”; tokenul se salvează criptat |
+| `POST /spotify/deconectare` | locatar+, ecranul casei | `{"ok"}`; tokenul se șterge |
+
 ### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
 Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
 

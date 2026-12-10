@@ -7,6 +7,7 @@ import { CAMERE, type CameraId } from '@/lib/tipuri';
 import FloorPlan from '@/components/FloorPlan';
 import PanouCamera from '@/components/PanouCamera';
 import PanouLateral from '@/components/PanouLateral';
+import Divertisment from '@/components/Divertisment';
 import { Card, StatCard } from '@/components/ui';
 
 export default function Acasa() {
@@ -24,7 +25,7 @@ export default function Acasa() {
   const valori = Boolean(sesiune);
   const persoane = Object.values(stare.persoane);
 
-  // Prima pagina: doar planul casei, datele de la senzori si alertele.
+  // Prima pagina: planul casei, datele de la senzori si alertele; dedesubt, divertismentul.
   return (
     <div className="aparitie">
       <section className="coloana-marit grid grid-cols-1 gap-3 md:grid-cols-[1fr_300px] xl:grid-cols-[1fr_340px]">
@@ -67,6 +68,9 @@ export default function Acasa() {
           )}
         </div>
       </section>
+
+      {/* mai jos (cu derulare): muzica */}
+      <Divertisment />
     </div>
   );
 }
