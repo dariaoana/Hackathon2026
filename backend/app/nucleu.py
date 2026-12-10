@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import sys
 import time
 from collections import deque
@@ -37,6 +38,13 @@ TIMEOUT_JURNAL_S = 8.0
 FARA_ACK = ("HEARTBEAT", "STARE", "LOG:CITESTE")
 # Singurele comenzi pe care viziunea are voie să le ceară
 COMENZI_VIZIUNE = ("LUMINA:INTRARE:ON", "LUMINA:INTRARE:OFF")
+# Câmpul "lumini" de la Arduino: o literă pe cameră, în ordinea asta ('1' aprinsă, '0' stinsă, '-' nemontată)
+ORDINE_LUMINI = ("hol", "living", "bucatarie", "baie", "dormitor")
+# Dispozitivele pe care placa nu le are: starea lor o ține backend-ul, aceeași pe toate ecranele
+# (display-ul casei și telefoanele). Relee: ventilator, lumini, Pi/display, electrovalvă, baterie.
+VIRTUAL_RELEE = "00110"
+VIRTUAL_LUMINI = "00000"
+RELEE_VIRTUALE = (1, 2, 4)  # releul 3 (Pi) și 5 (baterie) nu se comandă
 # Cartele RFID: după CARTELE_GRESITE_MAX cartele necunoscute în FEREASTRA_CARTELE_S,
 # orice cartelă e refuzată BLOCARE_CARTELE_S (încercări de ghicire / clonare).
 CARTELE_GRESITE_MAX = 5
@@ -81,6 +89,16 @@ def pentru_telefon(mesaj: dict) -> dict | None:
     return dict(mesaj) if campuri is None else {k: mesaj[k] for k in campuri if k in mesaj}
 
 
+SALVARE_MODEL_S = 600   # modelul rutinei se salvează la 10 minute (și la oprire)
+
+
+def greutate_model(model: dict) -> int:
+    """Câte observații are un model: ore de rutină văzute + durate învățate."""
+    rutina = model.get("rutina") or {}
+    adaptiv = model.get("adaptiv") or {}
+    return int(sum(rutina.get("observatii") or [])) + sum(len(v) for v in adaptiv.values() if isinstance(v, list))
+
+
 def creeaza_motor(db: BazaDate):
     from algoritm import Config, MotorReguli
 
@@ -106,10 +124,12 @@ class Nucleu:
         self.paza = paza if paza is not None else PazaStick(db.seif, setari.secret_pi, setari.stick_cauta)
         self.ultima_schimbare_stick: Schimbare | None = self.paza.verifica()
         self.motor = motor if motor is not None else creeaza_motor(db)
+        self.incarca_model()
 
         self.clienti_ws: dict = {}  # WebSocket -> ClientWS
         self.ultimele: dict[str, dict] = {}  # camera -> ultimul mesaj (+ "timp")
         self.sistem_arduino: dict = {}  # ultimul mesaj "sistem"
+        self.virtual = {"relee": list(VIRTUAL_RELEE), "lumini": list(VIRTUAL_LUMINI)}
         self.config_arduino: dict | None = None  # ce senzori sunt montați
         self.camera_video: dict | None = None  # ultimul "camera_stare" de la viziune
         self.curent = 1
@@ -156,6 +176,10 @@ class Nucleu:
         notifica("READY=1")
 
     async def opreste(self) -> None:
+        try:
+            self.salveaza_model()   # ce s-a învățat de la ultima salvare (oprire normală / pană)
+        except Exception:
+            log.exception("Nu am salvat modelul rutinei")
         self.cititor.opreste()
         for s in [*self._sarcini, *self._fundal]:
             s.cancel()
@@ -196,6 +220,8 @@ class Nucleu:
             try:
                 await self.distribuie(self.motor.tick())
                 self._inchide_ws_expirate()
+                if secunde % SALVARE_MODEL_S == 0:
+                    await asyncio.to_thread(self.salveaza_model)
                 if secunde % 3600 == 0:
                     self.db.curata_citiri_vechi()
             except Exception:
@@ -223,6 +249,8 @@ class Nucleu:
                     "cheie_noua": "cheie nouă pentru casă: stick-urile și parola vechi nu mai merg"}[schimbare.eveniment]
         actiune = "CHEIE NOUA" if schimbare.eveniment == "cheie_noua" else f"STICK {schimbare.eveniment.upper()}"
         self.db.adauga_jurnal("cheie fizică", actiune, rezultat)
+        if schimbare.eveniment in ("introdus", "recuperare"):
+            self.incarca_model()
         if schimbare.eveniment not in ("gresit", "cheie_noua"):
             # numele și profilurile de risc apar (sau dispar) din motor și de pe ecran;
             # fețele ajung din nou la viziune (sau sunt șterse din memoria ei)
@@ -319,6 +347,9 @@ class Nucleu:
         """Trimite o comandă și așteaptă ack-ul. Fără ack în 1 s, o retrimite o dată
         (în timpul citirii unui DHT se pot pierde caractere). None = Arduino nu a răspuns."""
         cmd = cmd.strip().upper()
+        virtual = await self.comanda_virtuala(cmd)
+        if virtual is not None:
+            return virtual
         if cmd.split(":")[0] in FARA_ACK or cmd in FARA_ACK:
             self.cititor.trimite_comanda(cmd)
             return {"ok": 1}
@@ -337,6 +368,47 @@ class Nucleu:
                     self._acks[cmd].remove(viitor)
         log.warning("Arduino nu a confirmat comanda %s", cmd)
         return None
+
+    def _pozitii_reale(self, camp: str) -> str:
+        """Ce raportează placa în "relee" / "lumini" (5 litere). Fără câmpul ăsta: dacă placa e
+        conectată, considerăm totul montat (decide Arduino); dacă nu, nimic nu e montat."""
+        valoare = self.sistem_arduino.get(camp)
+        if not isinstance(valoare, str):
+            valoare = "11111" if self.cititor.conectat else ""
+        return (valoare + "-----")[:5]
+
+    def relee_si_lumini(self) -> tuple[str, str]:
+        """Starea pentru ecrane: ce e montat vine de la Arduino, restul din starea ținută aici."""
+        reale_r, reale_l = self.sistem_arduino.get("relee"), self.sistem_arduino.get("lumini")
+        reale_r = (reale_r + "-----")[:5] if isinstance(reale_r, str) else "-----"
+        reale_l = (reale_l + "-----")[:5] if isinstance(reale_l, str) else "-----"
+        relee = [r if r in "01" else v for r, v in zip(reale_r, self.virtual["relee"])]
+        lumini = [r if r in "01" else (v if self.curent else "0") for r, v in zip(reale_l, self.virtual["lumini"])]
+        if reale_r[0] not in "01" and self.sistem_arduino.get("alarma"):
+            relee[0] = "1"  # ca pe Arduino: la gaz / CO ventilatorul pornește singur
+        return "".join(relee), "".join(lumini)
+
+    async def comanda_virtuala(self, cmd: str) -> dict | None:
+        """Lumina / releul pe care placa nu îl are: îl comutăm aici și anunțăm toate ecranele.
+        None = dispozitivul e montat (sau comanda e alta): merge la Arduino."""
+        lumina = re.fullmatch(r"LUMINA:([A-Z]+):(ON|OFF)", cmd)
+        releu = re.fullmatch(r"RELEU:([1-5]):(ON|OFF|CLIPESTE)", cmd)
+        if lumina and lumina[1].lower() in ORDINE_LUMINI:
+            i = ORDINE_LUMINI.index(lumina[1].lower())
+            if self._pozitii_reale("lumini")[i] in "01":
+                return None
+            if not self.curent:
+                return {"tip": "ack", "cmd": cmd, "ok": 0, "motiv": "standby"}
+            self.virtual["lumini"][i] = "1" if lumina[2] == "ON" else "0"
+        elif releu and int(releu[1]) in RELEE_VIRTUALE:
+            i = int(releu[1]) - 1
+            if self._pozitii_reale("relee")[i] in "01":
+                return None
+            self.virtual["relee"][i] = "0" if releu[2] == "OFF" else "1"
+        else:
+            return None
+        await self.difuzeaza(self.mesaj_sistem())
+        return {"tip": "ack", "cmd": cmd, "ok": 1, "virtual": 1}
 
     def comanda_in_fundal(self, cmd: str) -> None:
         self.in_fundal(self.comanda(cmd))
@@ -462,6 +534,9 @@ class Nucleu:
         self.curent = curent
         if not curent:
             log.warning("PANĂ DE CURENT: sistemul e pe baterie")
+            # ca pe Arduino: luminile se sting și rămân stinse la revenirea curentului
+            self.virtual["lumini"] = list("0" * len(ORDINE_LUMINI))
+            self.virtual["relee"][1] = "0"
             self.db.incepe_pana()
             self.db.checkpoint()  # totul scris pe card, în caz că Pi-ul se oprește
             if self.setari.oprire_la_pana and self._oprire is None:
@@ -476,12 +551,24 @@ class Nucleu:
         await self.difuzeaza(self.mesaj_sistem())
 
     async def _oprire_controlata(self) -> None:
-        """Pi fără UPS: Arduino îi taie alimentarea la 45 s, deci ne oprim curat înainte."""
-        await asyncio.sleep(self.setari.oprire_dupa_s)
-        if self.curent:
-            return
-        log.warning("Încă pe baterie după %ss: opresc Pi-ul (%s)", self.setari.oprire_dupa_s,
-                    self.setari.oprire_comanda)
+        """Pe baterie, Pi-ul și display-ul (ecranul de standby al plăcii) merg până când Arduino le
+        taie alimentarea, la 50% baterie. Ne oprim curat înainte: sub OPRIRE_BATERIE_PCT sau, dacă
+        bateria nu se poate măsura, după OPRIRE_DUPA_S (Arduino taie atunci la 10 minute)."""
+        inceput = time.monotonic()
+        pas = min(2.0, max(0.05, self.setari.oprire_dupa_s / 4))
+        while True:
+            await asyncio.sleep(pas)
+            if self.curent:
+                return
+            baterie = self.sistem_arduino.get("baterie")
+            if isinstance(baterie, (int, float)) and baterie >= 0:
+                if baterie <= self.setari.oprire_baterie_pct:
+                    motiv = f"baterie {baterie}%"
+                    break
+            elif time.monotonic() - inceput >= self.setari.oprire_dupa_s:
+                motiv = f"{self.setari.oprire_dupa_s:g} s pe baterie"
+                break
+        log.warning("Pană de curent, %s: opresc Pi-ul (%s)", motiv, self.setari.oprire_comanda)
         self.db.adauga_jurnal("sistem", "OPRIRE PI (pană de curent)", "pornită")
         self.db.checkpoint()
         proces = await asyncio.create_subprocess_shell(self.setari.oprire_comanda)
@@ -698,6 +785,35 @@ class Nucleu:
 
     # ------------------------------------------------------------ persoane
 
+    # ------------------------------------------------------------ modelul învățat (rutina, praguri)
+
+    def incarca_model(self) -> None:
+        """Rutina casei și pragurile învățate, din baza de date (criptate: doar cu datele deblocate)."""
+        if not hasattr(self.motor, "importa_model"):
+            return
+        try:
+            model = self.db.model_rutina()
+        except Exception:
+            log.exception("Nu am putut citi modelul rutinei")
+            return
+        if model:
+            self.motor.importa_model(model)
+            log.info("Modelul rutinei încărcat (%d observații)", greutate_model(model))
+
+    def salveaza_model(self) -> bool:
+        """Salvează ce a învățat motorul. Nu suprascrie un model mai bogat din baza de date
+        (ex. unul pregătit cu scripts/model_rutina.py cât backend-ul rula cu modelul gol)."""
+        if not self.db.deblocat or not hasattr(self.motor, "exporta_model"):
+            return False
+        model = self.motor.exporta_model()
+        salvat = self.db.model_rutina()
+        if salvat is not None and greutate_model(model) < greutate_model(salvat):
+            return False
+        if salvat == model or greutate_model(model) == 0:
+            return False
+        self.db.salveaza_model_rutina(model)
+        return True
+
     def reincarca_locatari(self) -> None:
         self._nume = {l["id"]: l["nume"] for l in self.db.lista_locatari()}
 
@@ -723,9 +839,12 @@ class Nucleu:
     def mesaj_sistem(self) -> dict:
         s = self.sistem_arduino
         baterie = s.get("baterie")
+        relee, lumini = self.relee_si_lumini()
         return {
             "tip": "sistem",
             "curent": self.curent,
+            "relee": relee,
+            "lumini": lumini,
             "baterie": baterie if isinstance(baterie, (int, float)) and baterie >= 0 else None,
             "mod": s.get("mod", "normal" if self.curent else "standby"),
             "autonom": s.get("autonom", 0),

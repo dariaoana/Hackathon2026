@@ -5,7 +5,8 @@ Placa: **Arduino Mega 2560 + ESP8266 (ESP-12S)** pe aceeași placă.
 ```
 arduino/casa_arduino/   firmware-ul Mega: senzori, alarmă locală, relee, jurnal
     config.h            TABELUL DE SENZORI + pini, praguri, timpi (tot ce se reglează)
-arduino/casa_esp/       firmware-ul ESP8266: pagina web de urgență
+arduino/casa_esp/       firmware-ul ESP8266: interfața de urgență + ecranul de standby (pe baterie)
+    pagini.h            stilul paginilor (aceleași culori ca interfața principală)
     secrets.h           parola Wi-Fi și parola paginii (NU se urcă pe GitHub)
 arduino/test_serial.py  tester: verifică CRC/seq, trimite HEARTBEAT
 docs/pini.txt           pini, comutatoare DIP, cablaj, LED de stare
@@ -16,11 +17,65 @@ docs/protocol_arduino_pi.md   ce trimite / primește Arduino (îl dai Persoanei 
 
 | Când | Ce merge |
 |---|---|
-| Totul funcționează | Mega → Pi: date la 2 s; Pi → interfața principală. Pagina ESP nu arată nimic. |
+| Totul funcționează | Mega → Pi: date la 2 s; Pi → interfața principală. Interfața de urgență (ESP) nu arată nimic. |
 | **Cade Pi-ul** | Mega continuă alarma locală. După 15 s fără HEARTBEAT, ESP-ul pornește **pagina de urgență**: starea camerelor public, iar cu parolă valorile și butonul de ventilator. |
 | Cade și Wi-Fi-ul | ESP-ul face rețeaua lui, **CasaSigura-Urgenta** → http://192.168.4.1 |
 | Cade Mega | ESP-ul afișează „SENZORII NU RĂSPUND”; watchdog-ul resetează Mega în 4 s. |
-| Cade curentul | Mega trece în standby (după ce montați UPS-ul). Placa e pe baterie, deci și pagina de urgență merge. |
+| **Cade curentul** | Mega trece în standby (doar senzorii esențiali). Ecranul casei arată doar ora și bateria (pagina plăcii), telefonul trece pe interfața de urgență. Sub 50% baterie, Arduino taie Pi-ul și display-ul; placa rămâne. |
+
+## Pană de curent: ecranul de standby și interfața de urgență
+
+Interfața de urgență e salvată **doar pe placă** (ESP8266, `casa_esp/`, stilul în `pagini.h`),
+fără JavaScript, ca să meargă pe orice telefon și fără Raspberry Pi.
+
+| Pagina | Ce arată |
+|---|---|
+| `/standby` | **ecranul casei pe baterie**: doar ora și procentul bateriei, aproape negru, reîncărcat la 15 s. O alarmă (gaz, CO, flacără, apă, senzori offline) acoperă tot ecranul, cu roșu. Atingere → starea casei. |
+| `/` | starea camerelor (fără date personale), bateria, ora |
+| `/detalii` | valorile senzorilor și ventilatorul, cu parolă (`secrets.h`) |
+| `/stare.json` | doar alimentarea (`{"urgenta":1,"curent":0,"baterie":73,...}`), pentru interfața principală |
+
+Ce se întâmplă când cade curentul:
+
+1. **Mega** trece în standby și citește doar senzorii esențiali: gaz (MQ-2), CO (MQ-7),
+   flacără, temperatura (DHT, la 10 s). PIR, MQ-135, apa, patul, ușa, soneria și luminile
+   se opresc; cititorul RFID intră în power-down (~25 mA → sub 1 mA).
+2. **Pi-ul și display-ul rămân pornite** (releul de sursă le mută pe acumulator). Interfața
+   principală vede `"curent":0` și, după 3 s:
+   - pe **ecranul casei**: reduce lumina display-ului (`/__lumina`, 15%) și deschide
+     `/urgenta/standby`, adică pagina de pe placă, prin puntea Pi-ului
+     (`deploy/server_interfata.py`). Dacă placa nu răspunde, interfața arată singură același
+     ecran (ora + bateria) și reîncearcă la 30 s. La o alarmă, lumina revine la normal;
+   - pe **telefon** (prin Tailscale): o fereastră „Trec pe interfața de urgență” cu
+     numărătoare de 8 s (sau „Rămân aici”) → `/urgenta/`, aceeași interfață de pe placă.
+3. **Backend-ul** oprește Pi-ul controlat sub **55%** baterie (`OPRIRE_BATERIE_PCT`).
+   **Arduino taie** Pi-ul și display-ul (releul 3) sub **50%** (`BAT_TAIE_PI_PCT`), la 60 s
+   după ultimul HEARTBEAT (Pi-ul s-a oprit singur) sau, fără măsurarea bateriei
+   (`MASURARE_BATERIE 0`), după 10 minute (`TAIE_PI_DUPA_MS`; backend-ul se oprește la 8).
+4. De aici rămâne doar placa: telefonul ajunge la interfața de urgență **local**, pe Wi-Fi-ul
+   casei (http://casa-urgenta.local) sau în rețeaua plăcii (`CasaSigura-Urgenta` →
+   http://192.168.4.1).
+5. **Curentul revine:** Arduino repornește Pi-ul; pagina de standby vede că nu mai e urgență
+   și se întoarce singură la interfața principală, cu lumina normală.
+
+Ora: ESP-ul nu are ceas cu baterie. O ia prin NTP cât are internet și, prin Pi, din antetul
+`X-Ora` pus de punte. După aceea o ține singur (e alimentat din acumulator).
+
+**Atenție:** fără curent, routerul cade și el (dacă nu are UPS), deci și internetul, deci și
+Tailscale: telefonul din afara casei nu mai ajunge la Pi. Ca ecranul casei să ajungă la placă
+fără router, Pi-ul trebuie să aibă un profil Wi-Fi pentru `CasaSigura-Urgenta`
+(`deploy/README.md`).
+
+### Prezentare fără divizoare (`SIMULARE_ALIMENTARE 1`, activ acum)
+
+1. Ecranul casei → **Setări → Test → Pana de curent**. Bateria pornește de la 70% și scade
+   cu 1% la 2 s. După 3 s ecranul trece pe modul pe baterie (planul casei + senzorii).
+2. La **55%** (după ~30 s) display-ul se stinge și backend-ul oprește Pi-ul. Rămâne doar placa: telefonul, pe Wi-Fi-ul
+   casei, la http://casa-urgenta.local.
+3. Oprire mai devreme: **Revine curentul** (Setări, cât Pi-ul merge) sau, din pagina plăcii,
+   **Valori → Revine curentul (simulare)**. Altfel revine singur după 5 minute.
+4. Releul Pi-ului (RELEU:3) nu e montat: Pi-ul oprit se repornește scoțând și punând la loc
+   alimentarea. Vezi `SIM_RELEU_D3_TAIE_PI` în `config.h`.
 
 ## Mod autonom (Pi-ul s-a oprit)
 
@@ -38,8 +93,8 @@ pentru siguranță:
   (economie)”, nu „Fără date”.
 - Când Pi-ul revine, primul HEARTBEAT repornește tot. Senzorii opriți nu apar defecți.
 - Parametri în `config.h`: `INTERVAL_AUTONOM_MS`, `INTERVAL_DHT_AUTONOM_MS`.
-- Firmware-ul nu a fost compilat în această sesiune (fără Arduino IDE): compilați și
-  rulați testul „Pi deconectat” de mai jos.
+- Firmware-ul e compilat cu arduino-cli (Mega și ESP8266); testul „Pi deconectat” de mai
+  jos se face pe placă.
 
 ## Master–slave
 
@@ -98,7 +153,12 @@ Test rapid: Serial Monitor (115200), scrie `HEARTBEAT`, apropie o cartelă → a
 4. Serial Monitor (115200, „Newline”) pe Mega: vezi mesajele și poți scrie comenzi
    (`STARE`, `RELEU:1:ON`).
 
-Compilat și verificat: Mega 11% flash / 38% RAM (RFID, watchdog, releul de baterie, lumini), ESP 28% flash / 38% RAM.
+Compilat cu arduino-cli 1.6 (`arduino:avr:mega`, `esp8266:esp8266:generic:eesz=4M2M`): Mega 11% flash / 39% RAM (RFID, watchdog, releul de baterie, lumini, standby), ESP 30% flash / 38% RAM (interfața de urgență + ecranul de standby).
+
+```powershell
+arduino-cli compile -b arduino:avr:mega casa_arduino
+arduino-cli compile -b esp8266:esp8266:generic:eesz=4M2M casa_esp
+```
 
 ## Primul lucru de verificat pe placa voastră
 
@@ -147,6 +207,13 @@ adaugi încă un rând de același tip în aceeași cameră.
 - [ ] **Pagina de detalii** cere parolă; după 5 parole greșite se blochează 5 minute.
 - [ ] **`python test_serial.py PORT --fara-heartbeat`** → `pi=0`, alarma de gaz merge în
   continuare.
+- [ ] **Pagina de standby:** http://casa-urgenta.local/standby → ora și bateria (cu Pi-ul pornit și
+  curent: „Curentul a revenit” și trimite la `/`). Cu alarmă de gaz: ecran roșu.
+- [ ] **Pană cu tot sistemul** (`DETECTIE_CURENT 1`): ecranul casei trece pe ora + bateria,
+  cu lumina redusă; telefonul (Tailscale) primește „Trec pe interfața de urgență”; la
+  revenirea curentului, ecranul se întoarce singur la interfața principală.
+- [ ] **Bateria sub 50%** (`MASURARE_BATERIE 1`): după 10 s, releul 3 taie Pi-ul și display-ul;
+  pagina plăcii rămâne în `CasaSigura-Urgenta`.
 - [ ] După UPS: **alimentatorul scos** → nu apare o linie nouă `pornire`; apare
   `mod: standby`.
 
@@ -164,7 +231,10 @@ adaugi încă un rând de același tip în aceeași cameră.
   - watchdog hardware;
   - calibrarea se păstrează în EEPROM.
 - **Securitatea paginii de urgență:**
-  - e activă doar cât timp Pi-ul e căzut;
+  - e activă doar la pană de curent sau cât timp Pi-ul e căzut;
+  - fără JavaScript: prin Pi (`/urgenta/`), puntea îi pune o politică CSP fără scripturi și cu
+    formularele doar spre `/urgenta/`, deci o placă falsă din rețea nu poate folosi drepturile
+    ecranului casei;
   - valorile se văd doar cu parolă, cu blocare după 5 încercări greșite;
   - comanda are token anti-CSRF;
   - ESP-ul poate comanda doar ventilatorul, și numai cât timp Pi-ul e căzut. Regula e

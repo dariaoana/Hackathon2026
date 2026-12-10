@@ -1,14 +1,24 @@
-// Citirea cu voce: Web Speech API, cu vocea instalata pe dispozitiv (merge offline).
-let activa = true;
+// Naratorul (citire cu voce): Web Speech API, cu vocea instalata pe dispozitiv (merge offline).
+// Optiune din Setari, OPRITA implicit; alegerea se tine pe dispozitiv (localStorage).
+const CHEIE_VOCE = 'casa-voce';
+let activa: boolean | null = null;   // null = inca necitita din localStorage
+
+function citita(): boolean {
+  if (activa === null) {
+    try { activa = typeof window !== 'undefined' && localStorage.getItem(CHEIE_VOCE) === '1'; } catch { activa = false; }
+  }
+  return activa;
+}
 
 export function setVoce(on: boolean) {
   activa = on;
+  try { localStorage.setItem(CHEIE_VOCE, on ? '1' : '0'); } catch { /* fara localStorage: doar pana la reincarcare */ }
   if (!on && typeof window !== 'undefined') window.speechSynthesis?.cancel();
 }
-export const voceActiva = () => activa;
+export const voceActiva = () => citita();
 
 export function spune(text: string) {
-  if (!activa || typeof window === 'undefined' || !window.speechSynthesis) return;
+  if (!citita() || typeof window === 'undefined' || !window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ro-RO';
   const ro = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('ro'));

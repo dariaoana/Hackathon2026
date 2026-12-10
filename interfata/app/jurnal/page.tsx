@@ -3,14 +3,15 @@
 import { useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
+import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Card, Pill, Titlu, btnSecundar } from '@/components/ui';
 
 export default function Jurnal() {
   const { sesiune, jurnal, verificaJurnal } = useCasa();
   const [rezultat, setRezultat] = useState<string | null>(null);
 
-  if (!sesiune) return <Blocat text="Jurnalul de acces e doar pentru administrator." />;
-  if (sesiune.rol !== 'admin') return <Blocat text="Jurnalul de acces e doar pentru administrator (PIN admin)." />;
+  if (!sesiune) return <Blocat text="Jurnalul de acces cere PIN-ul unui locatar sau al administratorului." />;
+  if (!vedePersoaneSiJurnal(sesiune)) return <Blocat text="Jurnalul de acces nu e disponibil pentru acest cont." />;
 
   const verifica = async () => {
     const r = await verificaJurnal();

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import glob
 import hmac
+import html
 import logging
 import os
 import re
@@ -24,7 +25,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from jose import jwt
 from pydantic import BaseModel, Field
@@ -41,6 +42,7 @@ from app.config import Setari, incarca_setari
 from app.db import BazaDate, EroareDate
 from app.nucleu import Nucleu
 from app.stick import Schimbare
+from app.spotify import EroareSpotify, Spotify
 from app.seif import (NUME_FISIER_STICK, DateBlocate, EroareCriptare, EroareStick, Seif, continut_fisier_stick,
                       normalizeaza_parola, serie_stick)
 from app.serial_arduino import CititorSerial
@@ -77,7 +79,7 @@ ANTETE_SECURITATE = {
 
 # Paginile interfeței (Next.js export static) au scripturi inline: CSP-ul lor le permite, restul rămâne strict
 CSP_PAGINI = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-              "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+              "img-src 'self' data: blob: https://i.scdn.co; media-src 'self' https:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
 
 
 class FaraPrefixApi:
@@ -129,6 +131,14 @@ MESAJ_BLOCAT = "Datele sunt criptate: introdu stick-ul cu cheia în Raspberry Pi
 RELEU_PI = 3
 RELEU_LUMINI = 2
 RELEU_ELECTROVALVA = 4
+
+# Radio (Divertisment): posturile care emit doar pe http trec prin backend, ca pagina deschisă pe
+# telefon (https, prin Tailscale) să le poată reda. Doar lista asta: nu e un proxy deschis.
+RADIO_HTTP = {
+    "actualitati": "http://stream2.srr.ro:8000/;stream.mp3",
+    "cultural": "http://stream2.srr.ro:8012/;stream.mp3",
+    "muzical": "http://stream2.srr.ro:8022/;stream.mp3",
+}
 
 
 # ---------------------------------------------------------------- corpurile cererilor
@@ -184,6 +194,11 @@ def _text_contact(date: dict | None) -> str:
     return " – ".join(str(date[k]) for k in ("nume", "telefon") if date.get(k))
 
 
+class ComandaSpotify(BaseModel):
+    actiune: Literal["play", "pauza", "urmatoarea", "anterioara", "volum"]
+    valoare: int | None = Field(default=None, ge=0, le=100)
+
+
 class CerereInrolare(BaseModel):
     consimtamant: bool  # GDPR: fără bifă, nu înrolăm
 
@@ -228,14 +243,21 @@ RECUPERARE_BLOCARE_S = 15 * 60
 
 # ---------------------------------------------------------------- aplicația
 
+# Categoriile care înseamnă dizabilitate (algoritm/profiluri.py CATEGORII): contul are acces redus
+# în interfață, fără Jurnal și Persoane. Vârstnic, copil sau bolile cronice nu reduc accesul.
+DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
+                          "orb", "scaun_rotile", "amputat"})
+
+
 def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, cititor=None,
-                motor=None, viziune=None) -> FastAPI:
+                motor=None, viziune=None, spotify: Spotify | None = None) -> FastAPI:
     setari = setari or incarca_setari()
     db = db or BazaDate(setari.db_path, Seif(setari.cheie_publica, setari.fernet_key or None),
                         secret_pin=setari.jwt_secret)
     cititor = cititor or CititorSerial(setari.serial_url, setari.serial_baud)
     viziune = viziune or ClientViziune(setari.viziune_url, setari.cheie_interna)
     nucleu = Nucleu(setari, db, cititor, viziune, motor=motor)
+    spotify = spotify or Spotify(setari.spotify_client_id, setari.spotify_redirect_uri, db)
     tokenuri = ServiciuToken(setari.jwt_secret, setari.jwt_expira_min)
     blocare = Blocare(setari.login_max_incercari, setari.login_blocare_min * 60)
     # parola de recuperare: o singură numărătoare pentru toată casa (se cere doar de pe ecran)
@@ -357,12 +379,23 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raise HTTPException(status_code=404, detail="Cameră inexistentă")
         return camera
 
+    def acces_redus(u: Utilizator) -> bool:
+        """Locatar cu dizabilități (DIZABILITATI): fără Jurnal și fără Persoane. Categoriile sunt
+        criptate: cu datele blocate nu se știu, deci accesul rămâne redus până la deblocare."""
+        if u.rol != "locatar":
+            return False
+        if u.id is None or not db.deblocat:
+            return True
+        gasit = db.locatar(u.id)
+        return gasit is None or bool(DIZABILITATI.intersection(gasit.get("categorii") or []))
+
     def raspuns_token(utilizator: Utilizator) -> dict:
         token, durata = tokenuri.creeaza(utilizator)
         # id/nume/rol și la primul nivel: forma pe care o citește interfața
         return {"token": token, "expira_in": durata,
                 "utilizator": {"id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol},
-                "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol}
+                "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol,
+                "acces_redus": acces_redus(utilizator)}
 
     def afisaj_sau_display_local(request: Request) -> Utilizator:
         """Ca `afisaj`, dar display-ul de pe Pi merge și fără token (butonul SOS, fără PIN)."""
@@ -378,12 +411,6 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         if token_din_cerere(request) is None and display_local(request) and db.mod_simplu():
             return Utilizator(id=None, nume=NUME_SIMPLU, rol="locatar")
         return cere("locatar")(request)
-
-    def vizitator_sau_simplu(request: Request) -> Utilizator:
-        """Butonul „Sunt bine” în modul simplu: fără PIN, doar pe ecranul casei."""
-        if token_din_cerere(request) is None and display_local(request) and db.mod_simplu():
-            return Utilizator(id=None, nume=NUME_SIMPLU, rol="vizitator")
-        return cere("vizitator")(request)
 
     def raspuns_ack(ack: dict | None, actiune: str) -> dict:
         if ack is None:
@@ -429,6 +456,15 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             jurnal(request, None, "refuzat (nu e de pe Pi)")
             raise interzis("Doar display-ul de pe Pi poate cere acest token")
         return raspuns_token(Utilizator(id=None, nume="Display", rol="afisaj"))
+
+    @app.post("/auth/reinnoieste", dependencies=ECRAN)
+    def auth_reinnoieste(request: Request):
+        """Ecranul casei rămâne conectat cât e cineva acasă: cere un token nou înainte să expire.
+        Doar pe ecran (telefonul se blochează după 2 minute) și doar pentru conturi încă valide."""
+        u = autentifica(request)
+        if u.rol == "afisaj":
+            raise interzis("Tokenul display-ului se cere cu /auth/dispozitiv")
+        return raspuns_token(Utilizator(id=u.id, nume=u.nume, rol=u.rol))
 
     @app.get("/setari/mod")
     def mod_simplu_citeste(request: Request, _u: Utilizator = Depends(afisaj_sau_display_local)):
@@ -502,8 +538,19 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     def alerte(neconfirmate: bool = False, limita: int = Query(50, ge=1, le=500), _u: Utilizator = afisaj):
         return db.lista_alerte(neconfirmate=neconfirmate, limita=limita)
 
+    def poate_confirma(request: Request) -> Utilizator:
+        """„Sunt bine”: pe ecranul casei merge și fără PIN (cine apasă e lângă ecran, în casă: persoana
+        în pericol trebuie să poată opri alarma); de pe telefon cere un cont (vizitator+)."""
+        if display_local(request):
+            if token_din_cerere(request) is None:
+                if db.mod_simplu():
+                    return Utilizator(id=None, nume=NUME_SIMPLU, rol="vizitator")
+                return Utilizator(id=None, nume="Display", rol="afisaj")
+            return autentifica(request)
+        return cere("vizitator")(request)
+
     @app.post("/alerte/{alerta_id}/confirma")
-    async def confirma(alerta_id: int, request: Request, u: Utilizator = Depends(vizitator_sau_simplu)):
+    async def confirma(alerta_id: int, request: Request, u: Utilizator = Depends(poate_confirma)):
         alerta = db.confirma_alerta(alerta_id, u.nume)
         if alerta is None:
             raise HTTPException(status_code=404, detail="Alertă inexistentă")
@@ -531,6 +578,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         casei sau cu cont de admin; placa reală nu e atinsă."""
         u = (Utilizator(id=None, nume="Display", rol="afisaj")
              if token_din_cerere(request) is None and display_local(request) else cere("admin")(request))
+        if cerere.nume in ("pana", "pana_stop"):
+            # pana de curent SIMULATĂ de placă (SIMULARE_ALIMENTARE): bateria scade singură
+            ack = await nucleu.comanda("PANA:ON" if cerere.nume == "pana" else "PANA:OFF")
+            if not ack or not ack.get("ok"):
+                raise HTTPException(status_code=409, detail="Placa nu poate simula pana de curent")
+            jurnal(request, u, "permis", f"DEMO:{cerere.nume}")
+            return {"ok": True, "scenariu": cerere.nume}
         if not setari.camere_simulate:
             raise HTTPException(status_code=409, detail="Nu există camere simulate (CAMERE_SIMULATE)")
         try:
@@ -549,6 +603,12 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             # telefonul: doar cine e acasă și unde (starea casei), fără profil, vârstă sau date medicale
             jurnal(request, u, "permis (telefon: doar nume și cameră)")
             return [{"id": l["id"], "nume": l["nume"], "rol": l["rol"], "camera": pozitii.get(l["id"])}
+                    for l in db.lista_locatari()]
+        if acces_redus(u):
+            # fără pagina Persoane: ceilalți apar doar cu nume și cameră (planul casei), el însuși complet
+            jurnal(request, u, "permis (acces redus: doar nume și cameră)")
+            return [{**l, "camera": pozitii.get(l["id"]), "fata": l["are_fata"]} if l["id"] == u.id
+                    else {"id": l["id"], "nume": l["nume"], "rol": l["rol"], "camera": pozitii.get(l["id"])}
                     for l in db.lista_locatari()]
         rezultat = []
         for l in db.lista_locatari():
@@ -602,6 +662,28 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         await nucleu.sincronizeaza_fete()
         jurnal(request, u, f"permis (față înregistrată pentru #{locatar_id}, cu consimțământ)")
         return {"ok": True, "poze_folosite": rezultat.get("poze_folosite")}
+
+    @app.get("/locatari/{locatar_id}/pin", dependencies=ECRAN_STICK)
+    def vezi_pin(locatar_id: int, request: Request, u: Utilizator = admin):
+        """Adminul vede PIN-ul unei persoane (ecranul casei, date deblocate). PIN-ul nu ajunge în jurnal."""
+        try:
+            pin = db.pin_locatar(locatar_id)
+        except EroareDate:
+            raise HTTPException(status_code=404, detail="Locatar inexistent") from None
+        jurnal(request, u, f"permis (PIN-ul lui #{locatar_id} afișat)", "VEZI PIN")
+        return {"pin": pin}
+
+    @app.post("/locatari/{locatar_id}/pin", dependencies=ECRAN_STICK)
+    def schimba_pin_locatar(locatar_id: int, cerere: CererePin, request: Request, u: Utilizator = admin):
+        try:
+            db.schimba_pin(locatar_id, cerere.pin)
+        except EroareDate as e:
+            mesaj = str(e)
+            cod = 404 if "inexistent" in mesaj else 409 if "deja folosit" in mesaj else 422
+            jurnal(request, u, f"refuzat ({mesaj})", "SCHIMBA PIN")
+            raise HTTPException(status_code=cod, detail=mesaj) from None
+        jurnal(request, u, f"permis (PIN nou pentru #{locatar_id})", "SCHIMBA PIN")
+        return {"ok": True}
 
     @app.post("/locatari/{locatar_id}/cartela", status_code=201, dependencies=ECRAN)
     async def inroleaza_cartela(locatar_id: int, request: Request, u: Utilizator = admin):
@@ -730,6 +812,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             "recuperare_expira_in": nucleu.paza.recuperare_ramas_s,
             "are_recuperare": db.are_recuperare,
             "recuperare_blocata_in": blocare_recuperare.ramas_blocat("casa"),
+            "blocat_manual": nucleu.paza.tinut_blocat,   # blocat din buton, cu cheia încă în Pi
             "stickuri": [{"folder": str(f), "are_cheie": (f / NUME_FISIER_STICK).is_file()} for f in foldere_stick()],
         }
 
@@ -772,6 +855,18 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         await nucleu.schimbare_stick(nucleu.paza.blocheaza())
         return {"ok": True, "date_deblocate": db.deblocat}
 
+    @app.post("/admin/redeschide", dependencies=ECRAN)
+    async def admin_redeschide(request: Request, u: Utilizator = admin):
+        """După „Blochează”: cheia rămasă în Pi (card SD / stick lăsat mereu) deschide iar datele."""
+        schimbare = await asyncio.to_thread(nucleu.paza.redeschide)
+        if schimbare is not None:
+            await nucleu.schimbare_stick(schimbare)
+        if not db.deblocat:
+            jurnal(request, u, "refuzat (nicio cheie bună)", "REDESCHIDE DATELE")
+            raise HTTPException(status_code=409, detail="Nu am găsit o cheie bună a casei")
+        jurnal(request, u, "permis", "REDESCHIDE DATELE")
+        return {"ok": True, "date_deblocate": True}
+
     @app.post("/admin/recuperare/noua", dependencies=ECRAN_STICK)
     async def admin_parola_noua(request: Request, u: Utilizator = admin):
         parola = await asyncio.to_thread(db.parola_recuperare_noua)
@@ -811,15 +906,117 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     # ------------------------------------------------------------ admin
 
+    # ------------------------------------------------------------ Divertisment: Spotify
+
+    def ascultator(request: Request) -> Utilizator:
+        """Muzica: ecranul casei și fără PIN; de pe telefon, doar un locatar."""
+        if display_local(request):
+            return afisaj_sau_display_local(request)
+        u = autentifica(request)
+        if not u.are_rol("locatar"):
+            jurnal(request, u, "refuzat (403)")
+            raise interzis()
+        return u
+
+    def pagina_simpla(titlu: str, text: str, cod: int = 200) -> HTMLResponse:
+        corp = ("<!doctype html><html lang=ro><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                f"<title>{html.escape(titlu)}</title><body style='font-family:sans-serif;padding:2rem;max-width:30rem'>"
+                f"<h1>{html.escape(titlu)}</h1><p>{html.escape(text)}</p></body></html>")
+        return HTMLResponse(corp, status_code=cod,
+                            headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+    # ------------------------------------------------------------ radio
+
+    @app.get("/radio/{post}")
+    async def radio(post: str, request: Request, token: str | None = None):
+        """Releu pentru posturile din RADIO_HTTP. Elementul <audio> nu poate trimite antete:
+        tokenul vine în adresă (ca la /ws); ecranul casei nu are nevoie de el."""
+        adresa = RADIO_HTTP.get(post)
+        if adresa is None:
+            raise HTTPException(status_code=404, detail="Post de radio necunoscut")
+        if tokenuri.verifica(token) is None and not (token is None and display_local(request)):
+            raise HTTPException(status_code=401, detail="Autentificare necesară")
+        try:
+            sursa = await proxy.send(proxy.build_request("GET", adresa, timeout=httpx.Timeout(5.0, read=20.0)),
+                                     stream=True)
+        except httpx.HTTPError:
+            raise HTTPException(status_code=503, detail="Postul de radio nu răspunde") from None
+        if sursa.status_code != 200:
+            await sursa.aclose()
+            raise HTTPException(status_code=502, detail="Postul de radio nu răspunde")
+        return StreamingResponse(sursa.aiter_raw(), media_type=sursa.headers.get("content-type", "audio/mpeg"),
+                                 headers={"Cache-Control": "no-store"}, background=BackgroundTask(sursa.aclose))
+
+    @app.get("/spotify/stare")
+    def spotify_stare(u: Utilizator = Depends(ascultator)):
+        raspuns = {"configurat": spotify.configurat, "conectat": False, "redare": None, "eroare": None,
+                   "date_deblocate": db.deblocat}
+        if not spotify.configurat or not db.deblocat:
+            return raspuns
+        raspuns["conectat"] = spotify.conectat
+        if raspuns["conectat"]:
+            try:
+                raspuns["redare"] = spotify.stare()
+            except EroareSpotify as e:
+                raspuns["eroare"] = str(e)
+                raspuns["conectat"] = spotify.conectat
+        return raspuns
+
+    @app.post("/spotify/comanda")
+    def spotify_comanda(cerere: ComandaSpotify, u: Utilizator = Depends(ascultator)):
+        try:
+            spotify.comanda(cerere.actiune, cerere.valoare)
+        except EroareSpotify as e:
+            raise HTTPException(status_code=e.cod, detail=str(e)) from None
+        return {"ok": True}
+
+    @app.post("/spotify/conectare", dependencies=ECRAN_STICK)
+    def spotify_conectare(request: Request, u: Utilizator = locatar):
+        """Codul QR pentru telefon (5 minute, de unică folosință)."""
+        if not spotify.configurat:
+            raise HTTPException(status_code=503, detail="Spotify nu e configurat: SPOTIFY_CLIENT_ID și "
+                                                        "SPOTIFY_REDIRECT_URI în .env (vezi .env.example)")
+        jurnal(request, u, "permis (cod QR)", "SPOTIFY CONECTARE")
+        return {"url": f"{spotify.adresa_start}?cod={spotify.cod_nou()}", "expira_in": 300}
+
+    @app.get("/spotify/start")
+    def spotify_start(cod: str = Query("", max_length=64)):
+        url = spotify.url_autorizare(cod) if spotify.configurat else None
+        if url is None:
+            return pagina_simpla("Cod expirat", "Generați un cod QR nou de pe ecranul casei (Acasă > Divertisment).", 400)
+        return RedirectResponse(url, status_code=302)
+
+    @app.get("/spotify/callback")
+    def spotify_callback(state: str = Query("", max_length=64), code: str = Query("", max_length=2048),
+                         error: str = Query("", max_length=100)):
+        if error or not code:
+            return pagina_simpla("Spotify nu a fost conectat", "Ați refuzat accesul sau a apărut o eroare. "
+                                 "Încercați din nou cu un cod QR nou.", 400)
+        try:
+            spotify.finalizeaza(state, code)
+        except EroareSpotify as e:
+            return pagina_simpla("Spotify nu a fost conectat", str(e), 400)
+        db.adauga_jurnal("telefon (cod QR)", "SPOTIFY CONECTAT", "permis")
+        return pagina_simpla("Gata!", "Spotify e conectat la casă. Puteți închide pagina și controla muzica de pe ecran.")
+
+    @app.post("/spotify/deconectare", dependencies=ECRAN)
+    def spotify_deconectare(request: Request, u: Utilizator = locatar):
+        spotify.deconecteaza()
+        jurnal(request, u, "permis", "SPOTIFY DECONECTAT")
+        return {"ok": True}
+
     @app.get("/jurnal-acces", dependencies=ECRAN)
     def jurnal_acces(limita: int = Query(100, ge=1, le=1000), _u: Utilizator = admin):
         valid, compromis = db.verifica_jurnal()
         return {"lant_valid": valid, "prima_intrare_compromisa": compromis, "intrari": db.jurnal(limita)}
 
     @app.get("/jurnal", dependencies=ECRAN)
-    def jurnal_interfata(limita: int = Query(200, ge=1, le=1000), _u: Utilizator = admin):
-        """Forma interfeței. Integritatea o verifică backend-ul (GET /jurnal-acces -> lant_valid):
+    def jurnal_interfata(request: Request, limita: int = Query(200, ge=1, le=1000), u: Utilizator = locatar):
+        """Adminul și locatarul fără dizabilități (acces_redus). Forma interfeței. Integritatea o verifică backend-ul (GET /jurnal-acces -> lant_valid):
         hash-urile sunt ale lanțului real, nu se recalculează pentru afișare."""
+        if acces_redus(u):
+            jurnal(request, u, "refuzat (acces redus)")
+            raise interzis("Jurnalul nu e disponibil pentru acest cont")
         return [{"id": i["id"], "timp": int(i["timp"] * 1000), "cine": i["utilizator"], "ce": i["actiune"],
                  "rezultat": "permis" if str(i["rezultat"]).startswith("permis") else "refuzat",
                  "detaliu": i["rezultat"], "prev": i["hash_anterior"], "hash": i["hash"]}

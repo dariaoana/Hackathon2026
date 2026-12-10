@@ -57,10 +57,12 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
       {CAMERE.map((id) => {
         const c = camere[id];
         const p = POZITII[id];
-        const culoare = culoareCamera(c, acum);
+        // pe baterie Arduino opreste senzorii neesentiali ("economie":1): gri, dar nu "defect"
+        const economie = Boolean(c.economie) && culoareCamera(c, acum) !== 'rosu';
+        const culoare = economie ? 'gri' : culoareCamera(c, acum);
         const s = STIL[culoare];
         const activa = selectata === id;
-        const eticheta = culoare === 'gri' && c.eroare ? 'Senzor defect' : s.eticheta;
+        const eticheta = economie ? 'Senzori opriti' : culoare === 'gri' && c.eroare ? 'Senzor defect' : s.eticheta;
         const miscareRecenta = c.ultimaMiscare !== undefined && acum - c.ultimaMiscare < 10_000;
         const estompata = selectata && !activa;
         return (

@@ -39,29 +39,27 @@ function adresaWs(): string {
   return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
 }
 
-// Dispozitivele pe care placa nu le are montate ('-' in "relee" / "lumini") raman pe ecran,
-// simulate local, ca demo-ul sa arate casa intreaga. Ce e montat merge mereu prin Arduino.
-const montat = (x: string | undefined) => x === '0' || x === '1';
-const DEMO_INITIAL = { relee: '00110', lumini: '00000' };   // ventilator, lumini, Pi, valva, baterie
+// Luminile si releele pe care placa nu le are ('-' de la Arduino) le tine backend-ul, nu ecranul:
+// asa telefoanele (prin Tailscale) si display-ul casei vad mereu aceeasi stare.
+const BLOCARE_MS = 2 * 60_000;          // telefonul: se blocheaza dupa 2 minute fara atingere
+const CASA_GOALA_MS = 15 * 60_000;      // ecranul casei: se deconecteaza doar daca nu e nimeni acasa atat
+const REINNOIRE_MS = 10 * 60_000;       // ecranul casei: token nou inainte sa expire (15 min pe backend)
 
-function cuDemo(s: StareCasa, d: typeof DEMO_INITIAL): StareCasa {
-  if (s.sursa !== 'live') return s;
-  const imbina = (real: string, demo: string) =>
-    Array.from(demo, (x, i) => (montat(real[i]) ? real[i] : x)).join('');
-  let relee = imbina(s.sistem.relee, d.relee);
-  // ca pe Arduino: la gaz / CO ventilatorul porneste singur (si la alertele camerelor simulate)
-  const gaz = Boolean(s.sistem.alarma) || s.alerte.some((a) => a.regula === 'gaz' || a.regula === 'co');
-  if (!montat(s.sistem.relee[0]) && gaz) relee = '1' + relee.slice(1);
-  const lumini = imbina(s.sistem.lumini, d.lumini);
-  if (relee === s.sistem.relee && lumini === s.sistem.lumini) return s;
-  return { ...s, sistem: { ...s.sistem, relee, lumini } };
+/** E cineva acasa: o persoana vazuta intr-o camera sau miscare (PIR) in ultimele `fereastraMs`. */
+export function cinevaAcasa(s: StareCasa, acum: number, fereastraMs = CASA_GOALA_MS): boolean {
+  if (Object.values(s.persoane).some((p) => p.camera)) return true;
+  return CAMERE.some((c) => {
+    const m = s.camere[c].ultimaMiscare;
+    return m !== undefined && acum - m < fereastraMs;
+  });
 }
-const BLOCARE_MS = 2 * 60_000;
 
 export type RezultatPin = 'ok' | 'gresit' | 'blocat' | 'indisponibil';
 
 interface Context {
   stare: StareCasa;
+  /** Testul "pana de curent" din prezentare (doar pe ecran): placa nu stie de el. */
+  panaTest: boolean;
   acum: number;
   sesiune: Sesiune | null;
   /** Modul simplu e pornit de aparatinator (setare a casei, pastrata pe backend). */
@@ -133,7 +131,7 @@ const LOCATARI_DEMO: Locatar[] = [
   { id: 1, nume: 'Maria', varsta: 45, rol: 'admin', categorii: [], contact: 'Andrei – 0733 000 000', fata: true },
 ];
 const CONTURI_DEMO: Record<string, Sesiune> = {
-  '123456': { rol: 'locatar', nume: 'Ion', id: 3 },
+  '123456': { rol: 'locatar', nume: 'Ion', id: 3, accesRedus: true },   // mobilitate redusa
   '000000': { rol: 'admin', nume: 'Maria', id: 1 },
   '111111': { rol: 'vizitator', nume: 'Vizitator' },
 };
@@ -154,12 +152,11 @@ const idNou = () => Math.random().toString(36).slice(2, 10);
 
 export function CasaProvider({ children }: { children: ReactNode }) {
   const [stareBruta, dispatch] = useReducer(reducer, undefined, stareInitiala);
-  const [demo, setDemo] = useState(DEMO_INITIAL);
   const [panaDemo, setPanaDemo] = useState(false);   // testul "pana de curent" in modul live (doar ecranul)
-  const stare = useMemo(() => {
-    const s = cuDemo(stareBruta, demo);
-    return panaDemo ? { ...s, sistem: { ...s.sistem, curent: false } } : s;
-  }, [stareBruta, demo, panaDemo]);
+  const stare = useMemo(
+    () => (panaDemo ? { ...stareBruta, sistem: { ...stareBruta.sistem, curent: false } } : stareBruta),
+    [stareBruta, panaDemo],
+  );
   const brutaRef = useRef(stareBruta);
   brutaRef.current = stareBruta;
   const panaRef = useRef(panaDemo);
@@ -306,11 +303,6 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     };
   }, [simulat, primeste, tokenWs]);
 
-  // dispozitivele simulate: la pana de curent luminile se sting si raman stinse (ca pe Arduino)
-  useEffect(() => {
-    if (!stare.sistem.curent) setDemo((d) => ({ relee: d.relee[0] + '0' + d.relee.slice(2), lumini: '00000' }));
-  }, [stare.sistem.curent]);
-
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
   const [reincarcari, setReincarcari] = useState(0);
   useEffect(() => {
@@ -323,14 +315,47 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     const t = faraPin ? setInterval(incarcaRemindere, 30_000) : undefined;
     if (sesiune?.token) {
       void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
-      if (sesiune.rol === 'admin') void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
+      if (sesiune.rol === 'admin' || (sesiune.rol === 'locatar' && !sesiune.accesRedus)) void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
     }
     return () => clearInterval(t);
   }, [live, sesiune, reincarcari, simplu]);
 
-  // blocare automata dupa 2 minute fara atingere
+  // TELEFONUL: blocare automata dupa 2 minute fara atingere.
+  // ECRANUL CASEI: nu se blocheaza cat e cineva acasa (dupa 2 minute intra in repaus, components/Repaus.tsx);
+  // se deconecteaza doar dupa CASA_GOALA_MS fara nicio persoana vazuta, fara miscare si fara atingere.
+  const ultimaPrezenta = useRef(Date.now());
   useEffect(() => {
-    if (!sesiune) return;
+    if (cinevaAcasa(stare, acum)) ultimaPrezenta.current = Date.now();
+  }, [stare, acum]);
+  useEffect(() => {
+    if (!sesiune || !peEcranulCasei()) return;
+    ultimaPrezenta.current = Date.now();
+    const atins = () => { ultimaPrezenta.current = Date.now(); };
+    const t = setInterval(() => {
+      if (Date.now() - ultimaPrezenta.current > CASA_GOALA_MS) setSesiune(null);
+    }, 30_000);
+    window.addEventListener('pointerdown', atins);
+    window.addEventListener('keydown', atins);
+    return () => { clearInterval(t); window.removeEventListener('pointerdown', atins); window.removeEventListener('keydown', atins); };
+  }, [Boolean(sesiune), sesiune?.id, sesiune?.nume]);   // nu si la reinnoirea tokenului: altfel s-ar reseta numaratoarea
+
+  // ecranul casei: tokenul (15 min) se reinnoieste cat timp sesiunea e deschisa
+  const token = sesiune?.token;
+  useEffect(() => {
+    if (!token || !peEcranulCasei()) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await fetch(`${adresaApi()}/auth/reinnoieste`, { method: 'POST', headers: { Authorization: `Bearer ${sesRef.current?.token ?? ''}` } });
+        if (r.status === 401 || r.status === 403) { setSesiune(null); return; }   // cont sters / rol schimbat
+        const d = r.ok ? await r.json() : null;
+        if (d?.token) setSesiune((s) => (s ? { ...s, token: String(d.token) } : s));
+      } catch { /* backend-ul nu raspunde: incercam la urmatorul pas */ }
+    }, REINNOIRE_MS);
+    return () => clearInterval(t);
+  }, [token === undefined]);   // un singur temporizator pe sesiune, nu unul nou la fiecare token
+
+  useEffect(() => {
+    if (!sesiune || peEcranulCasei()) return;
     let t = setTimeout(() => setSesiune(null), BLOCARE_MS);
     const activ = () => { clearTimeout(t); t = setTimeout(() => setSesiune(null), BLOCARE_MS); };
     window.addEventListener('pointerdown', activ);
@@ -361,7 +386,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       if (!r.ok) return 'indisponibil';          // ex. 404: backend-ul nu are inca ruta
       const d = await r.json();
       if (!d?.token) return 'indisponibil';
-      setSesiune({ rol: d.rol, nume: d.nume, id: d.id, token: d.token });
+      setSesiune({ rol: d.rol, nume: d.nume, id: d.id, token: d.token, accesRedus: d.acces_redus === true });
       return 'ok';
     } catch {
       return 'indisponibil';                     // backend-ul nu raspunde
@@ -371,7 +396,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const deblocheazaCuAmprenta = useCallback(async () => {
     const r = await conecteazaCuAmprenta();
     if (!r.ok) return { rezultat: (r.blocat ? 'blocat' : 'gresit') as RezultatPin, mesaj: r.mesaj };
-    setSesiune({ rol: r.rol as Sesiune['rol'], nume: r.nume, id: r.id ?? undefined, token: r.token });
+    setSesiune({ rol: r.rol as Sesiune['rol'], nume: r.nume, id: r.id ?? undefined, token: r.token, accesRedus: r.accesRedus });
     return { rezultat: 'ok' as RezultatPin };
   }, []);
 
@@ -381,21 +406,9 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       scrieJurnal(cmd === 'USA:DESCHIDE' ? 'Usa deschisa' : `Comanda ${cmd}`);
       return true;
     }
-    // live: lumina / releul nemontat pe placa -> il comutam doar pe ecran (demo)
-    const { relee, lumini, curent } = brutaRef.current.sistem;
-    const l = /^LUMINA:([A-Z]+):(ON|OFF)$/.exec(cmd);
-    const il = l ? CAMERE.indexOf(l[1].toLowerCase() as CameraId) : -1;
-    if (l && il >= 0 && !montat(lumini[il])) {
-      if (!curent || panaRef.current) return false;
-      setDemo((d) => ({ ...d, lumini: d.lumini.slice(0, il) + (l[2] === 'ON' ? '1' : '0') + d.lumini.slice(il + 1) }));
-      return true;
-    }
-    const r = /^RELEU:([1-5]):(ON|OFF)$/.exec(cmd);
-    const ir = r ? Number(r[1]) - 1 : -1;
-    if (r && !montat(relee[ir])) {
-      setDemo((d) => ({ ...d, relee: d.relee.slice(0, ir) + (r[2] === 'ON' ? '1' : '0') + d.relee.slice(ir + 1) }));
-      return true;
-    }
+    // live: totul prin backend (montat -> Arduino, nemontat -> starea tinuta de backend),
+    // iar starea noua vine inapoi pe WebSocket la toate ecranele
+    if (panaRef.current && cmd.startsWith('LUMINA:')) return false;
     return Boolean(await cerere('POST', 'comenzi', { comanda: cmd }, sesRef.current?.token));
   }, [scrieJurnal]);
 
@@ -420,7 +433,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, acum, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -450,9 +463,17 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       }
       if (!live) { sim.current?.ruleaza(s); return; }
       // live (prezentare): placa reala ramane neatinsa
-      if (s === 'curent') {        // doar pe ecran: o pana adevarata ar opri Pi-ul
-        setPanaDemo(true);
-        setTimeout(() => setPanaDemo(false), 30_000);
+      if (s === 'curent') {
+        // placa simuleaza pana (bateria scade, Pi-ul se opreste la 55%); a doua apasare o opreste.
+        // Fara simulare pe placa: doar pe ecran, 30 s.
+        const porneste = brutaRef.current.sistem.curent;
+        try { sessionStorage.removeItem('standby-pauza'); } catch { /* */ }
+        void cerere('POST', 'demo/scenariu', { nume: porneste ? 'pana' : 'pana_stop' }, peEcranulCasei() ? undefined : sesRef.current?.token)
+          .then((r) => {
+            if (r || !porneste) return;
+            setPanaDemo(true);
+            setTimeout(() => setPanaDemo(false), 30_000);
+          });
       } else if (s === 'cartela') {
         primeste({ tip: 'cartela', rezultat: 'permis', nume: 'Ion' });
       } else {
@@ -525,7 +546,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
-  }), [stare, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
+  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }

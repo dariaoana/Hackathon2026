@@ -49,11 +49,11 @@ export default function Pornire() {
     <div
       className="ecran-pornire fixed inset-0 z-[60] grid place-items-center overflow-hidden text-white"
       style={{
-        background: 'linear-gradient(150deg, #0d1b2a 0%, #264653 45%, #2a9d8f 100%)',
+        background: 'linear-gradient(150deg, #111614 0%, #1d4f4b 45%, #2a9d8f 100%)',
         opacity: iese ? 0 : 1, transform: iese ? 'scale(1.04)' : 'none',
         transition: 'opacity .6s ease, transform .6s ease',
       }}
-      aria-busy="true" aria-label="Se incarca Casa Sigura"
+      aria-busy="true" aria-label="Se incarca Veghe"
     >
       {/* forme de lumina care plutesc lent (gradienti, fara blur: ieftin pe Pi) */}
       <span aria-hidden className="absolute -left-[20%] -top-[25%] h-[75vmax] w-[75vmax] rounded-full"
@@ -74,7 +74,7 @@ export default function Pornire() {
         </div>
 
         <h1 className="mt-10 text-4xl font-extrabold tracking-tight sm:text-5xl" style={{ animation: 'ridica .7s .9s cubic-bezier(.2,.8,.2,1) both' }}>
-          Casa Sigura
+          Veghe
         </h1>
         <p className="mt-2 text-base text-white/80" style={{ animation: 'ridica .7s 1.15s cubic-bezier(.2,.8,.2,1) both' }}>
           Grija pentru cei dragi, in fiecare camera

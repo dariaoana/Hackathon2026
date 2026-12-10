@@ -13,9 +13,9 @@ function Dispozitiv({ nume, detaliu, pornit, alerta, icon, children }: { nume: s
     <Card className={`flex items-center gap-4 p-4 transition-colors ${alerta ? '' : pornit ? 'border-ok/30' : ''}`}
       // usa deschisa: chenar si fundal corai (stilul direct, ca sa nu-l acopere stilul cartonasului)
       style={alerta ? { border: '2px solid var(--c-accent)', background: 'color-mix(in srgb, var(--c-accent) 12%, var(--c-panou))' } : undefined}>
-      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-xl ${alerta ? 'bg-accent text-pe-primar' : pornit ? 'bg-ok/20 text-primar' : 'bg-fond/70 text-estompat'}`}>{icon}</span>
+      <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full shadow-[var(--umbra-pastila)] ${alerta ? 'bg-accent text-pe-primar' : pornit ? 'bg-ok/20 text-primar' : 'bg-fond/70 text-estompat'}`}>{icon}</span>
       <div className="min-w-0 flex-1">
-        <span className="block font-semibold">{nume}</span>
+        <span className="block font-medium tracking-[-0.02em]">{nume}</span>
         <span className="text-xs text-estompat">{detaliu}</span>
       </div>
       {children}
@@ -38,12 +38,12 @@ export default function Dispozitive() {
   const camereCuLumina = CAMERE.filter((c) => luminaMontata(stare.sistem, c));
 
   return (
-    <div className="aparitie space-y-4">
+    <div className="aparitie cascada space-y-4">
       <Titlu eticheta="Dispozitive" titlu="Comenzi" dreapta={!curent ? <Pill ton="atentie">Pana de curent: luminile si apa sunt oprite</Pill> : undefined} />
 
       {camereCuLumina.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Lumini</h2>
+          <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat">Lumini</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {camereCuLumina.map((c) => {
               const on = luminaPornita(stare.sistem, c);
@@ -59,7 +59,7 @@ export default function Dispozitive() {
       )}
 
       <section className="space-y-2">
-        <h2 className="font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Casa</h2>
+        <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat">Casa</h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           {(releuMontat(relee, RELEU.ventilator) || stare.sursa === 'simulator') && (
             <Dispozitiv nume="Ventilator" detaliu={alarma ? 'pornit automat (alarma de gaz)' : v ? 'pornit' : 'oprit'} pornit={v} icon={<Ic d={<><circle cx="12" cy="12" r="2" /><path d="M12 10c0-4 1-7 4-7s2 5-2 7M14 12c4 0 7 1 7 4s-5 2-7-2M12 14c0 4-1 7-4 7s-2-5 2-7M10 12c-4 0-7-1-7-4s5-2 7 2" /></>} />}>

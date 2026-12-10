@@ -67,6 +67,9 @@ def test_sunt_bine_fara_pin_doar_in_mod_simplu(m, c):
     m.injecteaza(c, citire("bucatarie", gaz=900))
     alerte = c.get("/alerte", headers={"Authorization": f"Bearer {c.post('/auth/dispozitiv').json()['token']}"}).json()
     aid = alerte[0]["id"] if isinstance(alerte, list) else alerte["alerte"][0]["id"]
-    assert c.post(f"/alerte/{aid}/confirma").status_code == 401           # modul simplu oprit
+    # „Sunt bine” pe ecranul casei merge fără PIN în orice mod (cine apasă e lângă ecran, în casă);
+    # prin Tailscale (telefon) cere un cont
+    assert c.post(f"/alerte/{aid}/confirma", headers={"X-Forwarded-For": "100.64.0.7"}).status_code == 401
+    assert c.post(f"/alerte/{aid}/confirma").status_code in (200, 409)
     c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "222222"))
     assert c.post(f"/alerte/{aid}/confirma").status_code == 200

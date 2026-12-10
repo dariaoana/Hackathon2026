@@ -226,3 +226,49 @@ def test_scrierea_pe_stick_cere_seria_usb(tmp_path):
         r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=m.antet(c, "222222"))
         assert r.status_code == 409
     assert not (stick / "casa-sigura.cheie").exists()
+
+
+def test_blocarea_din_buton_tine_chiar_daca_cheia_ramane_in_pi(tmp_path):
+    """Cheia stă mereu în Pi (card SD / stick lăsat acolo): „Blochează” nu se anulează singur la 2 s."""
+    from app.seif import continut_fisier_stick
+    from app.stick import PazaStick
+
+    cheie = tmp_path / "casa-sigura.cheie"
+    cheie.write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
+    paza = PazaStick(chei.seif(deblocat=False), chei.SECRET_PI, (str(cheie),), citeste_serie=lambda _c: None)
+    assert paza.verifica().eveniment == "introdus" and paza.seif.deblocat
+
+    assert paza.blocheaza().eveniment == "blocat"
+    for _ in range(3):
+        assert paza.verifica() is None
+    assert not paza.seif.deblocat and paza.tinut_blocat
+
+    assert paza.redeschide().eveniment == "introdus"
+    assert paza.seif.deblocat and not paza.tinut_blocat
+
+    # scoasă și pusă la loc după blocare: deschide ca de obicei
+    paza.blocheaza()
+    continut = cheie.read_text(encoding="utf-8")
+    cheie.unlink()
+    assert paza.verifica() is None and not paza.tinut_blocat
+    cheie.write_text(continut, encoding="utf-8")
+    assert paza.verifica().eveniment == "introdus"
+
+
+def test_redeschide_din_administratie(tmp_path):
+    from app.seif import continut_fisier_stick
+
+    stick = tmp_path / "stick"
+    stick.mkdir()
+    (stick / "casa-sigura.cheie").write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
+    m = Mediu(deblocat=False, stick_cauta=(str(stick / "casa-sigura.cheie"),), stick_fara_serie=True)
+    with m.client(LOCAL) as c:
+        maria = m.antet(c, "222222")
+        m.nucleu.paza.verifica()
+        assert c.get("/api/admin/securitate", headers=maria).json()["date_deblocate"] is True
+        assert c.post("/api/admin/blocheaza", headers=maria).json()["date_deblocate"] is False
+        m.nucleu.paza.verifica()
+        s = c.get("/api/admin/securitate", headers=maria).json()
+        assert s["date_deblocate"] is False and s["blocat_manual"] is True
+        assert c.post("/api/admin/redeschide", headers=m.antet(c, "111111")).status_code == 403
+        assert c.post("/api/admin/redeschide", headers=maria).json()["date_deblocate"] is True

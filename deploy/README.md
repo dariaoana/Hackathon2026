@@ -82,6 +82,41 @@ sudo systemctl restart casa-backend      # dupa ce schimbi codul sau backend/.en
 pkill -f "chromium.*casa-kios[k]"        # inchide pagina de pe ecran
 ```
 
+## Pana de curent: ecranul de standby si interfata de urgenta (placa ESP)
+
+La pana, ecranul casei trece singur pe `/urgenta/standby` (ora + bateria, pagina de pe placa
+ESP, data mai departe de `server_interfata.py`), cu lumina display-ului redusa. Telefonul
+trece pe `/urgenta/`. Detalii: `arduino/README.md`, "Pana de curent".
+
+Variabile (in `casa-interfata.service`, optional):
+- `ESP_URL` - adresele placii, in ordine (implicit `http://casa-urgenta.local,http://192.168.4.1`)
+- `LUMINA_REDUSA` - lumina display-ului la pana, din maxim (implicit `0.15`)
+
+**Lumina display-ului** (`/sys/class/backlight/*/brightness`) cere drepturi de scriere pentru
+grupul `video` (utilizatorul `fourtrace` e deja in el):
+
+```bash
+echo 'SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"' \
+  | sudo tee /etc/udev/rules.d/99-casa-lumina.rules
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=backlight
+curl -s -X POST -d '{"mod":"redus"}' http://127.0.0.1:3000/__lumina    # {"ok": true}; inapoi: "normal"
+```
+
+**Fara router** (fara UPS, routerul cade odata cu curentul): Pi-ul trebuie sa se poata lega
+singur la reteaua placii, ca ecranul sa ajunga la pagina de standby. Parola: `AP_PAROLA` din
+`arduino/casa_esp/secrets.h`. Prioritate mica: Wi-Fi-ul casei ramane preferat.
+
+```bash
+sudo nmcli connection add type wifi ifname wlan0 con-name casa-urgenta ssid CasaSigura-Urgenta \
+  wifi-sec.key-mgmt wpa-psk wifi-sec.psk '<AP_PAROLA>' connection.autoconnect yes connection.autoconnect-priority -10
+```
+
+Fara internet, Tailscale nu merge: telefonul din afara casei nu mai ajunge la Pi. Local, pe
+Wi-Fi-ul casei sau in `CasaSigura-Urgenta`, pagina placii merge direct (http://192.168.4.1).
+
+`.env` din backend: `OPRIRE_LA_PANA=1`, `OPRIRE_BATERIE_PCT=55`, `OPRIRE_DUPA_S=480`. O valoare
+mica la `OPRIRE_DUPA_S` (vechiul 20) ar opri Pi-ul si ecranul imediat dupa pana.
+
 ## Iesirea din interfata (kiosk)
 
 - **TEMPORAR, pentru teste:** o atingere pe logo-ul din stanga sus inchide interfata
