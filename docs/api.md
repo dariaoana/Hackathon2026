@@ -184,10 +184,12 @@ Butonul mare „Cheama ajutor”. Merge **fara PIN**, intentionat (pe display-ul
 ```json
 [{"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "cardiac"], "varsta": 78,
   "are_fata": true, "are_cartela": true, "usa_fata": true, "fata": true, "camera": "living",
+  "asistenta": true, "asistenta_aleasa": null,
   "afectiuni": "diabet", "contact": "Maria – 0722 000 000"}]
 ```
 `fata` = `are_fata` (forma interfetei). `usa_fata` = comutatorul „usa se deschide cu fata” (implicit `true`; are efect doar pentru persoanele cu dizabilitati). `afectiuni` si `contact` (text, decriptate) apar **doar** pe randul celui logat; adminul le vede la toti. Accesul se scrie in jurnal.
-Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat`, `hipertensiune`.
+`asistenta` = persoana are nevoie de **modul de asistenta** (interfata simpla pe ecranul casei) cand ramane singura acasa; `asistenta_aleasa` = alegerea adminului la adaugare (`true` / `false` / `null` = automat). Regula, in aceasta ordine: datele blocate → `true`; **varsta de cel putin 65 de ani → `true`, indiferent de afectiuni sau de alegere**; alegerea adminului; automat: o dizabilitate (aceleasi categorii ca la accesul redus) sau `varstnic`. Nu schimba `acces_redus`: acela ramane doar pentru dizabilitati.
+Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa` (si Alzheimer), `orb`, `scaun_rotile`, `amputat`, `hipertensiune`, `autism`, `mut`. `autism` si `mut` nu schimba pragurile senzorilor si nu reduc accesul: schimba doar pagina „Ghid” din interfata (autism / mut → „Spune”, dementa → „Ghid”, combinatii → sectiunile ambelor).
 
 ### `GET /locatari/{id}` locatarul insusi sau admin
 Ca mai sus, plus `date_medicale` si `contact_urgenta`, decriptate doar pentru acest raspuns. 403 pentru oricine altcineva (se scrie in jurnal).
@@ -201,7 +203,8 @@ Ca mai sus, plus `date_medicale` si `contact_urgenta`, decriptate doar pentru ac
 ### `POST /locatari` admin
 ```json
 {"nume": "Ion", "rol": "locatar", "pin": "123456", "categorii": ["varstnic"], "varsta": 78,
- "date_medicale": {"afectiuni": ["diabet"]}, "contact_urgenta": {"nume": "Maria", "telefon": "+40..."}}
+ "date_medicale": {"afectiuni": ["diabet"]}, "contact_urgenta": {"nume": "Maria", "telefon": "+40..."},
+ "asistenta": null}   // optional: true / false / null (automat, implicit); de la 65 de ani modul porneste oricum
 // 201 {"id": 3, ...}   409 PIN deja folosit   422 date invalide
 ```
 
@@ -217,6 +220,24 @@ Pozele nu se salveaza nicaieri. Backend-ul pastreaza doar embedding-ul, criptat.
 ### `POST /locatari/{id}/usa-fata` admin, ecranul casei, date deblocate
 `{"pornit": false}` → `{"ok": true, "usa_fata": false, "eligibil": true}`. 404 persoana inexistenta, 403 pe telefon / non-admin.
 Camera de la intrare deschide usa **doar persoanelor cu dizabilitati** (aceleasi categorii ca la accesul redus), recunoscute cu vivacitate, si doar daca `usa_fata` e pornit; ceilalti intra cu cartela sau PIN-ul. `eligibil: false` = persoana nu are o dizabilitate, deci comutatorul nu are efect. Refuzurile apar in `/jurnal-acces` cu motivul.
+
+### Blocarea automata a adreselor (santinela)
+- `GET /admin/paza` intoarce in plus `blocare_automata: bool` si `blocate: [{"ip", "clasa_ip", "motiv", "blocat_la", "ramas_s", "nr"}]`.
+- `POST /admin/paza/deblocheaza` admin: `{"ip": "203.0.113.9"}` → `{"ok": true}`; 404 daca adresa nu e blocata. Scris in jurnal.
+- O adresa blocata primeste `403` cu `Retry-After` (secunde) pe orice cerere, iar WebSocket-ul se inchide cu codul `4403`. Ecranul casei (Pi-ul) nu se blocheaza niciodata. Cerere cu corp peste 1 MB de la telefon: `413`.
+
+### „Sunt bine” zilnic
+- `POST /locatari/{id}/checkin` admin, ecranul casei: `{"ora": "10:30"}` (sau `null` = oprit) → `{"ok": true, "ora": "10:30"}`. 422 ora gresita, 404 persoana inexistenta, 403 non-admin.
+- `GET /checkin` afisaj (ecranul casei, fara PIN) sau cont: `[{"locatar_id": 1, "ora": "10:30", "confirmat_azi": false}]`. Doar id si ora, fara nimic medical.
+- `POST /checkin/{id}` afisaj sau cont (ca „Cheama ajutor”, fara PIN pe ecranul casei): persoana a apasat „Sunt bine”. 404 daca persoana nu are „Sunt bine” zilnic. Difuzeaza `{"tip": "checkin", "id", "confirmat_la"}`.
+- Daca persoana e acasa si nu a confirmat pana la ora aleasa (in urmatoarele 6 ore, o singura data pe zi), backend-ul ridica o alerta `ajutor` (familia e anuntata, ca la „Cheama ajutor”) cu mesajul „X nu a confirmat "Sunt bine" pana la HH:MM.”.
+
+### Comenzi vocale (Vosk, offline, microfonul telefonului)
+Functie optionala. `WS /voce?token=<JWT>` (doar locatar sau admin, o sesiune pe persoana, cel mult 5 minute): telefonul trimite **sunet PCM brut, 16 kHz, 16 biti, mono** (cadre binare, cel mult 32 000 de octeti). Prima replica a serverului: `{"gata": true}`, sau `{"eroare": "indisponibil"}` (fara `VOSK_MODEL` / `vosk`) ori `{"eroare": "deja_pornit"}`, urmata de inchidere cu 4404. Fara token valid: inchis cu 4401; adresa blocata de santinela: 4403.
+Vosk ruleaza pe Pi, offline: sunetul nu se salveaza si nu paraseste reteaua privata. Gramatica e inchisa: „ajutor” (de doua ori in 6 s, ca sa nu pornesca de la televizor), „sunt bine” (confirma „Sunt bine” zilnic pentru persoana conectata), „aprinde / stinge lumina(ile)”, „porneste / opreste ventilatorul”. Niciodata usa, electrovalva sau date. La fiecare comanda recunoscuta serverul raspunde `{"actiune": "lumina_on", "text": "Am aprins luminile."}`, iar telefonul rosteste `text`. Pi-ul nu are microfon; microfonul se cere doar pe telefon, pe https (Tailscale).
+
+### `POST /locatari/{id}/asistenta` admin, ecranul casei
+`{"valoare": true}` (sau `false` / `null` = automat) → `{"ok": true, "asistenta_aleasa": true, "asistenta": true}`. `asistenta` e valoarea efectiva (la 65+ ani ramane `true`). Ecranul casei primeste din nou mesajele `persoana` si isi recalculeaza modul. 404 persoana inexistenta, 403 non-admin. Scris in jurnal (`MOD ASISTENTA`).
 
 ### `POST /locatari/{id}/cartela` admin
 Butonul „Inregistreaza cartela”. Afiseaza „Apropiati cartela de cititor”: urmatoarea cartela citita in **20 s** e a acestui locatar (la inregistrare, usa nu se deschide). Raspunsul vine dupa ce cartela a fost citita.
@@ -421,7 +442,7 @@ Fara token valid, conexiunea e refuzata (cod **4401**), cu exceptia display-ului
 |---|---|
 | `senzori` | `date` contine doar senzorii montati. `economie: 1` = senzorii camerei sunt opriti intentionat (baterie sau Pi cazut): **nu** e defect, n-o face gri. `alarma: 1` = alarma locala suna in camera asta |
 | `stare_camera` | colorezi camera pe plan dupa `culoare` (`verde`/`galben`/`rosu`/`gri`) |
-| `persoana` | `camera: null` = afara sau necunoscut. Optional `acces_redus: bool` (persoana cu dizabilitati): ecranul casei trece singur pe modul de asistenta cand toti cei prezenti au `acces_redus` |
+| `persoana` | `camera: null` = afara sau necunoscut. `asistenta: bool` (backend-ul real il trimite mereu; doar pe ecranul casei, nu pe telefon): ecranul casei trece singur pe modul de asistenta cand toti cei prezenti au `asistenta: true`. Optional `acces_redus: bool` (simulator / forma veche): folosit doar daca lipseste `asistenta` |
 | `trecere` | **(simulator; propus pentru backend)** `{"tip":"trecere","id","nume","din","spre","fata":true,"senzor":true,"acces_redus"}`: camera cu recunoastere faciala si senzorul de la o usa (si cele dintre camere) au vazut persoana trecand din `din` in `spre` (camera sau `"afara"`). Interfata o trateaza ca pe un `persoana` cu `camera = spre` si tine ultimele 20 de treceri |
 | `remindere` | lista de remindere s-a schimbat: reciteste `GET /remindere` |
 | `alerta` | `nivel`: `info`/`atentie`/`urgenta`. `vizual: true` = clipeste ecranul (pentru deficiente de auz) |

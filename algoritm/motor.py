@@ -297,8 +297,9 @@ class MotorReguli:
             return self._scoate()
 
     def cere_ajutor(self, locatar_id: Optional[int] = None, camera: Optional[str] = None,
-                    acum: Optional[float] = None) -> List[dict]:
-        """Butonul „Cheama ajutor”: urgenta + escaladare imediata."""
+                    acum: Optional[float] = None, mesaj: Optional[str] = None) -> List[dict]:
+        """Butonul „Cheama ajutor”: urgenta + escaladare imediata. `mesaj` (optional) poate cuprinde
+        {nume} si {camera}; il foloseste camera video (gest cu mana ridicata, persoana cazuta)."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             self._out = []
@@ -310,7 +311,8 @@ class MotorReguli:
             aid = self._ridica(f"ajutor:{self._urm_id}", acum, regula="ajutor",
                                puncte=PUNCTE["ajutor"], camera=camera,
                                locatar_id=locatar_id, eveniment=True,
-                               mesaj=f"{nume} a cerut ajutor ({AFISARE.get(camera, camera)}).")
+                               mesaj=(mesaj or "{nume} a cerut ajutor ({camera}).")
+                               .replace("{nume}", nume).replace("{camera}", str(AFISARE.get(camera, camera))))
             self._escaladeaza(self._active[aid], acum)
             return self._scoate()
 

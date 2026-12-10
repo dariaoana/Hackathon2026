@@ -28,7 +28,7 @@ Cerem miscarea capului intre cadre (liveness simplu). Pentru datele medicale si 
 Recunoasterea singura nu deschide nimic sensibil. Onest: liveness-ul nostru e simplu. Un produs real ar folosi camera de adancime sau IR activ.
 
 **„De unde vin pragurile? De ce 15 minute in baie?”** *(Persoana 3)*
-Din ghiduri: OMS pentru temperatura si CO, studiul BMJ 2008 despre „long lie” la varstnici,
+Din ghiduri: OMS pentru temperatura si CO, studiul BMJ 2008 despre „long lie” la persoanele care nu se pot ridica singure dupa o cadere,
 ghidul EPUAP/NPIAP 2019 pentru repozitionarea persoanelor imobilizate, Alzheimer's Association pentru ratacire.
 Sunt in `docs/surse.txt`. Sunt valori prudente, configurabile per persoana, iar sistemul nu este un dispozitiv medical.
 
@@ -36,7 +36,7 @@ Sunt in `docs/surse.txt`. Sunt valori prudente, configurabile per persoana, iar 
 O valoare trebuie sa depaseasca pragul in 3 citiri consecutive (6 s) si se considera rezolvata tot dupa 3 citiri normale,
 ca sa nu „palpaie”. Exceptie: gazul, CO-ul si flacara, care alerteaza imediat, pentru ca acolo o alarma falsa costa putin, iar una ratata costa o viata.
 Valorile imposibile (gaz 2000, 150°C) sunt tratate ca senzor defect, nu ca incendiu.
-Noaptea, inactivitatea unui varstnic nu e alarma: doarme.
+Noaptea, inactivitatea unei persoane vulnerabile nu e alarma: doarme.
 
 **„Ce face scorul de risc?”** *(Persoana 3)*
 Fiecare regula are puncte (gaz 80, cadere in baie 85, temperatura 25 etc.), inmultite cu ponderea de vulnerabilitate a persoanei (1,0-1,5).

@@ -21,6 +21,7 @@ from clipuri import Clipuri
 from evenimente import Publicator
 from fete import (DetectorMiscare, Recunoastere, Vivacitate, avatar, cea_mai_mare,
                   luminozitate, media_embedding, potriveste)
+from pozitie import AnalizaPoza, DetectorPoza
 from securitate import cheie_interna_ok, incarca_fernet, verifica_token
 from urmarire import Urmarire
 
@@ -42,6 +43,11 @@ class Viziune:
         self.urmarire = Urmarire(self.publica, config.VALABILITATE_IDENTIFICARE_S)
         self.viv = Vivacitate(config.PRAG_VIVACITATE, config.FEREASTRA_VIVACITATE_S)
         self.miscare = DetectorMiscare()
+        self.poza = self._incarca_poza()
+        self.analiza_poza = AnalizaPoza(config.GEST_ACTIV, config.CADERE_ACTIV, config.SCOR_PUNCT_POZA,
+                                        config.MANA_TINUTA_S, config.JOS_NEMISCAT_S, config.JOS_MISCARE_S,
+                                        config.PRAG_MISCARE_POZA)
+        self._poza_t = 0.0
         self.arduino = creeaza_sursa(config.SURSA_ARDUINO, config.PORT_SERIAL, self.la_mesaj_arduino, self.publica)
         self.mod = config.MOD_IMPLICIT if config.MOD_IMPLICIT in ("intrare", "supraveghere") else "intrare"
         self.intuneric = False
@@ -54,6 +60,38 @@ class Viziune:
         self.inrolare_activa = threading.Event()
         self._ultim = {}                  # anti-repetare evenimente
         self.necunoscut_la_rand = 0
+
+    @staticmethod
+    def _incarca_poza():
+        """Modelul pentru gest si cadere e optional: fara el, restul viziunii merge neschimbat."""
+        if not config.POZA_ACTIV or not (config.GEST_ACTIV or config.CADERE_ACTIV):
+            return None
+        cale = config.DIR_MODELE / config.MODEL_POZA
+        if not cale.exists():
+            print(f"[poza] lipseste {cale}: gestul de ajutor si detectia caderii sunt oprite (rulati descarca_modele.py)")
+            return None
+        try:
+            return DetectorPoza(cale, config.SCOR_PUNCT_POZA)
+        except Exception as e:   # onnxruntime lipsa sau model stricat
+            print(f"[poza] indisponibil ({e.__class__.__name__}): gestul de ajutor si detectia caderii sunt oprite")
+            return None
+
+    def _analizeaza_poza(self, cadru) -> None:
+        """Mana ridicata = cerere de ajutor; persoana intinsa si nemiscata = a cazut. Nimic nu se salveaza.
+        Backend-ul ridica urgenta (aceeasi ca butonul „Cheama ajutor”) si cere clipul de 10 s."""
+        acum = time.time()
+        if acum - self._poza_t < config.POZA_LA_S:
+            return
+        self._poza_t = acum
+        for ev in self.analiza_poza.actualizeaza(self.poza.detecteaza(cadru), acum):
+            tip = "gest_sos" if ev == "gest_sos" else "cazut"
+            if self._repetat(tip, config.PAUZA_ALARMA_POZA_S):
+                continue
+            mesaj = {"tip": tip, "camera": config.LOCATIE_CAMERA,
+                     "id": self.urmarire.recunoscut_recent(config.ID_VALABIL_POZA_S)}
+            if tip == "cazut":
+                mesaj["miscare"] = ev == "cazut_miscare"   # False = nu se misca deloc
+            self.publica(mesaj)
 
     # ------------------------------------------------------------------
     def porneste(self) -> None:
@@ -147,6 +185,8 @@ class Viziune:
             self.intuneric = intuneric
             self.publica({"tip": "camera_stare", "functioneaza": True, "mod": self.mod, "intuneric": intuneric})
         sonerie = time.time() < self.sonerie_pana
+        if self.poza is not None and not self.inrolare_activa.is_set():
+            self._analizeaza_poza(cadru)      # si in modul „supraveghere” si pe intuneric (camera NoIR)
 
         # Supraveghere sau întuneric: doar prezență/mișcare, fără recunoaștere (4.11, 4.13)
         if (self.mod == "supraveghere" and not sonerie) or intuneric:

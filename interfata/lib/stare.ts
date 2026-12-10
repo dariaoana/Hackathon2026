@@ -192,7 +192,8 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
         const { [id]: _, ...rest } = s.persoane;
         return { ...s, persoane: rest };
       }
-      const redus = typeof m.acces_redus === 'boolean' ? m.acces_redus : vechi?.redus;
+      // `asistenta` (backend, regula din tipuri.ts nevoieDeAsistenta) are prioritate; `acces_redus` = simulator / forma veche
+      const redus = typeof m.asistenta === 'boolean' ? m.asistenta : typeof m.acces_redus === 'boolean' ? m.acces_redus : vechi?.redus;
       const persoane = { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum, redus } };
       // recunoscut la usa cat timp fereastra camerei e deschisa
       const sonerie = m.tip === 'identificare' && s.sonerie && !s.sonerie.identificat
@@ -205,7 +206,7 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       const loc = (x: unknown) => (x === 'afara' ? 'afara' as const : esteCamera(x) ? x : null);
       const din = loc(m.din), spre = loc(m.spre);
       if (!Number.isFinite(id) || !din || !spre) return s;
-      const dupa = reducer(s, { tip: 'mesaj', acum, m: { tip: 'persoana', id, nume: m.nume, camera: spre, acces_redus: m.acces_redus } });
+      const dupa = reducer(s, { tip: 'mesaj', acum, m: { tip: 'persoana', id, nume: m.nume, camera: spre, acces_redus: m.acces_redus, asistenta: m.asistenta } });
       const t = { la: acum, id, nume: String(m.nume ?? dupa.persoane[id]?.nume ?? `Persoana ${id}`), din, spre, fata: m.fata !== false, senzor: m.senzor !== false };
       return { ...dupa, treceri: [t, ...s.treceri].slice(0, 20) };
     }

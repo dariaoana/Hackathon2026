@@ -60,14 +60,40 @@ TIPURI = {
     "rafala":            ("distrugere",   "atentie", "Prea multe cereri intr-un minut (incercare de blocare)"),
     "limita_depasita":   ("distrugere",   "atentie", "A depasit limita de cereri"),
     "ws_refuzat":        ("spargere",     "atentie", "Conexiune live (WebSocket) fara autentificare"),
+    "spam":              ("distrugere",   "critic",  "Cereri repetate in serie (spam)"),
     "cheie_interna":     ("spargere",     "critic",  "Incearca rutele interne (camera, viziunea)"),
     "conexiune_noua":    ("recunoastere", "info",    "Adresa noua conectata la Raspberry Pi"),
     "conexiune_publica": ("spargere",     "critic",  "Conexiune din internet direct la Raspberry Pi"),
     "scanare_porturi":   ("recunoastere", "critic",  "Scanare de porturi (multe conexiuni pe jumatate deschise)"),
     "ssh_esuat":         ("spargere",     "critic",  "Autentificare SSH esuata"),
     "firewall":          ("recunoastere", "atentie", "Pachete blocate de firewall"),
+    "ip_blocat":         ("spargere",     "critic",  "Adresa blocata automat (prea multe semnale de atac)"),
 }
 GRAVITATI = ("info", "atentie", "critic")
+
+# Blocarea automata: fiecare semnal de atac are puncte; peste PRAG_BLOCARE puncte in FEREASTRA_PUNCTE_S o adresa
+# e blocata (403 pe orice cerere). Recidiva primeste blocari tot mai lungi. Pi-ul insusi (display-ul) nu se blocheaza.
+PUNCTE = {
+    # semnale SIGURE de atac: o singura tentativa blocheaza adresa pe loc (nu trebuie sa mai ghiceasca nimic)
+    "traversare": 10, "injectie": 10, "scanare_cai": 10, "cheie_interna": 10, "scanare_porturi": 10, "spam": 10,
+    # semnale ambigue (un om poate gresi): se aduna
+    "rafala": 3, "forta_bruta": 2, "ssh_esuat": 2,
+}
+# Refuzurile obisnuite (token expirat, un buton fara drept: 401 / 403) NU dau puncte: un telefon cu sesiunea expirata
+# trimite multe 401 la rand si nu trebuie blocat. forta_bruta da puncte doar pentru PIN-uri gresite (423 pe /auth).
+# Unealta de scanare doar dupa user-agent (curl, python-requests) da 3 puncte: o poate folosi si administratorul.
+PUNCTE_UNEALTA = 3
+# Spam: prea multe scrieri (POST / PUT / DELETE) pe minut de la aceeasi adresa, aceeasi ruta repetata, cereri care
+# lovesc mereu limita (429) sau conexiuni WebSocket refuzate in serie. Pragurile sunt mult peste folosirea normala.
+PRAG_SPAM_SCRIERI = 40
+PRAG_SPAM_RUTA = 20
+PRAG_SPAM_429 = 10
+PRAG_SPAM_WS = 10
+FEREASTRA_SPAM_S = 60
+PRAG_BLOCARE = 10
+FEREASTRA_PUNCTE_S = 600
+DURATE_BLOCARE_S = (900, 3600, 86400)   # prima data 15 min, apoi 1 h, apoi 24 h
+CLASE_BLOCABILE = ("public", "lan", "tailscale", "necunoscut")
 
 CAI_SCANARE = re.compile(
     r"(/\.env|/\.git|/\.aws|/\.ssh|/\.htaccess|/\.ds_store|wp-admin|wp-login|wp-content|xmlrpc\.php|phpmyadmin|"
@@ -123,6 +149,19 @@ class Eveniment:
 
 
 @dataclass
+class Blocat:
+    ip: str
+    pana: float
+    motiv: str
+    de_la: float
+    nr: int = 1             # a cata blocare e pentru aceasta adresa
+
+    def ca_dict(self, acum: float) -> dict:
+        return {"ip": self.ip, "clasa_ip": clasifica(self.ip), "motiv": self.motiv, "blocat_la": round(self.de_la, 1),
+                "ramas_s": max(0, round(self.pana - acum)), "nr": self.nr}
+
+
+@dataclass
 class StatIP:
     clasa: str
     prima: float
@@ -133,6 +172,9 @@ class StatIP:
     gravitate: str = "info"
     refuzuri_recente: deque = field(default_factory=deque)
     minut: deque = field(default_factory=deque)
+    scrieri: deque = field(default_factory=deque)       # (timp, cale) pentru POST / PUT / DELETE
+    limitari: deque = field(default_factory=deque)      # momentele cu 429
+    ws_respinse: deque = field(default_factory=deque)   # conexiuni WebSocket refuzate
 
 
 class Santinela:
@@ -153,6 +195,13 @@ class Santinela:
         self._semnale = 0                    # cate semnale s-au dat (ca sa stim ce pachet a declansat unul)
         self._tcp_vazute: set[tuple] = set()
         self._dev: tuple[float, dict] | None = None
+        # blocarea automata (in memorie: o repornire a serviciului le uita; firewall-ul, daca e pornit, le tine)
+        self.blocare_automata = True
+        self.blocate: dict[str, Blocat] = {}
+        self.recidive: dict[str, int] = {}
+        self._puncte: dict[str, deque] = {}
+        self.la_blocare = None               # callback(ip, durata_s, motiv)
+        self.la_deblocare = None             # callback(ip)
 
     # ------------------------------------------------------------ captura (Wireshark)
 
@@ -212,6 +261,7 @@ class Santinela:
         detalii = detalii[:160]
         s = self._stat(ip, acum)
         s.evenimente += 1
+        self._puncteaza(ip, tip, detalii, acum)
         grav = TIPURI[tip][1]
         if GRAVITATI.index(grav) > GRAVITATI.index(s.gravitate):
             s.gravitate = grav
@@ -237,6 +287,69 @@ class Santinela:
                 except Exception:
                     log.exception("Santinela: notificarea a esuat")
         return ev
+
+    # ------------------------------------------------------------ blocarea automata
+
+    def _puncteaza(self, ip: str, tip: str, detalii: str, acum: float) -> None:
+        p = PUNCTE.get(tip, 0)
+        if tip == "forta_bruta" and not detalii.startswith("PIN blocat"):
+            p = 0
+        if tip == "scanare_cai" and detalii.startswith("unealta:"):
+            p = PUNCTE_UNEALTA
+        if not p or not self.blocare_automata or clasifica(ip) not in CLASE_BLOCABILE or ip in self.blocate:
+            return
+        q = self._puncte.setdefault(ip, deque())
+        q.append((acum, p))
+        while q and acum - q[0][0] > FEREASTRA_PUNCTE_S:
+            q.popleft()
+        if sum(x for _, x in q) >= PRAG_BLOCARE:
+            self.blocheaza(ip, f"{TIPURI[tip][2][:60]}", acum, demo=detalii.startswith("[demo]"))
+
+    def blocheaza(self, ip: str, motiv: str, acum: float | None = None, durata_s: int | None = None, demo: bool = False) -> Blocat | None:
+        """Blocheaza o adresa (403 pe orice cerere). Nu blocheaza Pi-ul insusi (local). Durata creste la recidiva."""
+        acum = time.time() if acum is None else acum
+        if clasifica(ip) not in CLASE_BLOCABILE:
+            return None
+        nr = self.recidive.get(ip, 0) + 1
+        self.recidive[ip] = nr
+        durata = durata_s or DURATE_BLOCARE_S[min(nr, len(DURATE_BLOCARE_S)) - 1]
+        b = self.blocate[ip] = Blocat(ip, acum + durata, motiv, acum, nr)
+        self._puncte.pop(ip, None)
+        log.warning("Santinela: adresa %s blocata %s s (%s)", ip, durata, motiv)
+        self.semnaleaza("ip_blocat", ip, f"{'[demo] ' if demo else ''}{durata // 60} min: {motiv}", acum)
+        if self.la_blocare and not demo:
+            try:
+                self.la_blocare(ip, durata, motiv)
+            except Exception:
+                log.exception("Santinela: blocarea nu a putut fi anuntata")
+        return b
+
+    def deblocheaza(self, ip: str) -> bool:
+        b = self.blocate.pop(ip, None)
+        self._puncte.pop(ip, None)
+        if b is None:
+            return False
+        if self.la_deblocare:
+            try:
+                self.la_deblocare(ip)
+            except Exception:
+                log.exception("Santinela: deblocarea nu a putut fi anuntata")
+        return True
+
+    def blocat_pentru(self, ip: str, acum: float | None = None) -> int:
+        """Secundele ramase din blocare (0 = adresa nu e blocata). Blocarile expirate se sterg aici."""
+        b = self.blocate.get(ip)
+        if b is None:
+            return 0
+        acum = time.time() if acum is None else acum
+        if acum >= b.pana:
+            self.deblocheaza(ip)
+            return 0
+        return max(1, round(b.pana - acum))
+
+    def respinsa(self, ip: str, metoda: str, cale: str, ramas: int) -> None:
+        """O cerere refuzata pentru ca adresa e blocata: apare in captura, nu mai creste punctajul."""
+        self.pachet(ip, "Pi:8000", "HTTP", f"{metoda} {cale}  →  blocat ({ramas // 60 + 1} min)", 0, "refuz", ["ip_blocat"])
 
     # ------------------------------------------------------------ cereri HTTP
 
@@ -280,6 +393,8 @@ class Santinela:
             if len(s.minut) > PRAG_RAFALA:
                 self.semnaleaza("rafala", ip, f"{len(s.minut)} cereri/min", acum)
 
+        if not ecran:
+            self._spam(s, ip, metoda, cale_mica, status, acum)
         if status == 429:
             self.semnaleaza("limita_depasita", ip, cale, acum)
         if status == 423 and cale_mica.startswith("/auth"):
@@ -302,7 +417,33 @@ class Santinela:
             if len(s.refuzuri_recente) >= PRAG_FORTA_BRUTA:
                 self.semnaleaza("forta_bruta", ip, f"{len(s.refuzuri_recente)} refuzuri in 5 min", acum)
 
+    def _spam(self, s: StatIP, ip: str, metoda: str, cale: str, status: int, acum: float) -> None:
+        """Spam: scrieri multe, aceeasi ruta repetata, limita lovita mereu. Display-ul casei nu intra aici."""
+        def taie(q):
+            while q and acum - q[0] > FEREASTRA_SPAM_S:
+                q.popleft()
+        if metoda in ("POST", "PUT", "DELETE"):
+            s.scrieri.append((acum, cale))
+            while s.scrieri and acum - s.scrieri[0][0] > FEREASTRA_SPAM_S:
+                s.scrieri.popleft()
+            if len(s.scrieri) > PRAG_SPAM_SCRIERI:
+                self.semnaleaza("spam", ip, f"{len(s.scrieri)} scrieri/min", acum)
+            elif sum(1 for _, c in s.scrieri if c == cale) > PRAG_SPAM_RUTA:
+                self.semnaleaza("spam", ip, f"{cale} repetat de peste {PRAG_SPAM_RUTA} ori/min", acum)
+        if status == 429:
+            s.limitari.append(acum)
+            taie(s.limitari)
+            if len(s.limitari) >= PRAG_SPAM_429:
+                self.semnaleaza("spam", ip, f"{len(s.limitari)} cereri peste limita/min", acum)
+
     def ws_refuzat(self, ip: str) -> None:
+        acum = time.time()
+        s = self._stat(ip, acum)
+        s.ws_respinse.append(acum)
+        while s.ws_respinse and acum - s.ws_respinse[0] > FEREASTRA_SPAM_S:
+            s.ws_respinse.popleft()
+        if len(s.ws_respinse) >= PRAG_SPAM_WS:
+            self.semnaleaza("spam", ip, f"{len(s.ws_respinse)} conexiuni live refuzate/min", acum)
         self.semnaleaza("ws_refuzat", ip, "/ws")
         self.pachet(ip, "Pi:8000", "WS", "/ws  →  refuzat (fara token)", 0, "suspect", ["ws_refuzat"])
 
@@ -349,6 +490,8 @@ class Santinela:
         while True:
             try:
                 self.verifica_tcp()
+                for ip in [i for i, b in self.blocate.items() if time.time() >= b.pana]:
+                    self.blocat_pentru(ip)   # expirata: o scoate (si din firewall)
                 if time.monotonic() - ultimul_jurnal >= INTERVAL_JURNAL_S:
                     ultimul_jurnal = time.monotonic()
                     await self.verifica_jurnal()
@@ -475,6 +618,8 @@ class Santinela:
                         "evenimente": s.evenimente, "gravitate": s.gravitate,
                         "prima": round(s.prima, 1), "ultima": round(s.ultima, 1)} for ip, s in suspecte],
             "evenimente": evs[:150],
+            "blocare_automata": self.blocare_automata,
+            "blocate": [b.ca_dict(acum) for b in self.blocate.values() if b.pana > acum],
         }
 
     def sterge(self) -> None:
@@ -531,3 +676,20 @@ async def _ruleaza(*cmd: str) -> str | None:
     if p.returncode not in (0, 1):   # 1 = nimic gasit cu -g
         return None
     return out.decode("utf-8", "replace")
+
+
+async def firewall_ufw(actiune: str, ip: str) -> bool:
+    """Adauga / scoate regula „deny from <ip>” in ufw (prima regula). Cere sudoers fara parola doar pentru ufw;
+    adresa se valideaza, deci nu se poate strecura nimic in comanda. False = nu a mers (se scrie in log)."""
+    try:
+        adresa = str(ipaddress.ip_address(ip))
+    except ValueError:
+        return False
+    if clasifica(adresa) not in CLASE_BLOCABILE:
+        return False
+    cmd = (["sudo", "-n", "ufw", "insert", "1", "deny", "from", adresa] if actiune == "blocheaza"
+           else ["sudo", "-n", "ufw", "--force", "delete", "deny", "from", adresa])
+    ok = await _ruleaza(*cmd) is not None
+    if not ok:
+        log.warning("Firewall: %s nu a reusit pentru %s (verifica sudoers)", actiune, adresa)
+    return ok

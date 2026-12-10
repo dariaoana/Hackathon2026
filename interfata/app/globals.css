@@ -134,9 +134,34 @@ html.dark[data-daltonism="ag"] { --c-atentie-scris: #e59ac4; --c-accent: #ff4d4d
 html[data-font] { --font-text: var(--font-lizibil); --font-geist-mono: var(--font-lizibil); --font-titlu: var(--font-lizibil); --font-pixel: var(--font-lizibil); }
 html[data-font] body { letter-spacing: .015em; word-spacing: .06em; }
 
-html[data-fara-animatii] *, html[data-fara-animatii] *::before, html[data-fara-animatii] *::after {
+html[data-fara-animatii] *, html[data-fara-animatii] *::before, html[data-fara-animatii] *::after,
+html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
   animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
+
+/* Mod calm: culori blande (fara clipiri, fara animatii; sunetele si vibratiile se opresc in cod) */
+html[data-calm] body { filter: saturate(.7); }
+
+/* Spatiere larga (dislexie): litere, cuvinte si randuri mai aerisite */
+html[data-spatiat] body { letter-spacing: .06em; word-spacing: .22em; line-height: 1.75; }
+html[data-spatiat] :is(p, li, span, label, button, a, h1, h2, h3) { letter-spacing: .06em; word-spacing: .22em; }
+
+/* Scanare: elementul evidentiat acum (Accesibilitate → Scanare cu un singur buton) */
+[data-scanat] { outline: 6px solid #f59e0b !important; outline-offset: 3px !important; box-shadow: 0 0 0 10px rgba(0,0,0,.55) !important; position: relative; z-index: 60; }
+
+/* Folosire cu o mana (Accesibilitate): bara de sus, continutul si dock-ul se aduna spre partea aleasa
+   (stanga / dreapta), pe ~72% din latime. Bara de sus pastreaza doar ce se foloseste (logo, ceas, SOS,
+   setari, blocare): Wi-Fi/Bluetooth, numele, starea retelei si eticheta MOBIL se ascund (.ascunde-mana).
+   Butonul albastru de Accesibilitate trece pe partea LIBERA, ca sa nu mai acopere continutul de sub deget;
+   tot acolo ajunge cu un gest voit, nu din greseala. */
+html[data-mana] { --latime-mana: min(100%, max(19rem, 72vw)); }
+html[data-mana] .ascunde-mana { display: none; }
+html[data-mana] .mx-auto.max-w-7xl { width: var(--latime-mana); max-width: var(--latime-mana); }
+html[data-mana] nav[aria-label="Pagini"] > .mx-auto { width: var(--latime-mana); max-width: min(var(--latime-mana), 48rem); }
+html[data-mana="stanga"] :is(.mx-auto.max-w-7xl, nav[aria-label="Pagini"] > .mx-auto) { margin-left: 0; margin-right: auto; }
+html[data-mana="dreapta"] :is(.mx-auto.max-w-7xl, nav[aria-label="Pagini"] > .mx-auto) { margin-left: auto; margin-right: 0; }
+html[data-mana="dreapta"] .flotant-mana { right: auto; left: .375rem; }
+@media (min-width: 640px) { html[data-mana="dreapta"] .flotant-mana { left: 1.25rem; } }
 
 /* marimea din Accesibilitate (80%-150%); 1 = normal. La inaltimi in vh impartiti la --marime. */
 html[style*="--marime"] { zoom: var(--marime); }

@@ -487,6 +487,61 @@ def test_rutele_interne_cer_cheia_si_localhost(m, c):
     assert viziune(c, ev).status_code == 200
 
 
+def _alerte_ajutor(m):
+    return [a for a in m.db.lista_alerte() if a["regula"] == "ajutor"]
+
+
+def test_gestul_cu_mana_ridicata_cheama_ajutorul_o_singura_data(m, c):
+    assert viziune(c, {"tip": "gest_sos", "camera": "hol", "id": m.ion}).status_code == 200
+    (a,) = _alerte_ajutor(m)
+    assert a["nivel"] == "urgenta" and "Ion" in a["mesaj"] and "mana ridicata" in a["mesaj"]
+    viziune(c, {"tip": "gest_sos", "camera": "hol", "id": m.ion})
+    assert len(_alerte_ajutor(m)) == 1                       # ajutorul e deja chemat
+    assert any("GEST SOS" in i["actiune"] for i in m.db.jurnal())
+
+
+def test_persoana_cazuta_fara_miscare_da_alarma(m, c):
+    viziune(c, {"tip": "cazut", "camera": "hol", "id": None, "miscare": False})
+    (a,) = _alerte_ajutor(m)
+    assert a["nivel"] == "urgenta" and "a cazut si nu misca" in a["mesaj"] and a["mesaj"].startswith("Cineva")
+    assert "inconstient" not in a["mesaj"].lower()           # nimic medical in mesaj
+
+
+def test_camera_necunoscuta_sau_id_necunoscut_nu_strica_alerta(m, c):
+    viziune(c, {"tip": "cazut", "camera": "pod", "id": 12345, "miscare": True})
+    (a,) = _alerte_ajutor(m)
+    assert a["mesaj"].startswith("Cineva") and "e jos si nu se ridica" in a["mesaj"]
+
+
+def test_persoana_spune_daca_are_nevoie_de_asistenta(m, c):
+    radu = m.db.adauga_locatar("Radu", "locatar", pin="555555", categorii=["scaun_rotile"], varsta=28, asistenta=False)
+    dan = m.db.adauga_locatar("Dan", "locatar", pin="666666", categorii=[], varsta=30)
+    m.nucleu.locatari_schimbati()
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        for pid in (m.ion, radu, dan):
+            viziune(c, {"tip": "persoana", "id": pid, "nume": "x", "camera": "hol"})
+        vazut = {}
+        while len(vazut) < 3:
+            x = asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] in (m.ion, radu, dan) and x["id"] not in vazut)
+            vazut[x["id"]] = x["asistenta"]
+    assert vazut == {m.ion: True, radu: False, dan: False}   # Ion: 78 de ani; Radu a ales „nu”; Dan: nimic
+
+
+def test_adminul_schimba_modul_de_asistenta(m, c):
+    dan = m.db.adauga_locatar("Dan", "locatar", pin="666666", categorii=[], varsta=30)
+    m.nucleu.locatari_schimbati()
+    maria = m.antet(c, "222222")
+    r = c.post(f"/locatari/{dan}/asistenta", headers=maria, json={"valoare": True})
+    assert r.status_code == 200 and r.json() == {"ok": True, "asistenta_aleasa": True, "asistenta": True}
+    assert c.post(f"/locatari/{dan}/asistenta", headers=maria, json={"valoare": None}).json()["asistenta"] is False
+    # Ion are 78 de ani: modul porneste oricum
+    assert c.post(f"/locatari/{m.ion}/asistenta", headers=maria, json={"valoare": False}).json()["asistenta"] is True
+    assert c.post("/locatari/999/asistenta", headers=maria, json={"valoare": True}).status_code == 404
+    # doar adminul
+    ion = m.antet(c, "111111")
+    assert c.post(f"/locatari/{dan}/asistenta", headers=ion, json={"valoare": True}).status_code == 403
+
+
 def test_identificare_persoana_cu_dizabilitati_deschide_usa(m, c):
     george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["scaun_rotile"])
     m.nucleu.locatari_schimbati()
@@ -1212,3 +1267,116 @@ def test_administratia_de_pe_telefon_cere_cheia_generata_si_expira(m, monkeypatc
         acum = time.monotonic()
         monkeypatch.setattr("app.main.time.monotonic", lambda: acum + 15 * 60 + 1)
         assert t.get("/api/admin/paza", headers=maria).status_code == 403
+
+
+def test_sunt_bine_zilnic_seteaza_confirma_si_cere_admin(m, c):
+    maria = m.antet(c, "222222")
+    ion = m.antet(c, "111111")
+    assert c.post(f"/locatari/{m.ion}/checkin", headers=maria, json={"ora": "10:30"}).json() == {"ok": True, "ora": "10:30"}
+    assert c.post(f"/locatari/{m.ion}/checkin", headers=maria, json={"ora": "25:99"}).status_code == 422
+    assert c.post("/locatari/999/checkin", headers=maria, json={"ora": "10:30"}).status_code == 404
+    assert c.post(f"/locatari/{m.ion}/checkin", headers=ion, json={"ora": "10:30"}).status_code == 403
+    token = token_afisaj(c)
+    lista = c.get("/checkin", headers={"Authorization": f"Bearer {token}"}).json()
+    assert lista == [{"locatar_id": m.ion, "ora": "10:30", "confirmat_azi": False}]
+    assert c.post(f"/checkin/{m.ion}", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert c.get("/checkin", headers={"Authorization": f"Bearer {token}"}).json()[0]["confirmat_azi"] is True
+    assert c.post("/checkin/999", headers={"Authorization": f"Bearer {token}"}).status_code == 404
+    assert c.post(f"/locatari/{m.ion}/checkin", headers=maria, json={"ora": None}).json()["ora"] is None
+    assert c.get("/checkin", headers={"Authorization": f"Bearer {token}"}).json() == []
+
+
+def test_fara_sunt_bine_familia_e_anuntata_o_singura_data(m, c):
+    import asyncio
+    from datetime import datetime
+    m.db.seteaza_checkin(m.ion, "10:00")
+    m.nucleu.motor.actualizeaza_persoana(m.ion, "living")
+    azi = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0).timestamp()
+    asyncio.run(m.nucleu._verifica_checkin(azi - 60))             # inainte de ora: nimic
+    assert not any(a["regula"] == "ajutor" for a in m.nucleu.motor.alerte_active())
+    asyncio.run(m.nucleu._verifica_checkin(azi + 60))             # dupa ora, neconfirmat: urgenta
+    ajutor = [a for a in m.nucleu.motor.alerte_active() if a["regula"] == "ajutor"]
+    assert len(ajutor) == 1 and "Sunt bine" in ajutor[0]["mesaj"] and "10:00" in ajutor[0]["mesaj"]
+    asyncio.run(m.nucleu._verifica_checkin(azi + 120))            # a doua oara: nu se repeta
+    assert len([a for a in m.nucleu.motor.alerte_active() if a["regula"] == "ajutor"]) == 1
+
+
+def test_sunt_bine_confirmat_sau_persoana_plecata_nu_da_alarma(m, c):
+    import asyncio
+    from datetime import datetime
+    azi = datetime.now().replace(hour=10, minute=0, second=0, microsecond=0).timestamp()
+    m.db.seteaza_checkin(m.ion, "10:00")
+    asyncio.run(m.nucleu._verifica_checkin(azi + 60))             # nu e acasa: nu alarmam
+    assert not any(a["regula"] == "ajutor" for a in m.nucleu.motor.alerte_active())
+    m.nucleu.motor.actualizeaza_persoana(m.ion, "living")
+    assert asyncio.run(m.nucleu.confirma_checkin(m.ion, azi - 3600)) is True   # a confirmat inainte de ora
+    asyncio.run(m.nucleu._verifica_checkin(azi + 60))
+    assert not any(a["regula"] == "ajutor" for a in m.nucleu.motor.alerte_active())
+
+
+def test_comanda_vocala_aprinde_luminile_si_cere_ajutor(m, c):
+    import asyncio
+    asyncio.run(m.nucleu.comanda_vocala("lumina_on"))
+    assert "RELEU:2:ON" in m.cititor.comenzi
+    asyncio.run(m.nucleu.comanda_vocala("ajutor"))
+    assert len([a for a in m.nucleu.motor.alerte_active() if a["regula"] == "ajutor"]) == 1
+    asyncio.run(m.nucleu.comanda_vocala("ajutor"))                # deja chemat: nu se dubleaza
+    assert len([a for a in m.nucleu.motor.alerte_active() if a["regula"] == "ajutor"]) == 1
+    assert not any(cm.startswith("USA") for cm in m.cititor.comenzi)
+
+
+def test_adresa_blocata_primeste_403_dar_ecranul_casei_nu(m):
+    with m.client(LOCAL) as ecran:
+        ecran.app.state.santinela.blocheaza("203.0.113.77", "test")
+        assert ecran.get("/api/health").status_code == 200                 # ecranul casei (local) merge mereu
+    with m.client(TELEFON) as t:
+        t.app.state.santinela.blocheaza("203.0.113.77", "test")
+        r = t.get("/api/health", headers={"X-Forwarded-For": "203.0.113.77"})
+        assert r.status_code == 403 and int(r.headers["Retry-After"]) > 0
+        assert t.get("/api/health", headers={"X-Forwarded-For": "100.101.1.1"}).status_code == 200   # alta adresa: ok
+
+
+def test_sesiune_expirata_cu_multe_401_nu_blocheaza_telefonul(m):
+    with m.client(TELEFON) as t:
+        for _ in range(30):
+            t.get("/api/remindere", headers={"Authorization": "Bearer expirat", "X-Forwarded-For": "100.101.2.2"})
+        assert t.get("/api/health", headers={"X-Forwarded-For": "100.101.2.2"}).status_code == 200
+
+
+def test_deblocare_admin_cere_admin(m, c):
+    c.app.state.santinela.blocheaza("203.0.113.78", "test")
+    ion, maria = m.antet(c, "111111"), m.antet(c, "222222")
+    assert c.post("/admin/paza/deblocheaza", headers=ion, json={"ip": "203.0.113.78"}).status_code in (401, 403)
+    assert c.get("/admin/paza", headers=maria).json()["blocate"][0]["ip"] == "203.0.113.78"
+    assert c.post("/admin/paza/deblocheaza", headers=maria, json={"ip": "203.0.113.78"}).status_code == 200
+    assert c.post("/admin/paza/deblocheaza", headers=maria, json={"ip": "203.0.113.78"}).status_code == 404
+
+
+def test_voce_pe_telefon_cere_login_si_model(m):
+    from app.voce import Decident, SesiuneVoce
+    from tests.test_voce import RecunoscatorFals
+
+    class ModelFals:
+        def __init__(self, texte): self.texte = texte
+        def disponibil(self): return True
+        def sesiune(self): return SesiuneVoce(RecunoscatorFals(self.texte), Decident(ceas=lambda: 0.0))
+
+    with m.client(TELEFON) as t:
+        # fara token: refuzat
+        with pytest.raises(Exception):
+            with t.websocket_connect("/api/voce"):
+                pass
+        token = m.antet(t, "111111")["Authorization"].split()[1]
+        # fara model: raspunde „indisponibil”
+        with t.websocket_connect(f"/api/voce?token={token}") as ws:
+            assert ws.receive_json() == {"eroare": "indisponibil"}
+        # cu model: „aprinde lumina” -> lumina porneste si telefonul primeste raspunsul; usa nu se poate comanda
+        m.nucleu.voce = ModelFals(["aprinde lumina", "deschide usa"])
+        with t.websocket_connect(f"/api/voce?token={token}") as ws:
+            assert ws.receive_json() == {"gata": True}
+            ws.send_bytes(b"\x00" * 3200)
+            r = ws.receive_json()
+            assert r["actiune"] == "lumina_on" and "luminile" in r["text"]
+            ws.send_bytes(b"\x00" * 3200)             # „deschide usa” nu e o comanda
+    assert "RELEU:2:ON" in m.cititor.comenzi
+    assert not any(c.startswith("USA") for c in m.cititor.comenzi)

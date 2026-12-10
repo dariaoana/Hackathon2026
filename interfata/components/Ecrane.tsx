@@ -245,7 +245,8 @@ export function SonerieEcran() {
             </span>
           )}
         </div>
-        <h2 className={`mt-2 text-xl font-semibold sm:text-2xl ${ton}`}>{stareText}</h2>
+        {/* subtitrare mare pentru cine nu aude soneria: cine e la usa, scris cat mai vizibil */}
+        <h2 className={`mt-2 font-semibold ${s.identificat || s.necunoscut ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl'} ${ton}`}>{stareText}</h2>
         {s.mesaj && !s.identificat && <p className="mt-1 text-sm text-estompat">{s.mesaj}</p>}
         <div className="mt-3 grid grid-cols-2 gap-3">
           {poateVedea ? (
@@ -312,15 +313,29 @@ const TEME: { id: Tema; nume: string; icon: string }[] = [
 
 const subtitlu = 'mt-4 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat';
 
-const COMUTATOARE: { id: Exclude<keyof Acces, 'daltonism'>; grup: string; nume: string }[] = [
+const COMUTATOARE: { id: Exclude<keyof Acces, 'daltonism' | 'mana'>; grup: string; nume: string }[] = [
   { id: 'contrast', grup: 'Contrast si culori', nume: 'Contrast ridicat' },
   { id: 'inversat', grup: 'Contrast si culori', nume: 'Inversare culori' },
   { id: 'gri', grup: 'Contrast si culori', nume: 'Tonuri de gri' },
   { id: 'font', grup: 'Lizibilitate', nume: 'Font usor de citit' },
+  { id: 'spatiat', grup: 'Lizibilitate', nume: 'Spatiere larga (dislexie)' },
   { id: 'fara-animatii', grup: 'Miscare', nume: 'Opreste animatiile' },
+  { id: 'calm', grup: 'Miscare', nume: 'Mod calm (fara clipiri si sunete)' },
+  { id: 'tremor', grup: 'Miscare', nume: 'Anti-tremor (tine apasat)' },
+  { id: 'scanare', grup: 'Miscare', nume: 'Scanare cu un singur buton' },
 ];
+
+/** Citeste cu voce tare textul paginii (si daca Naratorul e oprit): pentru cine nu vede bine ecranul. */
+function citesteEcranul() {
+  const text = (document.querySelector('main') as HTMLElement | null)?.innerText ?? '';
+  spune(text.replace(/\s+/g, ' ').trim().slice(0, 1500) || 'Nu e nimic de citit pe ecran.', true);
+}
 const DALTONISM: { id: Acces['daltonism']; nume: string }[] = [
   { id: '', nume: 'Normal' }, { id: 'rg', nume: 'Rosu-verde' }, { id: 'ag', nume: 'Albastru-galben' },
+];
+
+const MANA: { id: Acces['mana']; nume: string }[] = [
+  { id: '', nume: 'Oprit' }, { id: 'stanga', nume: '← Stanga' }, { id: 'dreapta', nume: 'Dreapta →' },
 ];
 
 /** Un singur buton, folosit in Setari si in Accesibilitate: totul inapoi la starea initiala. */
@@ -359,6 +374,17 @@ export function Accesibilitate() {
           <button type="button" aria-label="Mareste" disabled={treapta >= MARIMI.length - 1} onClick={() => setMarime(MARIMI[treapta + 1])} className={buton}>A+</button>
         </div>
 
+        <h3 className={subtitlu}>Folosire cu o mana</h3>
+        <p className="mt-1 text-xs text-estompat">Aduna interfata spre partea aleasa, ca sa ajungi la tot cu degetul mare.</p>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Folosire cu o mana">
+          {MANA.map((m) => (
+            <button key={m.id} type="button" role="radio" aria-checked={acces.mana === m.id} onClick={() => setAcces({ mana: m.id })}
+              className={`min-h-12 rounded-2xl border px-1 text-xs font-semibold active:scale-95 ${acces.mana === m.id ? 'border-primar bg-primar text-pe-primar' : 'border-scris/15 bg-panou text-scris'}`}>
+              {m.nume}
+            </button>
+          ))}
+        </div>
+
         <h3 className={subtitlu}>Contrast si culori</h3>
         {comutatoare('Contrast si culori')}
         <p className="mt-1 text-sm font-medium">Daltonism</p>
@@ -373,8 +399,10 @@ export function Accesibilitate() {
 
         <h3 className={subtitlu}>Lizibilitate</h3>
         {comutatoare('Lizibilitate')}
+        <button type="button" onClick={citesteEcranul} className={`${btnSecundar} mt-2 w-full`}>Citeste ecranul cu voce</button>
         <h3 className={subtitlu}>Miscare</h3>
         {comutatoare('Miscare')}
+        <p className="mt-1 text-xs text-estompat">Scanare: evidentiez pe rand butoanele; apesi ALEGE (sau Space / un comutator USB) cand ajunge la cel dorit.</p>
         <ButonReset />
       </Card>
     </Ecran>

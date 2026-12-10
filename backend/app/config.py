@@ -69,6 +69,11 @@ class Setari:
     # Notificari pe telefon (Web Push): cheia privata VAPID (scripts/genereaza_vapid.py). Gol = oprite.
     vapid_privat: str = ""
     vapid_subiect: str = "mailto:admin@example.com"
+    # Comenzi vocale offline (Vosk, app/voce.py), pe microfonul telefonului: folderul modelului. Gol = oprite.
+    vosk_model: str = ""
+    # Blocarea automata a adreselor care ataca (santinela). Firewall: si cu ufw (necesita sudoers, vezi docs/securitate.md).
+    blocare_automata: bool = True
+    blocare_firewall: bool = False
 
 
 def _cale(valoare: str) -> Path:
@@ -147,6 +152,9 @@ def incarca_setari() -> Setari:
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
         spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
         spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", "").strip(),
+        vosk_model=str(_cale(os.getenv("VOSK_MODEL", "").strip())) if os.getenv("VOSK_MODEL", "").strip() else "",
+        blocare_automata=os.getenv("BLOCARE_AUTOMATA", "1").strip() == "1",
+        blocare_firewall=os.getenv("BLOCARE_FIREWALL", "0").strip() == "1",
         vapid_privat=os.getenv("VAPID_PRIVAT", "").strip(),
         # Apple cere un contact (mailto: sau https:) in semnatura; nu apare nicaieri pe telefon
         vapid_subiect=os.getenv("VAPID_SUBIECT", "").strip() or "mailto:admin@example.com",

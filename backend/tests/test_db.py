@@ -70,7 +70,36 @@ def test_lista_locatari_fara_date_sensibile(db):
     adauga_ion(db)
     (ion,) = db.lista_locatari()
     assert ion == {"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "astm"],
-                   "varsta": 78, "are_fata": False, "are_cartela": False, "usa_fata": True}
+                   "varsta": 78, "are_fata": False, "are_cartela": False, "usa_fata": True,
+                   "asistenta": True, "asistenta_aleasa": None}
+
+
+def test_asistenta_dupa_varsta_si_alegere(db):
+    from app.db import PRAG_VARSTA_ASISTENTA, are_nevoie_de_asistenta
+    # automat: dizabilitate sau varstnic da, altfel nu
+    assert are_nevoie_de_asistenta(["scaun_rotile"], 30, None) is True
+    assert are_nevoie_de_asistenta(["varstnic"], None, None) is True
+    assert are_nevoie_de_asistenta(["astm"], 30, None) is False
+    assert are_nevoie_de_asistenta([], None, None) is False
+    # alegerea adminului conteaza sub prag
+    assert are_nevoie_de_asistenta([], 40, True) is True
+    assert are_nevoie_de_asistenta(["scaun_rotile"], 40, False) is False
+    # de la prag in sus porneste MEREU, indiferent de afectiuni sau de alegere
+    assert are_nevoie_de_asistenta([], PRAG_VARSTA_ASISTENTA, None) is True
+    assert are_nevoie_de_asistenta(["astm"], 70, False) is True
+    assert are_nevoie_de_asistenta([], PRAG_VARSTA_ASISTENTA - 1, None) is False
+
+
+def test_asistenta_salvata_la_adaugare(db):
+    tanar = db.adauga_locatar("Radu", "locatar", categorii=["scaun_rotile"], varsta=28, asistenta=False)
+    altul = db.adauga_locatar("Ana", "locatar", categorii=[], varsta=30, asistenta=True)
+    bun = db.adauga_locatar("Dan", "locatar", categorii=[], varsta=30)
+    batran = db.adauga_locatar("Vlad", "locatar", categorii=[], varsta=82, asistenta=False)
+    asist = {l["id"]: l["asistenta"] for l in db.lista_locatari()}
+    assert asist == {tanar: False, altul: True, bun: False, batran: True}
+    assert db.seteaza_asistenta(bun, True) and db.locatar(bun)["asistenta"] is True
+    assert db.seteaza_asistenta(bun, None) and db.locatar(bun)["asistenta_aleasa"] is None
+    assert db.seteaza_asistenta(999, True) is False
 
 
 # ---------------------------------------------------------------- PIN

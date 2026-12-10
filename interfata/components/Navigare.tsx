@@ -10,8 +10,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { useTema } from '@/lib/tema';
+import { GHID_COMPLET, useProfilGhid, type ProfilGhid } from '@/lib/ghid';
 import Logo, { NumeLogo } from './Logo';
-import CodPrezentare from './CodPrezentare';
 import { Ecran } from './Ecran';
 import { btnPrimar, btnSecundar } from './ui';
 import type { Sesiune } from '@/lib/tipuri';
@@ -25,6 +25,7 @@ export const PAGINI = [
   { href: '/remindere', nume: 'Remindere', icon: <I d={<><path d="M9 6h11M9 12h11M9 18h11" /><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M4 18h2" /></>} /> },
   { href: '/alerte', nume: 'Alerte', icon: <I d={<><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" /><path d="M10 20a2 2 0 0 0 4 0" /></>} /> },
   { href: '/chat', nume: 'Chat', icon: <I d={<><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-5 4v-4h.5A1.5 1.5 0 0 1 4 14.5z" /><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01" /></>} /> },
+  { href: '/ghid', nume: 'Ghid', icon: <I d={<><circle cx="12" cy="12" r="9" /><path d="m15.5 8.5-2 5-5 2 2-5z" /></>} /> },
   { href: '/dispozitive', nume: 'Dispozitive', icon: <I d={<><path d="M12 3v9" /><path d="M6.3 7.5a8 8 0 1 0 11.4 0" /></>} /> },
   { href: '/persoane', nume: 'Persoane', icon: <I d={<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5" /></>} /> },
   { href: '/jurnal', nume: 'Jurnal', icon: <I d={<><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>} /> },
@@ -43,16 +44,20 @@ export function vedePersoaneSiJurnal(s: Pick<Sesiune, 'rol' | 'accesRedus'> | nu
   return s?.rol === 'admin' || (s?.rol === 'locatar' && !s.accesRedus);
 }
 
-/** Modul simplu: doar aceste cinci pagini (primele din PAGINI): Acasa, Remindere, Alerte, Chat, Dispozitive. */
-export const PAGINI_SIMPLE: Pagina[] = PAGINI.slice(0, 5);
+/** Modul simplu: fara Persoane si Jurnal (raman Acasa, Remindere, Alerte, Chat, Ghid, Dispozitive). */
+export const PAGINI_SIMPLE: Pagina[] = PAGINI.filter((p) => p.href !== '/persoane' && p.href !== '/jurnal');
 
 /** Taburile din dock pentru sesiunea curenta (fara PIN: toate, paginile cer PIN-ul). */
-export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined, simplu = false): Pagina[] {
-  if (simplu) return PAGINI_SIMPLE;
-  if (!s) return PAGINI;
-  if (s.rol === 'admin') return [...PAGINI, PAGINA_ADMIN];
-  if (vedePersoaneSiJurnal(s)) return PAGINI;
-  return PAGINI.filter((p) => p.href !== '/persoane' && p.href !== '/jurnal');
+export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined, simplu = false,
+                             ghid: Pick<ProfilGhid, 'vizibil' | 'titlu'> = GHID_COMPLET): Pagina[] {
+  // „Ghid” se adapteaza persoanei (lib/ghid.ts): ascuns pentru cine nu are nevoie, „Spune” pentru autism / mut
+  const cuGhid = (l: Pagina[]) => l.filter((p) => p.href !== '/ghid' || ghid.vizibil)
+    .map((p) => (p.href === '/ghid' ? { ...p, nume: ghid.titlu } : p));
+  if (simplu) return cuGhid(PAGINI_SIMPLE);
+  if (!s) return cuGhid(PAGINI);
+  if (s.rol === 'admin') return cuGhid([...PAGINI, PAGINA_ADMIN]);
+  if (vedePersoaneSiJurnal(s)) return cuGhid(PAGINI);
+  return cuGhid(PAGINI.filter((p) => p.href !== '/persoane' && p.href !== '/jurnal'));
 }
 
 /** Indexul paginii curente in dock (-1 = pagina care nu e in dock, ex. /usa). */
@@ -79,37 +84,40 @@ const ICON_LACAT = <I d={<><rect x="4.5" y="10.5" width="15" height="10" rx="2.5
 
 const ICON_DESPRE = <I d={<><rect x="3.5" y="3.5" width="17" height="17" /><path d="M12 11v6M12 7.5h.01" /></>} />;
 
-/** „Despre”: prezentarea proiectului (pe telefon si pe ecranul casei; pagina are buton de intoarcere). */
-function Despre() {
+/** „Despre”: prezentarea proiectului, in subsolul paginii (pe telefon si pe ecranul casei;
+ *  pagina de prezentare are buton de intoarcere). */
+export function SubsolDespre() {
   return (
-    <Link href="/prezentare" aria-label="Despre Dome" title="Despre Dome"
-      className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 px-2 text-estompat ring-1 ring-scris/10 transition-colors hover:bg-scris/[.06] active:scale-95">
-      {ICON_DESPRE}
-      <span className="ascunde-marit hidden text-sm font-semibold xl:inline">Despre</span>
-    </Link>
+    <footer className="mt-10 flex justify-center">
+      <Link href="/prezentare" aria-label="Despre Dome" title="Despre Dome"
+        className="flex min-h-11 items-center justify-center gap-2 px-4 text-estompat ring-1 ring-scris/10 transition-colors hover:bg-scris/[.06] active:scale-95">
+        {ICON_DESPRE}
+        <span className="text-sm font-semibold">Despre</span>
+      </Link>
+    </footer>
   );
 }
 
-/** SOS: buton rosu deasupra dock-ului, in dreapta jos, pe orice pagina (pe telefon si pe ecranul casei),
- *  la indemana degetului. In modul simplu dock-ul e mai inalt, deci butonul sta mai sus. */
-export function SosFlotant() {
-  const { stare, deschide, simplu } = useCasa();
-  const urgenta = stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
+/** Accesibilitate: butonul albastru deasupra dock-ului, in dreapta jos, pe orice pagina (pe telefon si pe
+ *  ecranul casei). Aici sta cel mai usor de atins din greseala, iar o atingere gresita pe Accesibilitate
+ *  nu face rau (spre deosebire de SOS, care e acum in bara de sus). In modul simplu dock-ul e mai inalt,
+ *  deci butonul sta mai sus. */
+export function AccesibilitateFlotant() {
+  const { deschide, simplu } = useCasa();
   return (
-    <button type="button" onClick={() => deschide('sos')} aria-label="SOS: cere ajutor"
-      className={`sub-repaus titlu fixed right-3 z-30 grid h-14 w-14 place-items-center ${simplu ? 'bottom-[7.5rem] sm:bottom-[8rem]' : 'bottom-[5.75rem] sm:bottom-[6.5rem] [@media(max-height:540px)]:bottom-[5.25rem]'} bg-accent text-base font-bold tracking-[0.1em] text-pe-primar shadow-[0_4px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000),0_10px_24px_-8px_var(--c-accent)] transition-transform active:translate-y-px active:shadow-none sm:right-5 ${urgenta ? 'animate-pulse' : ''}`}>
-      SOS
+    <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate"
+      className={`sub-repaus flotant-mana fixed right-3 z-30 grid h-14 w-14 place-items-center ${simplu ? 'bottom-[7.5rem] sm:bottom-[8rem]' : 'bottom-[5.75rem] sm:bottom-[6.5rem] [@media(max-height:540px)]:bottom-[5.25rem]'} bg-[#1d4ed8] text-white ring-2 ring-white shadow-[0_4px_0_0_#0b2a7a,0_10px_24px_-8px_#1d4ed8] transition-transform active:translate-y-px active:shadow-none sm:right-5`}>
+      <svg viewBox="0 0 24 24" className="h-8 w-8" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="12" r="10.2" /><circle cx="12" cy="6.8" r="1.2" fill="currentColor" /><path d="M7 9.8l5 1 5-1M12 10.8v3.4m0 0-2.4 4.4M12 14.2l2.4 4.4" />
+      </svg>
     </button>
   );
 }
 
 const ICON_SETARI = <I d={<><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>} />;
 
-// omul in cerc, alb pe albastru = simbolul universal de accesibilitate (aceeasi culoare in orice tema)
-const ICON_ACCESIBILITATE = <I d={<><circle cx="12" cy="12" r="10.2" /><circle cx="12" cy="6.8" r="1.2" fill="currentColor" /><path d="M7 9.8l5 1 5-1M12 10.8v3.4m0 0-2.4 4.4M12 14.2l2.4 4.4" /></>} />;
-
 export function Antet() {
-  const { stare, sesiune, blocheaza, planB, deschide, panaTest, simplu } = useCasa();
+  const { stare, sesiune, blocheaza, planB, deschide, panaTest } = useCasa();
   const apasare = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lunga = useRef(false);
   useEffect(() => () => clearTimeout(apasare.current), []);
@@ -139,18 +147,18 @@ export function Antet() {
       {/* bara de sus: o bara plata cu margine fina si un pixel mov in colt (tema pixel) */}
       <div className="sticla colt-pixel mx-auto flex min-h-14 max-w-7xl items-center gap-2 border border-scris/10 py-1 pl-2 pr-2 shadow-[var(--umbra-card)] sm:gap-3 sm:pl-2.5 sm:pr-2.5 [@media(max-height:540px)]:min-h-12">
         {/* stanga sus: Wi-Fi si Bluetooth (doar pe ecranul casei) */}
-        <Retea />
+        <span className="ascunde-mana contents"><Retea /></span>
         <button
           type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onClick={atingere}
           className="flex min-h-11 shrink-0 items-center gap-2 rounded-full pl-0.5 pr-1 select-none active:scale-95"
           aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Dome (apasare lunga: demo)'}
         >
           <Logo className="h-9 w-9" />
-          <span className="ascunde-marit hidden sm:inline-flex"><NumeLogo className="text-[17px]" /></span>
+          <span className="ascunde-marit ascunde-mana hidden sm:inline-flex"><NumeLogo className="text-[17px]" /></span>
         </button>
         {/* pe telefon / laptop (nu pe ecranul casei): o eticheta mica, ca sa stii ca esti pe interfata mobila */}
         {mobil && (
-          <span className="pixel flex shrink-0 items-center gap-1 bg-secundar/15 px-1.5 py-1 text-[10px] leading-none text-secundar ring-1 ring-secundar/40" title="Interfata de pe telefon">
+          <span className="pixel ascunde-mana flex shrink-0 items-center gap-1 bg-secundar/15 px-1.5 py-1 text-[10px] leading-none text-secundar ring-1 ring-secundar/40" title="Interfata de pe telefon">
             <svg viewBox="0 0 8 12" className="h-3 w-2" fill="currentColor" shapeRendering="crispEdges" aria-hidden>
               <path d="M1 0h6v1H1zM0 1h1v10H0zM7 1h1v10H7zM1 11h6v1H1zM3 9h2v1H3zM2 1h4v1H2z" />
             </svg>
@@ -159,18 +167,15 @@ export function Antet() {
         )}
 
         <div className="ml-auto flex min-w-0 items-center justify-end gap-2 sm:gap-2.5">
-          <Despre />
-          {/* codul QR spre prezentare: doar pe ecranul casei (de pe telefon n-ai ce scana); nu in modul simplu */}
-          {!mobil && !simplu && <CodPrezentare />}
-          <span className="pixel ascunde-marit hidden items-center gap-1.5 bg-fond/70 px-2.5 py-1 text-[11px] text-estompat ring-1 ring-scris/10 md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
+          <span className="pixel ascunde-marit ascunde-mana hidden items-center gap-1.5 bg-fond/70 px-2.5 py-1 text-[11px] text-estompat ring-1 ring-scris/10 md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
             <i className={`h-2 w-2 ${!stare.conectat ? 'bg-accent' : stare.sistem.curent ? 'bg-ok' : 'bg-atentie'}`} />
             {stare.sistem.curent ? 'RETEA' : `BATERIE${stare.sistem.baterie >= 0 ? ` ${stare.sistem.baterie}%` : ''}`}
           </span>
           <Ceas />
-          {/* SOS: butonul rosu de deasupra dock-ului (SosFlotant), pe telefon si pe ecranul casei */}
-          <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 bg-[#1d4ed8] px-2 text-sm font-bold text-white ring-2 ring-white transition-transform active:scale-95">
-            {ICON_ACCESIBILITATE}
-            <span className="ascunde-marit hidden lg:inline">Accesibilitate</span>
+          {/* SOS in bara de sus; Accesibilitate e butonul albastru de deasupra dock-ului (AccesibilitateFlotant) */}
+          <button type="button" data-fara-tremor onClick={() => deschide('sos')} aria-label="SOS: cere ajutor" title="SOS: cere ajutor"
+            className="titlu flex h-11 min-w-11 shrink-0 items-center justify-center bg-accent px-3 text-base font-bold tracking-[0.1em] text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000)] transition-transform active:translate-y-px active:shadow-none">
+            SOS
           </button>
           <button type="button" onClick={() => deschide('setari')} aria-label="Setari" className="grid h-11 w-11 shrink-0 place-items-center text-estompat ring-1 ring-scris/10 transition-colors hover:bg-scris/[.06] active:scale-95">
             {ICON_SETARI}
@@ -235,7 +240,8 @@ export function Dock() {
   const { stare, remindere, sesiune, simplu } = useCasa();
   const acum = useAcum();
   const cale = usePathname();
-  const pagini = paginiPentru(sesiune, simplu);
+  const ghid = useProfilGhid();
+  const pagini = paginiPentru(sesiune, simplu, ghid);
   const necitite = useNecitite();
   const activ = indexPagina(cale, pagini);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);

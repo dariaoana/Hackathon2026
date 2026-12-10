@@ -57,7 +57,11 @@ export interface Alerta {
   rezolvata?: number;       // secunde; doar in istoric
 }
 
-/** redus: persoana are acces redus (dizabilitate, backend: acces_redus); conteaza pentru modul de asistenta automat. */
+/** redus: persoana are nevoie de modul de asistenta cand ramane singura (backend: `asistenta`, vezi nevoieDeAsistenta:
+ *  varsta 65+, dizabilitate sau alegerea adminului); in simulator vine din `acces_redus`. */
+/** „Sunt bine” zilnic: ora pana la care persoana confirma; fara confirmare, familia e anuntata. */
+export interface CheckIn { locatar_id: number; ora: string; confirmat_azi: boolean }
+
 export interface Persoana { id: number; nume: string; camera: CameraId | null; din: number; redus?: boolean }
 
 /** O trecere printr-o usa, vazuta de camera de la usa (fata) si de senzorul usii (mesajul {"tip":"trecere"}).
@@ -128,22 +132,36 @@ export interface Reminder {
 
 // ------------------------------------------------------------ persoane (profiluri)
 export const CATEGORII: Record<string, string> = {
-  varstnic: 'Varstnic',
+  varstnic: 'Persoana in varsta',
   imobilizat: 'Imobilizat la pat',
   copil: 'Copil',
   mobilitate_redusa: 'Mobilitate redusa',
   astm: 'Astm',
   cardiac: 'Boli cardiace',
   deficiente_auz: 'Deficiente de auz',
-  dementa: 'Dementa',
+  dementa: 'Dementa / Alzheimer',
   orb: 'Nevazator',
   scaun_rotile: 'Scaun cu rotile',
   amputat: 'Amputare / proteza',
   hipertensiune: 'Hipertensiune',
+  autism: 'Autism',
+  mut: 'Nu vorbeste (mut)',
 };
 
 /** Categoriile care inseamna dizabilitate (backend/app/db.py DIZABILITATI): acces redus, usa cu fata. */
 export const DIZABILITATI = ['imobilizat', 'mobilitate_redusa', 'deficiente_auz', 'dementa', 'orb', 'scaun_rotile', 'amputat'];
+
+/** Modul de asistenta (interfata simpla pe ecranul casei cand persoana ramane singura acasa).
+ *  Aceeasi regula ca backend-ul (backend/app/db.py are_nevoie_de_asistenta): de la PRAG_VARSTA_ASISTENTA ani
+ *  porneste MEREU, indiferent de afectiuni sau de alegere; altfel alegerea adminului; altfel automat. */
+export const PRAG_VARSTA_ASISTENTA = 65;
+export const ASISTENTA_CATEGORII = [...DIZABILITATI, 'varstnic'];
+export type AlegereAsistenta = boolean | null;   // true / false = alegerea adminului; null = automat
+export function nevoieDeAsistenta(l: Pick<Locatar, 'categorii' | 'varsta' | 'asistenta_aleasa'>): boolean {
+  if (l.varsta != null && l.varsta >= PRAG_VARSTA_ASISTENTA) return true;
+  if (l.asistenta_aleasa != null) return l.asistenta_aleasa;
+  return l.categorii.some((c) => ASISTENTA_CATEGORII.includes(c));
+}
 
 export interface Locatar {
   id: number;
@@ -155,6 +173,8 @@ export interface Locatar {
   contact?: string;
   fata: boolean;
   usa_fata?: boolean;       // camera de la intrare ii deschide usa (doar cu dizabilitate, vezi DIZABILITATI)
+  asistenta?: boolean;      // valoarea efectiva (backend); in simulator se calculeaza cu nevoieDeAsistenta
+  asistenta_aleasa?: AlegereAsistenta;   // alegerea adminului la adaugare: da / nu / automat
   pin?: string;             // doar la adaugare (6 cifre); backend-ul pastreaza doar hash-ul
 }
 
