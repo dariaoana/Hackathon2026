@@ -50,11 +50,13 @@ function Ceas() {
   const { acum } = useCasa();
   const d = new Date(acum);
   return (
-    <span className="font-mono text-lg font-semibold tabular-nums text-scris" suppressHydrationWarning>
+    <span className="px-1 font-mono text-base font-semibold tabular-nums tracking-tight text-scris sm:text-lg" suppressHydrationWarning>
       {d.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })}
     </span>
   );
 }
+
+const ICON_LACAT = <I d={<><rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /></>} />;
 
 const ICON_SETARI = <I d={<><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>} />;
 
@@ -77,60 +79,61 @@ export function Antet() {
   const urgenta = stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
 
   return (
-    <header className="sticky top-0 z-30 px-3 pt-2 sm:px-4">
-      <div className="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-2 py-1 rounded-3xl border border-scris/[.07] bg-panou/90 px-2 shadow-[0_8px_24px_-16px_rgb(var(--c-umbra)/0.5)] sm:px-3">
+    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4">
+      {/* bara de sus: o pastila "de sticla" care pluteste (ca navigatia Paymark) */}
+      <div className="sticla mx-auto flex min-h-14 max-w-7xl items-center gap-1 rounded-full border border-scris/[.07] py-1 pl-1.5 pr-1.5 shadow-[var(--umbra-card)] sm:gap-2 sm:pr-2 [@media(max-height:540px)]:min-h-12">
         <button
           type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onClick={atingere}
-          className="flex min-h-12 shrink-0 items-center gap-2 rounded-2xl px-1 select-none active:scale-95"
+          className="flex min-h-11 shrink-0 items-center gap-2 rounded-full pl-0.5 pr-1 select-none active:scale-95"
           aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Casa Sigura (apasare lunga: demo)'}
         >
           <Logo className="h-9 w-9" />
-          <span className="ascunde-marit hidden text-base font-bold tracking-tight sm:inline">Casa Sigura</span>
+          <span className="ascunde-marit hidden text-[17px] font-semibold tracking-[-0.03em] sm:inline">Casa Sigura</span>
         </button>
 
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-          <span className="ascunde-marit hidden items-center gap-1.5 rounded-full bg-scris/[.06] px-2.5 py-1 font-mono text-[10px] font-semibold text-estompat md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
+        <div className="ml-auto flex min-w-0 items-center justify-end gap-1 sm:gap-2">
+          <span className="ascunde-marit hidden items-center gap-1.5 rounded-full bg-fond/70 px-2.5 py-1 font-mono text-[10px] font-semibold text-estompat ring-1 ring-scris/[.06] md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
             <i className={`h-2 w-2 rounded-full ${!stare.conectat ? 'bg-accent' : stare.sistem.curent ? 'bg-ok' : 'bg-atentie'}`} />
             {stare.sistem.curent ? 'RETEA' : `BATERIE${stare.sistem.baterie >= 0 ? ` ${stare.sistem.baterie}%` : ''}`}
           </span>
           <Ceas />
           <button
             type="button" onClick={() => deschide('sos')}
-            className={`min-h-11 rounded-2xl bg-accent px-4 text-sm font-extrabold tracking-wider text-pe-primar shadow-[0_6px_16px_-6px_var(--c-accent)] transition-transform active:scale-95 ${urgenta ? 'animate-pulse' : ''}`}
+            className={`min-h-11 shrink-0 rounded-full bg-accent bg-[linear-gradient(180deg,rgb(255_255_255/.22),transparent_60%)] px-4 text-sm font-extrabold tracking-wider text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_8px_18px_-8px_var(--c-accent)] transition-transform active:scale-95 ${urgenta ? 'animate-pulse' : ''}`}
           >
             SOS
           </button>
-          <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate" className="flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-2xl bg-[#1d4ed8] px-2 text-sm font-bold text-white ring-2 ring-white shadow-[0_6px_16px_-6px_#1d4ed8] transition-transform active:scale-95">
+          <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#1d4ed8] px-2 text-sm font-bold text-white ring-2 ring-white shadow-[0_6px_16px_-6px_#1d4ed8] transition-transform active:scale-95">
             {ICON_ACCESIBILITATE}
             <span className="ascunde-marit hidden lg:inline">Accesibilitate</span>
           </button>
-          <button type="button" onClick={() => deschide('setari')} aria-label="Setari" className="grid h-11 w-11 place-items-center rounded-2xl text-estompat transition-colors hover:bg-scris/[.06] active:scale-95">
+          <button type="button" onClick={() => deschide('setari')} aria-label="Setari" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-estompat transition-colors hover:bg-scris/[.06] active:scale-95">
             {ICON_SETARI}
           </button>
           {sesiune ? (
-            <button type="button" onClick={blocheaza} className="flex min-h-11 items-center gap-2 rounded-2xl border border-scris/15 px-2.5 text-sm font-semibold text-scris active:scale-95" title={`${sesiune.nume} (${sesiune.rol})`}>
-              <span className="grid h-7 w-7 place-items-center rounded-full bg-secundar text-xs font-bold text-pe-primar">{sesiune.nume.slice(0, 1)}</span>
+            <button type="button" onClick={blocheaza} className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-panou pl-1.5 pr-1.5 text-sm font-semibold text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] active:scale-95 sm:pr-3.5" title={`${sesiune.nume} (${sesiune.rol})`} aria-label="Blocheaza">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-secundar text-xs font-bold text-pe-primar">{sesiune.nume.slice(0, 1)}</span>
               <span className="hidden sm:inline">Blocheaza</span>
             </button>
           ) : (
-            <button type="button" onClick={() => deschide('pin')} className="min-h-11 rounded-2xl bg-primar px-4 text-sm font-semibold text-pe-primar shadow-[0_6px_16px_-8px_var(--c-primar)] active:scale-95">
-              Deblocheaza
+            <button type="button" onClick={() => deschide('pin')} aria-label="Deblocheaza" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] px-2.5 text-sm font-semibold text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_8px_18px_-8px_var(--c-primar)] active:scale-95 sm:px-4">
+              {ICON_LACAT}<span className="hidden sm:inline">Deblocheaza</span>
             </button>
           )}
         </div>
       </div>
 
       {!stare.conectat && (stare.sursa === 'live' && !sesiune && !peEcranulCasei() ? (
-        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-2xl bg-primar/15 px-4 py-1.5 text-center text-xs font-medium text-primar">
+        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-full bg-primar/15 px-4 py-1.5 text-center text-xs font-medium text-primar">
           Apasati Deblocheaza si introduceti PIN-ul ca sa vedeti casa in timp real.
         </div>
       ) : (
-        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-2xl bg-accent/15 px-4 py-1.5 text-center text-xs font-medium text-accent">
+        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-full bg-accent/15 px-4 py-1.5 text-center text-xs font-medium text-accent">
           Conexiunea cu sistemul s-a pierdut. Reincerc automat...
         </div>
       ))}
       {!stare.sistem.curent && (
-        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-2xl bg-atentie/30 px-4 py-1.5 text-center text-xs font-medium text-scris">
+        <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-full bg-atentie/30 px-4 py-1.5 text-center text-xs font-medium text-scris">
           Casa functioneaza pe baterie{stare.sistem.baterie >= 0 ? ` (${stare.sistem.baterie}%)` : ''}. Se vad doar gazul, CO-ul si temperatura; camera e oprita.
         </div>
       )}
@@ -165,11 +168,11 @@ export function Dock() {
 
   return (
     <nav aria-label="Pagini" className="fixed inset-x-0 bottom-0 z-30 px-2 pb-2 sm:px-4 sm:pb-3">
-      <div className="relative mx-auto flex max-w-3xl items-stretch gap-1 rounded-[28px] border border-scris/[.08] bg-panou/95 p-1.5 shadow-[0_-6px_30px_-12px_rgb(var(--c-umbra)/0.45)]">
+      <div className="sticla relative mx-auto flex max-w-3xl items-stretch gap-0.5 rounded-full border border-scris/[.08] p-1.5 shadow-[var(--umbra-card)] sm:gap-1">
         {ind && (
           <span
             aria-hidden
-            className="absolute inset-y-1.5 left-0 rounded-[22px] bg-primar shadow-[0_6px_18px_-6px_var(--c-primar)]"
+            className="absolute inset-y-1.5 left-0 rounded-full bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.22),transparent_60%)] shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_8px_18px_-8px_var(--c-primar)]"
             style={{ width: ind.w, transform: `translateX(${ind.x}px)`, transition: 'transform .38s cubic-bezier(.3,1.3,.5,1), width .38s cubic-bezier(.3,1.3,.5,1)' }}
           />
         )}
@@ -180,10 +183,10 @@ export function Dock() {
             <Link
               key={p.href} href={p.href} ref={(el) => { refs.current[i] = el; }}
               aria-current={esteActiva ? 'page' : undefined}
-              className={`relative z-10 flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] px-1 transition-colors duration-200 active:scale-95 ${esteActiva ? 'text-pe-primar' : 'text-estompat hover:text-scris'}`}
+              className={`relative z-10 flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors duration-200 active:scale-95 [@media(max-height:540px)]:min-h-12 ${esteActiva ? 'text-pe-primar' : 'text-estompat hover:text-scris'}`}
             >
               <span key={esteActiva ? 'activ' : 'inactiv'} className={esteActiva ? 'salt' : ''}>{p.icon}</span>
-              <span className="text-[11px] font-semibold leading-none max-[420px]:hidden">{p.nume}</span>
+              <span className="max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.01em] max-[480px]:hidden">{p.nume}</span>
               {n > 0 && (
                 <span className={`absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold ${p.href === '/alerte' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
               )}

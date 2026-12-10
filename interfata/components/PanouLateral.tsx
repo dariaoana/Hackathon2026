@@ -11,7 +11,7 @@ import { Card, Pill } from './ui';
 export function CardAlerta({ a, onClick }: { a: Alerta; onClick?: () => void }) {
   const stil = a.nivel === 'urgenta' ? 'border-accent/40 bg-accent/10' : a.nivel === 'atentie' ? 'border-atentie/40 bg-atentie/10' : 'border-scris/10 bg-fond/60';
   return (
-    <button type="button" onClick={onClick} className={`w-full rounded-xl border p-3 text-left transition-colors hover:bg-scris/[.03] ${stil}`}>
+    <button type="button" onClick={onClick} className={`w-full rounded-2xl border p-3 text-left transition-colors hover:bg-scris/[.03] ${stil}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-sm font-semibold">{TITLU[a.regula] ?? a.regula}</span>
         {a.confirmata ? <Pill ton="ok">confirmata</Pill> : <Pill ton={a.nivel === 'urgenta' ? 'alerta' : a.nivel === 'atentie' ? 'atentie' : 'neutru'}>{a.nivel}</Pill>}
@@ -22,7 +22,7 @@ export function CardAlerta({ a, onClick }: { a: Alerta; onClick?: () => void }) 
 }
 
 const Eticheta = ({ children }: { children: string }) => (
-  <h3 className="mb-2 font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">{children}</h3>
+  <h3 className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat">{children}</h3>
 );
 
 export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) => void }) {
@@ -41,18 +41,18 @@ export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) =>
 
   return (
     <Card className="flex flex-col gap-4 p-4 xl:gap-5 xl:p-5">
-      <div>
+      <div className="[@media(min-height:541px)]:hidden">
         <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris" suppressHydrationWarning>
           {new Date(acum).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' }).normalize('NFD').replace(/[̀-ͯ]/g, '')}
         </span>
-        <h2 className={`mt-1 text-xl font-semibold tracking-tight ${ton}`}>{titlu}</h2>
+        <h2 className={`mt-1 text-xl font-medium tracking-[-0.03em] ${ton}`}>{titlu}</h2>
         {gri.length > 0 && <p className="mt-1 text-xs text-estompat">Fara date: {gri.map((c) => NUME_CAMERA[c].toLowerCase()).join(', ')}</p>}
       </div>
 
       {urm && (
         <section>
           <Eticheta>Urmatorul reminder</Eticheta>
-          <Link href="/remindere" className="flex items-center justify-between rounded-xl bg-fond/60 p-3 text-sm transition-colors hover:bg-fond">
+          <Link href="/remindere" className="flex items-center justify-between rounded-2xl bg-fond/60 p-3 text-sm ring-1 ring-scris/[.05] transition-colors hover:bg-fond">
             <span>{urm.discret && !sesiune ? 'Aveti un reminder' : urm.text}</span>
             <span className="font-mono text-xs text-atentie-scris">{urm.ora}</span>
           </Link>

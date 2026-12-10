@@ -15,9 +15,9 @@ export function timpRelativ(ms: number) {
 
 function Valoare({ eticheta, valoare, unitate }: { eticheta: string; valoare?: number | string; unitate?: string }) {
   return (
-    <div className="rounded-xl bg-fond/70 p-3">
+    <div className="rounded-2xl bg-fond/70 p-3 ring-1 ring-scris/[.05]">
       <span className="block text-[10px] uppercase tracking-wider text-estompat">{eticheta}</span>
-      <span className="text-xl font-semibold tabular-nums">{valoare ?? '–'}</span>
+      <span className="text-xl font-medium tracking-[-0.03em] tabular-nums">{valoare ?? '–'}</span>
       {valoare !== undefined && unitate && <span className="ml-0.5 text-xs text-estompat">{unitate}</span>}
     </div>
   );
@@ -37,15 +37,15 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
     <Card key={id} className="aparitie flex flex-col p-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Camera</span>
-          <h3 className="text-lg font-semibold tracking-tight">{NUME_CAMERA[id]}</h3>
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat">Camera</span>
+          <h3 className="text-xl font-medium tracking-[-0.03em]">{NUME_CAMERA[id]}</h3>
         </div>
         <div className="flex items-center gap-1">
           {culoare === 'rosu' && <Pill ton="alerta">● Alerta</Pill>}
           {culoare === 'galben' && <Pill ton="atentie">Atentie</Pill>}
           {culoare === 'gri' && <Pill ton="gri">{c.eroare ? `Senzor defect: ${c.eroare}` : 'Fara date'}</Pill>}
           {culoare === 'verde' && (persoane.length ? <Pill ton="ok">● {persoane.map((p) => p.nume).join(', ')}</Pill> : <Pill>Liber</Pill>)}
-          <button type="button" onClick={onInchide} aria-label="Inchide detaliile" className="grid h-10 w-10 place-items-center rounded-lg text-estompat hover:bg-scris/[.05]">✕</button>
+          <button type="button" onClick={onInchide} aria-label="Inchide detaliile" className="grid h-10 w-10 place-items-center rounded-full bg-panou text-estompat shadow-[var(--umbra-pastila)]">✕</button>
         </div>
       </div>
 
