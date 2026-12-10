@@ -28,8 +28,15 @@ const API_CONFIG = process.env.NEXT_PUBLIC_API_URL ?? '/api';
 // Pe telefon (https prin Tailscale) "localhost" ar fi chiar telefonul: acolo folosim adresa paginii,
 // iar Tailscale trimite /api si /ws mai departe la backend (deploy/README.md).
 const eLocalhost = (u: string) => /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)([:/]|$)/.test(u);
+/** ?telefon in adresa (tinut minte in fila): pe localhost, interfata se poarta ca pe telefon (test). */
+function testTelefon(): boolean {
+  try {
+    if (new URLSearchParams(window.location.search).has('telefon')) sessionStorage.setItem('casa-telefon', '1');
+    return sessionStorage.getItem('casa-telefon') === '1';
+  } catch { return false; }
+}
 export const peEcranulCasei = () =>
-  typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname) && !testTelefon();
 
 export function adresaApi(): string {
   return eLocalhost(API_CONFIG) && !peEcranulCasei() ? '/api' : API_CONFIG;
@@ -161,9 +168,9 @@ function remindereDemo(): Reminder[] {
   const r = (id: string, text: string, ora: string | null, pentru: string, discret = false): Reminder =>
     ({ id, text, ora, data: azi, repetare: ora ? 'zilnic' : 'o_data', pentru, discret, facutLa: null, amanatPana: null });
   return [
-    r('d1', 'Masoara tensiunea', '08:00', 'Ion'),
+    { ...r('d1', 'Masoara tensiunea', '08:00', 'Ion'), durata: 15 },
     r('d2', 'Pastila de tensiune', '20:00', 'Ion', true),
-    r('d3', 'Plimbare scurta', '17:00', 'Ion'),
+    { ...r('d3', 'Plimbare scurta', '17:00', 'Ion'), durata: 60, alarma: false },
     r('d4', 'Cumpara paine', null, 'Maria'),
   ];
 }

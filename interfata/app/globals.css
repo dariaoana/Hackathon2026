@@ -141,7 +141,7 @@ html[data-fara-animatii] *, html[data-fara-animatii] *::before, html[data-fara-a
 /* marimea din Accesibilitate (80%-150%); 1 = normal. La inaltimi in vh impartiti la --marime. */
 html[style*="--marime"] { zoom: var(--marime); }
 /* Marit: media query-urile tot latimea reala o vad, asa ca aici strangem manual. */
-html[data-marit] .ascunde-marit { display: none; }
+html[data-marit] .ascunde-marit, html.mod-simplu .ascunde-marit { display: none; }
 @media (max-width: 1100px) { html[data-marit] .coloana-marit { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px)  { html[data-marit] .coloana-telefon-marit { grid-template-columns: minmax(0, 1fr); } }
 
