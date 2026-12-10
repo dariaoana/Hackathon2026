@@ -106,9 +106,11 @@ apar doar iconitele.
 
 **Butonul „Despre” (i) din bara de sus:** duce la `/prezentare/`, pagina de prezentare a proiectului, pe
 telefon si pe ecranul casei. Fara bara de sus si dock, cu butonul INAPOI; casa ramane conectata, iar
-urgentele, soneria si reminderele apar si peste ea.
+urgentele, soneria si reminderele apar si peste ea. Pe ecranul casei, langa el e si codul QR spre aceeasi
+pagina (adresa Tailscale, `/acces/adresa`; atingere = se mareste), ca vizitatorii sa o deschida pe telefon.
+Pe telefon codul QR nu apare; in modul simplu nici pe ecran.
 
-**SOS:** pe ecranul casei e in bara de sus; pe telefon e butonul rosu de deasupra dock-ului (orice pagina).
+**SOS:** butonul rosu de deasupra dock-ului, in dreapta jos, pe orice pagina, pe telefon si pe ecranul casei.
 
 **Luminile** au o pauza de 3 s intre doua comutari (`lib/lumini.ts`, si pe backend: 429), ca sa nu
 se arda becurile; comutatorul arata secundele ramase.
