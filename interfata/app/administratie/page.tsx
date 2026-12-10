@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
+import Santinela from '@/components/Santinela';
 import { Card, Pill, Titlu, Toggle, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
 interface StareSecuritate {
@@ -310,6 +311,8 @@ export default function Administratie() {
           </>
         )}
       </div>
+
+      <Santinela cere={cere} />
     </div>
   );
 }

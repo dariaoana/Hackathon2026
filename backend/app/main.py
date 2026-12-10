@@ -41,6 +41,7 @@ from app.auth import (
 from app.config import Setari, incarca_setari
 from app.db import BazaDate, EroareDate
 from app.nucleu import Nucleu
+from app.santinela import Santinela
 from app.stick import Schimbare
 from app.spotify import EroareSpotify, Spotify
 from app.seif import (NUME_FISIER_STICK, DateBlocate, EroareCriptare, EroareStick, Seif, continut_fisier_stick,
@@ -272,11 +273,14 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     blocare_recuperare = Blocare(RECUPERARE_MAX_INCERCARI, RECUPERARE_BLOCARE_S)
     limiter = Limiter(key_func=get_remote_address)
     proxy = httpx.AsyncClient(timeout=httpx.Timeout(5.0, read=None))
+    santinela = Santinela()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         await nucleu.porneste()
+        await santinela.porneste()
         yield
+        await santinela.opreste()
         await nucleu.opreste()
         await proxy.aclose()
         if hasattr(viziune, "inchide"):
@@ -289,6 +293,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     app.state.tokenuri = tokenuri
     app.state.blocare = blocare
     app.state.limiter = limiter
+    app.state.santinela = santinela
 
     # ------------------------------------------------------------ middleware și erori
 
@@ -306,6 +311,25 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raspuns.headers.setdefault("Content-Security-Policy", CSP_PAGINI)
         for k, v in ANTETE_SECURITATE.items():
             raspuns.headers.setdefault(k, v)
+        return raspuns
+
+    def ip_real(conexiune) -> str:
+        """Adresa reală: prin tailscale serve cererea vine de la 127.0.0.1, clientul e în X-Forwarded-For."""
+        if vine_prin_proxy(conexiune):
+            fwd = conexiune.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            if fwd:
+                return fwd
+        return conexiune.client.host if conexiune.client else "necunoscut"
+
+    @app.middleware("http")
+    async def santinela_cereri(request: Request, call_next):
+        """Santinela vede fiecare cerere (și 404-urile scanerelor), după răspuns."""
+        raspuns = await call_next(request)
+        try:
+            santinela.cerere(ip_real(request), request.method, request.url.path, request.url.query,
+                             raspuns.status_code, request.headers.get("user-agent", ""), ecran=display_local(request))
+        except Exception:
+            log.exception("Santinela: cererea nu a putut fi analizată")
         return raspuns
 
     @app.exception_handler(RateLimitExceeded)
@@ -824,6 +848,24 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             "stickuri": [{"folder": str(f), "are_cheie": (f / NUME_FISIER_STICK).is_file()} for f in foldere_stick()],
         }
 
+    @app.get("/admin/paza", dependencies=ECRAN)
+    def admin_paza(_u: Utilizator = admin):
+        """Santinela: tentativele de atac (scanări, forță brută, furt de date, distrugere), docs/api.md."""
+        return santinela.raport()
+
+    @app.post("/admin/paza/sterge", dependencies=ECRAN)
+    def admin_paza_sterge(request: Request, u: Utilizator = admin):
+        santinela.sterge()
+        jurnal(request, u, "permis", "PAZA: lista ștearsă")
+        return {"ok": True}
+
+    @app.post("/admin/paza/demo", dependencies=ECRAN)
+    def admin_paza_demo(request: Request, u: Utilizator = admin):
+        """Prezentare: un atac simulat de la adrese de documentație (203.0.113.x, RFC 5737)."""
+        santinela.demonstratie()
+        jurnal(request, u, "permis", "PAZA: atac simulat")
+        return {"ok": True}
+
     @app.post("/admin/recuperare/deblocheaza", dependencies=ECRAN)
     async def admin_deblocheaza(cerere: CerereRecuperare, request: Request, u: Utilizator = admin):
         ramas = blocare_recuperare.ramas_blocat("casa")
@@ -1138,6 +1180,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         if utilizator is None:
             db.adauga_jurnal(f"necunoscut ({websocket.client.host if websocket.client else '?'})", "WS /ws",
                              "refuzat (401)")
+            santinela.ws_refuzat(ip_real(websocket))
             await websocket.close(code=4401)  # înainte de accept: conexiunea e refuzată
             return
         await websocket.accept()
