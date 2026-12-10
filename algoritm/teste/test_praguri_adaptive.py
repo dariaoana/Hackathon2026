@@ -41,26 +41,36 @@ class TestPraguriAdaptive(unittest.TestCase):
     def test_fara_date_pragul_din_profil(self):
         a = PraguriAdaptive()
         self.assertEqual(a.limita(1, "baie", "zi", 900), 900)
-        for _ in range(9):
+        for _ in range(4):
             a.inregistreaza(1, "baie", "zi", 240)
-        self.assertEqual(a.limita(1, "baie", "zi", 900), 900)   # 9 < 10
+        self.assertEqual(a.limita(1, "baie", "zi", 900), 900)   # 4 < 5
+
+    def test_trecerea_e_treptata(self):
+        a = PraguriAdaptive()       # min 5, plin 15
+        for _ in range(5):
+            a.inregistreaza(1, "baie", "zi", 400)               # tinta = 600
+        self.assertAlmostEqual(a.pondere(1, "baie", "zi"), 5 / 15)
+        self.assertAlmostEqual(a.limita(1, "baie", "zi", 900), 800)   # 900 + 1/3 x (600-900)
+        for _ in range(10):
+            a.inregistreaza(1, "baie", "zi", 400)
+        self.assertEqual(a.limita(1, "baie", "zi", 900), 600)         # pondere 1
 
     def test_persoana_rapida_prag_mai_mic_dar_nu_sub_jumatate(self):
         a = PraguriAdaptive()
-        for _ in range(12):
+        for _ in range(15):
             a.inregistreaza(1, "baie", "zi", 120)
         # 120 x 1.5 = 180, dar minim 0.5 x 900 = 450
         self.assertEqual(a.limita(1, "baie", "zi", 900), 450)
-        for _ in range(12):
+        for _ in range(15):
             a.inregistreaza(2, "baie", "zi", 400)
         self.assertEqual(a.limita(2, "baie", "zi", 900), 600)   # 400 x 1.5
 
     def test_persoana_lenta_prag_mai_mare_dar_plafonat(self):
         a = PraguriAdaptive()
-        for _ in range(12):
+        for _ in range(15):
             a.inregistreaza(1, "baie", "zi", 800)
         self.assertEqual(a.limita(1, "baie", "zi", 900), 1200)  # 800 x 1.5
-        for _ in range(12):
+        for _ in range(15):
             a.inregistreaza(2, "baie", "zi", 950)
         self.assertEqual(a.limita(2, "baie", "zi", 900), 1350)  # plafon 1.5 x 900
 
@@ -92,10 +102,11 @@ class TestPraguriAdaptive(unittest.TestCase):
 class TestMotorAdaptiv(unittest.TestCase):
     def test_invata_si_alerteaza_mai_devreme(self):
         m = _motor()
-        for zi in range(12):                     # 12 băi de 5 minute, fără alerte
+        for zi in range(15):                     # 15 băi de 5 minute, fără alerte
             self.assertEqual(_sedere_baie(m, T0 + zi * 3600, 5), [])
         info = m.praguri_invatate()[1]["baie_zi"]
         self.assertTrue(info["activ"])
+        self.assertEqual(info["pondere"], 1.0)
         self.assertEqual(info["obisnuit_s"], 300)
         # pragul: 300 x 1.5 = 450 s (profil: 900 s). Alerta apare la ~7.5 min, nu la 15.
         reguli = _sedere_baie(m, T0 + 20 * 3600, 9)

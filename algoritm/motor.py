@@ -166,7 +166,8 @@ class MotorReguli:
         self.adaptiv = PraguriAdaptive(
             memorie=c.adaptiv_memorie, min_esantioane=c.adaptiv_min_esantioane,
             cuantila_=c.adaptiv_cuantila, factor=c.adaptiv_factor,
-            min_frac=c.adaptiv_min_frac, max_frac=c.adaptiv_max_frac)
+            min_frac=c.adaptiv_min_frac, max_frac=c.adaptiv_max_frac,
+            esantioane_plin=c.adaptiv_esantioane_plin)
         self.statistici = {"citiri": 0, "invalide": 0}
         if locatari:
             self.seteaza_locatari(locatari)

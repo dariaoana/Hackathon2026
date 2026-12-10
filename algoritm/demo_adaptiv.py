@@ -25,11 +25,11 @@ from . import Config, MotorReguli
 T0 = 1_800_000_000 - (1_800_000_000 % 86400)    # miezul nopții; ora forțată = 11 (zi)
 BAZA_MIN = 15                                   # pragul din profil, minute
 
-# Vizite anterioare în baie, în SECUNDE (12 vizite = istoricul învățat)
+# Vizite anterioare în baie, în SECUNDE (15 vizite = istoric complet, pondere 100%)
 ISTORIC: Dict[int, List[float]] = {
     1: [],
-    2: [240, 270, 300, 300, 285, 330, 300, 315, 270, 300, 330, 300],
-    3: [720, 780, 750, 800, 780, 760, 790, 740, 810, 780, 770, 800],
+    2: [240, 270, 300, 300, 285, 330, 300, 315, 270, 300, 330, 300, 290, 310, 300],
+    3: [720, 780, 750, 800, 780, 760, 790, 740, 810, 780, 770, 800, 760, 790, 780],
 }
 PERSOANE = {1: "Elena (fără istoric)", 2: "Mihai (stă ~5 min)", 3: "Vasile (stă ~13 min)"}
 
@@ -111,7 +111,7 @@ def invata(scrie=print) -> None:
     """A patra persoană, fără istoric: învață din 4 vizite scurte, apoi cade."""
     pid = 4
     PERSOANE[pid] = "Ioana (învață acum)"
-    m = _motor(pid, False, adaptiv_min_esantioane=3)
+    m = _motor(pid, False, adaptiv_min_esantioane=2, adaptiv_esantioane_plin=4)
     scrie(f"Ioana nu are istoric. Prag din profil: {prag_minute(m, pid):.1f} min.")
     for i in range(4):
         t = T0 + 8 * 3600 + i * 1800
