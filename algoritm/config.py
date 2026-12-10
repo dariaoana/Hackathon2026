@@ -73,6 +73,17 @@ class Config:
     rutina_min_zile: int = 7
     rutina_prag: float = 0.8
 
+    # --- Praguri adaptive pe persoană (praguri_adaptive.py) ---
+    adaptiv_activ: bool = True
+    adaptiv_min_esantioane: int = 10   # sub atât se folosește pragul din profil
+    adaptiv_memorie: int = 60          # ultimele N observații pe persoană/tip/perioadă
+    adaptiv_cuantila: float = 0.95
+    adaptiv_factor: float = 1.5        # prag = cuantila x factor
+    adaptiv_min_frac: float = 0.5      # pragul adaptiv rămâne între 0.5x și 1.5x
+    adaptiv_max_frac: float = 1.5      # pragul din profil
+    adaptiv_pauza_min_s: float = 60.0  # pauzele mai scurte sunt zgomot de senzor
+    adaptiv_baie_min_s: float = 30.0   # șederile mai scurte în baie nu se învață
+
     def durata(self, secunde: Optional[float]) -> Optional[float]:
         """Durata efectivă (comprimată în MOD_DEMO)."""
         if secunde is None:
