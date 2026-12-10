@@ -205,7 +205,11 @@ html[data-contrast] body::before { display: none; }
 
 /* sticla: bara de sus si dock-ul. Pe ecranul Pi-ului fara blur (GPU-ul mic redeseneaza la fiecare derulare) */
 .sticla { background: color-mix(in srgb, var(--c-panou) 78%, transparent); backdrop-filter: blur(14px) saturate(1.4); }
-html.kiosk .sticla, html[data-contrast] .sticla { background: var(--c-panou); backdrop-filter: none; }
+/* pe Pi fara blur (prea scump), dar tot putin transparente: se vede fundalul prin ele */
+html.kiosk .sticla { background: color-mix(in srgb, var(--c-panou) 88%, transparent); backdrop-filter: none; }
+html[data-contrast] .sticla { background: var(--c-panou); backdrop-filter: none; }
+/* contrast ridicat: cartonasele raman opace */
+html[data-contrast] [class*="bg-panou/"] { background-color: var(--c-panou); }
 
 /* banda care defileaza (ca sirul de logo-uri din Paymark): starea camerelor, continuu */
 .defilare { mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
