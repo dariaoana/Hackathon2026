@@ -456,12 +456,35 @@ function Adauga({ onGata }: { onGata: () => void }) {
   );
 }
 
+function PersoaneTelefon({ locatari }: { locatari: (Locatar & { camera?: string | null })[] }) {
+  return (
+    <div className="aparitie space-y-4">
+      <Titlu eticheta="Persoane" titlu={`${locatari.length} in casa`} />
+      <Card className="p-4 text-sm text-estompat">
+        Pe telefon se vede doar cine e acasa si in ce camera. Profilurile (varsta, afectiuni, PIN-uri) se vad si se schimba doar pe ecranul din casa.
+      </Card>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {locatari.map((l) => (
+          <Card key={l.id} className="flex items-center justify-between gap-3 p-4">
+            <span className="font-semibold">{l.nume}</span>
+            <Pill ton={l.camera ? 'ok' : 'gri'}>{l.camera ? NUME_CAMERA[l.camera as keyof typeof NUME_CAMERA] ?? l.camera : 'nu e acasa'}</Pill>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Persoane() {
   const { sesiune, locatari } = useCasa();
   const [adauga, setAdauga] = useState(false);
+  const [ecran, setEcran] = useState(true);
+  useEffect(() => setEcran(peEcranulCasei()), []);
   if (!sesiune) return <Blocat text="Profilurile sunt private. Deblocati ecranul ca sa le vedeti." />;
   if (sesiune.rol === 'vizitator') return <Blocat text="Vizitatorii nu au acces la profiluri." />;
   if (!vedePersoaneSiJurnal(sesiune)) return <Blocat text="Pagina Persoane nu e disponibila pentru acest cont." />;
+  // pe telefon (Tailscale) backend-ul da doar numele si camera: profilurile raman pe ecranul casei
+  if (!ecran) return <PersoaneTelefon locatari={locatari} />;
 
   return (
     <div className="aparitie space-y-4">

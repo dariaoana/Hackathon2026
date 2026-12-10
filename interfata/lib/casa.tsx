@@ -42,6 +42,9 @@ function adresaWs(): string {
 
 // Luminile si releele pe care placa nu le are ('-' de la Arduino) le tine backend-ul, nu ecranul:
 // asa telefoanele (prin Tailscale) si display-ul casei vad mereu aceeasi stare.
+// Pe telefon si pentru conturile cu acces redus backend-ul trimite doar numele si camera:
+// campurile lipsa primesc valori goale, ca paginile sa nu cada.
+const locatarSigur = (x: Locatar): Locatar => ({ ...x, categorii: Array.isArray(x.categorii) ? x.categorii : [], fata: Boolean(x.fata) });
 const BLOCARE_MS = 2 * 60_000;          // telefonul: se blocheaza dupa 2 minute fara atingere
 const CASA_GOALA_MS = 15 * 60_000;      // ecranul casei: se deconecteaza doar daca nu e nimeni acasa atat
 const REINNOIRE_MS = 10 * 60_000;       // ecranul casei: token nou inainte sa expire (15 min pe backend)
@@ -317,7 +320,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     void incarcaRemindere();
     const t = faraPin ? setInterval(incarcaRemindere, 30_000) : undefined;
     if (sesiune?.token) {
-      void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
+      void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r.map(locatarSigur)));
       if (sesiune.rol === 'admin' || (sesiune.rol === 'locatar' && !sesiune.accesRedus)) void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
     }
     return () => clearInterval(t);
