@@ -55,6 +55,24 @@ html.dark {
   color-scheme: dark;
 }
 
+/* MODUL PE BATERIE (components/Standby.tsx): mereu intunecat, oricare ar fi tema, ca sa se vada
+   de la prima privire ca e pana de curent; planul casei ia culorile de aici. */
+.mod-baterie {
+  --c-fond: #05090f;
+  --c-panou: #0c141f;
+  --c-scris: #dfe4ea;
+  --c-estompat: #8796ab;
+  --c-primar: #2a9d8f;
+  --c-pe-primar: #ffffff;
+  --c-ok: #3fb3a3;
+  --c-atentie: #f2c14e;
+  --c-atentie-scris: #f2c14e;
+  --c-secundar: #f4a261;
+  --c-accent: #ff6b4a;
+  --c-umbra: 0 0 0;
+  color-scheme: dark;
+}
+
 @theme inline {
   --font-sans: var(--font-text);
   --font-mono: var(--font-geist-mono);
