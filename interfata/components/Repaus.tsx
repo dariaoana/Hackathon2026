@@ -55,7 +55,8 @@ export default function Repaus() {
   }, [ecran, activ]);
 
   // ceva cere atentie (alerta, fereastra deschisa): repausul se ridica singur
-  const alerta = stare.alerte.some((a) => !a.confirmata);
+  // doar alertele adevarate (nu cele de informare, ex. umiditatea) ridica repausul
+  const alerta = stare.alerte.some((a) => !a.confirmata && a.nivel !== 'info');
   useEffect(() => {
     if (activ && (alerta || fereastra)) { setActiv(false); setDeschidere(false); }
   }, [activ, alerta, fereastra]);
