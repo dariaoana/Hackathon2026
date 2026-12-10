@@ -66,11 +66,20 @@ class ServiciuToken:
             date = jwt.decode(token, self._secret, algorithms=[ALGORITM])
         except JWTError:
             return None
-        rol, sub = date.get("rol"), date.get("sub")
+        rol, sub = date.get("rol"), str(date.get("sub") or "")
         if rol not in NIVEL_ROL or not sub:
             return None
-        # sub = id-ul locatarului; orice altceva (ex. "afisaj") = utilizator fără profil în baza de date
-        pid = int(sub) if str(sub).isdigit() else None
+        # sub = id-ul locatarului sau "afisaj" (doar cu rolul afisaj). Orice alt token semnat cu
+        # același secret (ex. cel al punții pentru video, sub "ecran", rol "admin") NU e un cont:
+        # altfel un token scăpat într-un log ar fi admin pe backend.
+        if sub == "afisaj":
+            if rol != "afisaj":
+                return None
+            pid = None
+        elif sub.isdigit():
+            pid = int(sub)
+        else:
+            return None
         return Utilizator(id=pid, nume=date.get("nume", "?"), rol=rol, expira=date.get("exp"))
 
 

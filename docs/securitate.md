@@ -98,6 +98,38 @@ sudo systemctl restart casa-backend
 - Pe laptop, fără stick adevărat: `python scripts/creeaza_stick.py data/stick_test --fara-serie` și în `.env`
   `STICK_CAUTA=data/stick_test/casa-sigura.cheie`.
 
+## Testul de intruziune (10 decembrie 2026)
+
+Am atacat o copie a casei pornită local (backend, Arduino fals, puntea :3000, stick de test), în 42 de
+scenarii. Prima rundă a găsit 9 probleme. Toate sunt reparate, iar runda a doua: **0 din 42**.
+Atacurile reparate au teste în `backend/tests/test_api.py` (secțiunea „atacuri găsite la testul de intruziune”).
+
+| # | Atac | Găsit | Reparat |
+|---|---|---|---|
+| 1 | Token-ul video al punții (`sub:"ecran"`, `rol:"admin"`, același secret JWT) folosit pe backend | **admin complet**: citit jurnalul, creat cont de admin. Token-ul ajunge în URL-ul viziunii, deci în loguri | backend-ul acceptă doar `sub` = id de locatar existent sau `afisaj` cu rolul `afisaj` |
+| 2 | Backend-ul pe Pi pornit cu `--host 0.0.0.0` | API deschis pe Wi-Fi, HTTP necriptat: PIN-uri și token-uri interceptabile | serviciile ascultă pe `127.0.0.1`; telefonul vine prin Tailscale (criptat) |
+| 3 | Puntea :3000 pe `0.0.0.0` | pagina și `/acces/*` deschise oricui e pe Wi-Fi | ascultă pe `127.0.0.1` (`ASCULTA` pentru altceva) |
+| 4 | `X-Forwarded-For` falsificat la amprentă | blocarea după 5 eșecuri și regula „ușa doar de acasă” se ocoleau | se crede doar ultima adresă, pusă de proxy-ul local |
+| 5 | Pagină străină deschisă în browserul Pi-ului | citea live WebSocket-ul casei, fără token (CSWSH) | drepturile ecranului cer și `Origin` al casei (localhost) |
+| 6 | Token al unui cont șters | mergea până la expirare (15 min) | la fiecare cerere: contul există și are același rol |
+| 7 | `/docs`, `/openapi.json` de pe telefon | harta tuturor celor 30 de rute | doar pe ecranul casei |
+| 8 | Electrovalva de gaz (releul 4) de pe telefon | se putea comanda de la distanță | doar de pe ecranul din casă |
+| 9 | Pagina de amprentă cu numele criptate | înrolarea era stricată de criptare (bug) | puntea cere numele backend-ului (`GET /intern/locatari`, cu cheia internă) |
+| - | Nume și mesaje de alertă în `journalctl` | `log.warning(... mesaj)` | logurile au doar id, nivel, cameră, regulă |
+
+Au rezistat de la început: token `alg=none`, secret JWT ghicit, token expirat sau cu rolul modificat, IDOR
+(datele medicale ale altcuiva), locatar care își face cont de admin, toate rutele de date de pe telefon cu
+trucuri de cale (`/API/`, `//`, `%31`, `/./`, `HEAD`...), token de display furat folosit pe telefon, WebSocket fără
+token, SQL injection, injecție de comenzi pe serial (`\n`, `\r`, `;`, cifre Unicode), path traversal, forță brută
+pe PIN (5/minut, blocare pe fiecare telefon), SOS fals, evenimente false de la viziune, baza de date furată
+(nimic în clar, nici în WAL), baza + `.env` fără stick, stick fără Pi, stick scos (423 în 2 s), CORS, antete.
+
+**Rămâne de știut:**
+- Cine are un telefon din contul Tailscale al casei ȘI un PIN poate apăsa butoanele (inclusiv ușa). PIN-ul de
+  4 cifre rezistă la ~1 400 de încercări pe zi pe telefon: pentru admin, PIN de 6 cifre.
+- Viziunea scrie URL-urile cu token în log (Sebi): după repararea #1, token-ul nu mai e bun pe backend, dar
+  deschide video-ul 10 minute. Mai bine: secret separat pentru viziune și fără `?token=` în log.
+
 ## Limite (spuse onest)
 
 - Cât timp stick-ul e băgat, cheia e în memoria Pi-ului: cine are control complet asupra Pi-ului pornit (root)

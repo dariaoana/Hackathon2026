@@ -310,6 +310,11 @@ class BazaDate:
             rezultat["contact_urgenta"] = self._d(r["contact_urgenta"], "locatari.contact_urgenta")
         return rezultat
 
+    def rol_locatar(self, locatar_id: int) -> str | None:
+        """Rolul actual (în clar, fără stick). None = locatarul nu mai există."""
+        r = self._exec("SELECT rol FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
+        return r["rol"] if r else None
+
     def gaseste_dupa_pin(self, pin: str) -> dict | None:
         amprenta = amprenta_pin(pin, self._secret_pin)
         r = self._exec(

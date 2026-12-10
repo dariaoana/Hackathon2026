@@ -844,3 +844,52 @@ def test_stick_introdus_deblocheaza_si_anunta_ecranul():
         assert c.get("/api/remindere", headers=m.antet(c, "1111")).status_code == 200
         intrari = c.get("/api/jurnal-acces", headers=m.antet(c, "2222")).json()["intrari"]
         assert any(i["actiune"] == "STICK INTRODUS" for i in intrari)
+
+
+# ---------------------------------------------------------------- atacuri găsite la testul de intruziune (docs/securitate.md)
+
+def test_token_semnat_dar_fara_cont_nu_e_admin(m, c):
+    """Puntea (deploy/server_interfata.py) semnează cu același secret un token video {sub:"ecran", rol:"admin"}.
+    Scăpat într-un log, nu are voie să fie admin pe backend."""
+    acum = int(time.time())
+    for corp in ({"sub": "ecran", "rol": "admin"}, {"sub": "proxy:Display", "rol": "locatar"},
+                 {"sub": "afisaj", "rol": "admin"}, {"sub": "999", "rol": "admin"}):
+        t = jwt.encode({**corp, "nume": "x", "exp": acum + 600}, m.setari.jwt_secret, algorithm="HS256")
+        assert c.get("/api/jurnal-acces", headers={"Authorization": f"Bearer {t}"}).status_code == 401, corp
+
+
+def test_token_nu_mai_merge_dupa_stergerea_contului(m, c):
+    maria = m.antet(c, "2222")
+    ana = m.antet(c, "3333")
+    assert c.post("/api/alerte/1/confirma", headers=ana).status_code in (200, 404)
+    assert c.post(f"/api/locatari/{m.vizitator}/sterge", headers=maria).status_code == 204
+    assert c.post("/api/alerte/1/confirma", headers=ana).status_code == 401
+
+
+def test_pagina_straina_din_browserul_pi_nu_e_ecranul(m, c):
+    with pytest.raises(Exception):
+        with c.websocket_connect("/api/ws", headers={"Origin": "http://site-rau.ro"}) as ws:
+            ws.receive_json()
+    with c.websocket_connect("/api/ws", headers={"Origin": "http://localhost:3000"}) as ws:
+        assert ws.receive_json()["tip"] == "sistem"
+    assert c.post("/api/ajutor", json={}, headers={"Origin": "http://site-rau.ro"}).status_code == 401
+    assert c.post("/api/auth/dispozitiv", headers={"Origin": "http://site-rau.ro"}).status_code == 403
+
+
+def test_documentatia_api_doar_pe_ecranul_casei(c):
+    assert c.get("/openapi.json").status_code == 200
+    assert c.get("/openapi.json", headers=PROXY).status_code == 404
+    assert c.get("/docs", headers=PROXY).status_code == 404
+
+
+def test_electrovalva_de_gaz_doar_de_pe_ecran(m, c):
+    assert c.post("/api/comenzi", json={"comanda": "RELEU:4:OFF"}, headers=m.antet(c, "1111")).status_code == 200
+    with m.client(TELEFON) as t:
+        assert t.post("/api/comenzi", json={"comanda": "RELEU:4:OFF"}, headers=m.antet(t, "1111")).status_code == 403
+        assert t.post("/api/comenzi", json={"comanda": "RELEU:1:ON"}, headers=m.antet(t, "1111")).status_code == 200
+
+
+def test_rutele_interne_refuza_cererile_prin_proxy(m, c):
+    assert [l["nume"] for l in c.get("/intern/locatari", headers=INTERN).json()] == ["Ion", "Maria", "Ana"]
+    assert c.get("/intern/locatari", headers={**INTERN, **PROXY}).status_code == 403
+    assert c.post("/intern/viziune", headers={**INTERN, **PROXY}, json={"tip": "sonerie"}).status_code == 403

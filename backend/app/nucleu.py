@@ -265,7 +265,7 @@ class Nucleu:
                 return
             pid = locatari[0]["id"]
             self._persoana_demo = (pid, self.motor.pozitii().get(pid))
-            log.info("Demo: %s e în baie cât durează scenariul (PIR-ul real nu mută persoana)", self._nume.get(pid, pid))
+            log.info("Demo: locatarul #%s e în baie cât durează scenariul (PIR-ul real nu mută persoana)", pid)
             await self.distribuie(self.motor.actualizeaza_persoana(pid, "baie"))
         elif not in_baie and self._persoana_demo is not None:
             pid, inainte = self._persoana_demo
@@ -673,7 +673,7 @@ class Nucleu:
                 continue
             if tip == "alerta":
                 self.db.salveaza_alerta(m)
-                log.warning("ALERTĂ %s [%s] %s", m.get("nivel"), m.get("camera"), m.get("mesaj"))
+                log.warning("ALERTĂ #%s %s [%s] regula %s", m.get("id"), m.get("nivel"), m.get("camera"), m.get("regula"))  # fără mesaj: are nume, afecțiuni
                 if m.get("nivel") == "urgenta":
                     self.in_fundal(self.viziune.alerta(m.get("camera"), m.get("regula")))
             elif tip == "alerta_rezolvata":
@@ -687,7 +687,7 @@ class Nucleu:
 
     async def escaladeaza(self, m: dict) -> None:
         """Contactul de urgență. Telegram (2.18) e opțional; fără token, doar se notează."""
-        log.warning("ESCALADARE către contactul de urgență: %s", m.get("mesaj"))
+        log.warning("ESCALADARE către contactul de urgență: alerta #%s", m.get("alerta_id"))
         self.db.adauga_jurnal("sistem", f"ESCALADARE alerta #{m.get('alerta_id')}", "trimisă")
 
     # ------------------------------------------------------------ persoane

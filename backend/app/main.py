@@ -16,6 +16,7 @@ import sys
 import time
 from contextlib import asynccontextmanager
 from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -92,9 +93,26 @@ class FaraPrefixApi:
 ANTETE_PROXY = ("x-forwarded-for", "x-forwarded-host", "tailscale-user-login")
 
 
+ORIGINI_ECRAN = {"localhost", "127.0.0.1", "[::1]"}
+
+
+def vine_prin_proxy(conexiune) -> bool:
+    return any(h in conexiune.headers for h in ANTETE_PROXY)
+
+
+def origine_ecran(conexiune) -> bool:
+    """Fără Origin (curl, servicii) sau o pagină a casei (http://localhost:3000, :8000). O pagină străină
+    deschisă în browserul Pi-ului are alt Origin: nu primește drepturile ecranului (CSWSH / CSRF)."""
+    origine = conexiune.headers.get("origin")
+    if origine is None:
+        return True
+    gazda = urlsplit(origine).hostname or ""
+    return (f"[{gazda}]" if ":" in gazda else gazda) in ORIGINI_ECRAN
+
+
 def display_local(conexiune) -> bool:
-    """Ecranul de pe Pi (127.0.0.1, fără proxy în față). Orice altceva e „telefon” (prin Tailscale)."""
-    return e_locala(conexiune) and not any(h in conexiune.headers for h in ANTETE_PROXY)
+    """Ecranul de pe Pi (127.0.0.1, fără proxy, pagină a casei). Orice altceva e „telefon” (prin Tailscale)."""
+    return e_locala(conexiune) and not vine_prin_proxy(conexiune) and origine_ecran(conexiune)
 
 
 MESAJ_DOAR_ECRAN = ("Pe telefon se vede doar starea casei și se pot folosi butoanele. "
@@ -105,6 +123,7 @@ MESAJ_BLOCAT = "Datele sunt criptate: introdu stick-ul cu cheia în Raspberry Pi
 # Releele (docs/protocol_arduino_pi.md): 1 ventilator, 2 lumini, 3 Pi/display (refuzat), 4 electrovalvă
 RELEU_PI = 3
 RELEU_LUMINI = 2
+RELEU_ELECTROVALVA = 4
 
 
 # ---------------------------------------------------------------- corpurile cererilor
@@ -213,6 +232,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     # ------------------------------------------------------------ middleware și erori
 
     @app.middleware("http")
+    async def documentatie_doar_local(request: Request, call_next):
+        """/docs și /openapi.json (harta tuturor rutelor) nu se văd de pe telefon."""
+        if request.url.path.rstrip("/") in ("/docs", "/openapi.json", "/docs/oauth2-redirect") and not display_local(request):
+            return JSONResponse(status_code=404, content={"detail": "Not Found"})
+        return await call_next(request)
+
+    @app.middleware("http")
     async def antete_securitate(request: Request, call_next):
         raspuns = await call_next(request)
         if raspuns.headers.get("content-type", "").startswith("text/html") and request.url.path != "/docs":
@@ -243,6 +269,9 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     def autentifica(request: Request) -> Utilizator:
         utilizator = tokenuri.verifica(token_din_cerere(request))
+        # locatar șters sau cu alt rol de când a primit token-ul: token-ul nu mai e bun
+        if utilizator is not None and utilizator.id is not None and db.rol_locatar(utilizator.id) != utilizator.rol:
+            utilizator = None
         if utilizator is None:
             jurnal(request, None, "refuzat (401)")
             raise neautorizat()
@@ -269,7 +298,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     def doar_intern(request: Request) -> None:
         primit = request.headers.get("x-cheie-interna", "")
-        if not (setari.cheie_interna and e_locala(request)
+        if not (setari.cheie_interna and e_locala(request) and not vine_prin_proxy(request)
                 and hmac.compare_digest(primit.encode(), setari.cheie_interna.encode())):
             jurnal(request, None, "refuzat (intern)")
             raise interzis("Acces intern refuzat")
@@ -554,6 +583,9 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     async def comanda_releu(cerere: ComandaReleu, request: Request, u: Utilizator = locatar):
         if cerere.releu == RELEU_PI:
             raise HTTPException(status_code=409, detail="Releul 3 alimentează Pi-ul și nu poate fi comandat")
+        if cerere.releu == RELEU_ELECTROVALVA and not display_local(request):
+            jurnal(request, u, "refuzat (electrovalva de gaz: doar de pe ecranul casei)", f"RELEU:{cerere.releu}")
+            raise interzis("Electrovalva de gaz se comandă doar de pe ecranul din casă")
         if cerere.stare == "CLIPESTE" and cerere.releu != RELEU_LUMINI:
             raise HTTPException(status_code=422, detail="Doar luminile (releul 2) pot clipi")
         cmd = f"RELEU:{cerere.releu}:{cerere.stare}"
@@ -682,6 +714,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return await prin_proxy(f"/clip/{cid}", u, "locatar")
 
     # ------------------------------------------------------------ evenimente de la viziune (doar 127.0.0.1)
+
+    @app.get("/intern/locatari", dependencies=[Depends(doar_intern)])
+    def locatari_interne():
+        """Pentru puntea de pe Pi (amprenta, deploy/acces.py): numele sunt criptate în baza de date,
+        deci puntea le cere de aici. Fără stick: "Locatar #id" și date_blocate."""
+        return [{"id": l["id"], "nume": l["nume"], "rol": l["rol"], "date_blocate": l.get("date_blocate", False)}
+                for l in db.lista_locatari()]
 
     @app.post("/intern/viziune", dependencies=[Depends(doar_intern)])
     async def eveniment_viziune(ev: dict):
