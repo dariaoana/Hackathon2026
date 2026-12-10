@@ -233,6 +233,8 @@ Cartela deschide ușa doar pentru `locatar` și `admin`. După 5 cartele necunos
 {"releu": 2, "stare": "CLIPESTE"}
 ```
 Relee: **1** ventilator, **2** lumini (singurul care poate `CLIPESTE`), **4** electrovalvă. **3** alimentează Pi-ul → 409.
+
+Releele și luminile pe camere (`LUMINA:<CAMERA>:ON|OFF` prin `POST /comenzi`) pe care placa **nu le are** (`-` în `relee` / `lumini` de la Arduino, sau Arduino neconectat) nu ajung la Arduino: starea lor o ține backend-ul, răspunde imediat 200 și trimite un mesaj `sistem` nou **tuturor** ecranelor (display-ul casei și telefoanele prin Tailscale). Pe baterie luminile acestea se sting, rămân stinse la revenirea curentului și nu se pot aprinde (409 `standby`), ca pe Arduino.
 Răspunsul vine după ce Arduino confirmă (cel mult ~2 s):
 
 | Cod | Când |
@@ -324,6 +326,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-
 {"tip": "alerta_confirmata", "id": 17, "utilizator": "Maria", "timp": 1765289540.1}
 {"tip": "alerta_rezolvata", "id": 17, "timp": 1765289600.0}
 {"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "",
+ "relee": "00101", "lumini": "00000",
  "sursa_pi": "baterie", "sursa_activa": 1, "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
 {"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "..."}
 {"tip": "raport_curent", "durata_min": 3, "incidente": 0, "incompleta": false,

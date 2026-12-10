@@ -39,23 +39,8 @@ function adresaWs(): string {
   return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
 }
 
-// Dispozitivele pe care placa nu le are montate ('-' in "relee" / "lumini") raman pe ecran,
-// simulate local, ca demo-ul sa arate casa intreaga. Ce e montat merge mereu prin Arduino.
-const montat = (x: string | undefined) => x === '0' || x === '1';
-const DEMO_INITIAL = { relee: '00110', lumini: '00000' };   // ventilator, lumini, Pi, valva, baterie
-
-function cuDemo(s: StareCasa, d: typeof DEMO_INITIAL): StareCasa {
-  if (s.sursa !== 'live') return s;
-  const imbina = (real: string, demo: string) =>
-    Array.from(demo, (x, i) => (montat(real[i]) ? real[i] : x)).join('');
-  let relee = imbina(s.sistem.relee, d.relee);
-  // ca pe Arduino: la gaz / CO ventilatorul porneste singur (si la alertele camerelor simulate)
-  const gaz = Boolean(s.sistem.alarma) || s.alerte.some((a) => a.regula === 'gaz' || a.regula === 'co');
-  if (!montat(s.sistem.relee[0]) && gaz) relee = '1' + relee.slice(1);
-  const lumini = imbina(s.sistem.lumini, d.lumini);
-  if (relee === s.sistem.relee && lumini === s.sistem.lumini) return s;
-  return { ...s, sistem: { ...s.sistem, relee, lumini } };
-}
+// Luminile si releele pe care placa nu le are ('-' de la Arduino) le tine backend-ul, nu ecranul:
+// asa telefoanele (prin Tailscale) si display-ul casei vad mereu aceeasi stare.
 const BLOCARE_MS = 2 * 60_000;          // telefonul: se blocheaza dupa 2 minute fara atingere
 const CASA_GOALA_MS = 15 * 60_000;      // ecranul casei: se deconecteaza doar daca nu e nimeni acasa atat
 const REINNOIRE_MS = 10 * 60_000;       // ecranul casei: token nou inainte sa expire (15 min pe backend)
@@ -162,12 +147,11 @@ const idNou = () => Math.random().toString(36).slice(2, 10);
 
 export function CasaProvider({ children }: { children: ReactNode }) {
   const [stareBruta, dispatch] = useReducer(reducer, undefined, stareInitiala);
-  const [demo, setDemo] = useState(DEMO_INITIAL);
   const [panaDemo, setPanaDemo] = useState(false);   // testul "pana de curent" in modul live (doar ecranul)
-  const stare = useMemo(() => {
-    const s = cuDemo(stareBruta, demo);
-    return panaDemo ? { ...s, sistem: { ...s.sistem, curent: false } } : s;
-  }, [stareBruta, demo, panaDemo]);
+  const stare = useMemo(
+    () => (panaDemo ? { ...stareBruta, sistem: { ...stareBruta.sistem, curent: false } } : stareBruta),
+    [stareBruta, panaDemo],
+  );
   const brutaRef = useRef(stareBruta);
   brutaRef.current = stareBruta;
   const panaRef = useRef(panaDemo);
@@ -297,11 +281,6 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     };
   }, [simulat, primeste, tokenWs]);
 
-  // dispozitivele simulate: la pana de curent luminile se sting si raman stinse (ca pe Arduino)
-  useEffect(() => {
-    if (!stare.sistem.curent) setDemo((d) => ({ relee: d.relee[0] + '0' + d.relee.slice(2), lumini: '00000' }));
-  }, [stare.sistem.curent]);
-
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
   const [reincarcari, setReincarcari] = useState(0);
   useEffect(() => {
@@ -397,21 +376,9 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       scrieJurnal(cmd === 'USA:DESCHIDE' ? 'Usa deschisa' : `Comanda ${cmd}`);
       return true;
     }
-    // live: lumina / releul nemontat pe placa -> il comutam doar pe ecran (demo)
-    const { relee, lumini, curent } = brutaRef.current.sistem;
-    const l = /^LUMINA:([A-Z]+):(ON|OFF)$/.exec(cmd);
-    const il = l ? CAMERE.indexOf(l[1].toLowerCase() as CameraId) : -1;
-    if (l && il >= 0 && !montat(lumini[il])) {
-      if (!curent || panaRef.current) return false;
-      setDemo((d) => ({ ...d, lumini: d.lumini.slice(0, il) + (l[2] === 'ON' ? '1' : '0') + d.lumini.slice(il + 1) }));
-      return true;
-    }
-    const r = /^RELEU:([1-5]):(ON|OFF)$/.exec(cmd);
-    const ir = r ? Number(r[1]) - 1 : -1;
-    if (r && !montat(relee[ir])) {
-      setDemo((d) => ({ ...d, relee: d.relee.slice(0, ir) + (r[2] === 'ON' ? '1' : '0') + d.relee.slice(ir + 1) }));
-      return true;
-    }
+    // live: totul prin backend (montat -> Arduino, nemontat -> starea tinuta de backend),
+    // iar starea noua vine inapoi pe WebSocket la toate ecranele
+    if (panaRef.current && cmd.startsWith('LUMINA:')) return false;
     return Boolean(await cerere('POST', 'comenzi', { comanda: cmd }, sesRef.current?.token));
   }, [scrieJurnal]);
 
