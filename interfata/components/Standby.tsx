@@ -9,7 +9,7 @@
 //    o alerta urgenta neconfirmata apare ca banda rosie pe ecranul minimal, cu lumina normala;
 //  - o atingere duce la interfata completa (PAUZA_MS), apoi ecranul minimal revine singur.
 // Pe telefon (prin Tailscale) se vede acelasi ecran; starea vine si fara PIN, din GET /health.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { adresaApi, peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { culoareCamera } from '@/lib/stare';
 import { CAMERE } from '@/lib/tipuri';
@@ -125,14 +125,22 @@ function ValoriStandby() {
   return (
     <div className="flex flex-wrap justify-center gap-2">
       {valori.map((x) => (
-        <span key={x.e} className={`flex items-baseline gap-2 border px-3 py-1.5 ${x.ok ? 'border-scris/15' : 'border-accent'}`}>
-          <span className="pixel text-[11px] text-estompat">{x.e}</span>
-          <b className={`cifre text-2xl leading-none ${x.ok ? 'text-scris' : 'text-accent'}`}>{x.v}</b>
+        <span key={x.e} className={`colt-pixel flex items-baseline gap-2.5 border-2 bg-panou px-4 py-2 ${x.ok ? 'border-scris/15' : 'border-accent'}`}>
+          <span className="pixel text-[12px] text-estompat">{x.e}</span>
+          <b className={`cifre text-[clamp(1.5rem,5vh,2.25rem)] leading-none ${x.ok ? 'text-scris' : 'text-accent'}`}>{x.v}</b>
         </span>
       ))}
     </div>
   );
 }
+
+// Ecranul pe baterie are mereu culorile temei intunecate (si cand interfata e pe tema deschisa): se
+// vede bine cu lumina display-ului redusa. Suprascriem si --color-* (Tailwind), nu doar --c-*: acelea
+// sunt calculate o data, pe <html>, si n-ar urma schimbarea de aici.
+const NOAPTE = Object.fromEntries(Object.entries({
+  fond: '#140d26', panou: '#21173d', scris: '#f1ecff', estompat: '#b9b0d6', primar: '#8b5cf6',
+  'pe-primar': '#ffffff', secundar: '#2dd4bf', ok: '#2dd4bf', atentie: '#fbbf24', accent: '#ff5d73',
+}).flatMap(([k, v]) => [[`--c-${k}`, v], [`--color-${k}`, v]])) as CSSProperties;
 
 /** Ecranul minimal pe baterie: valorile senzorilor, casa sub dom (domul scade cu bateria), procentul. */
 function EcranBaterie({ inceput, iesi, urgente }: { inceput: number; iesi: () => void; urgente: number }) {
@@ -141,7 +149,8 @@ function EcranBaterie({ inceput, iesi, urgente }: { inceput: number; iesi: () =>
   const b = stare.conectat ? stare.sistem.baterie : -1;
   return (
     <button type="button" onClick={iesi} aria-label="Pana de curent. Atingeti pentru interfata completa"
-      className="aparitie fixed inset-0 z-[35] flex cursor-pointer flex-col items-center justify-center gap-3 bg-[#07040f] px-6 pb-8 pt-12 text-center text-scris">
+      style={{ ...NOAPTE, background: 'radial-gradient(ellipse at 50% 55%, #2f1f57 0%, #1d1238 55%, #140d26 100%)' }}
+      className="aparitie fixed inset-0 z-[35] flex cursor-pointer flex-col items-center justify-center gap-3 px-6 pb-8 pt-10 text-center text-scris">
       <ValoriStandby />
       <div className="flex min-h-0 w-full flex-1 justify-center"><CasaSubDom pct={b} /></div>
       {b >= 0
