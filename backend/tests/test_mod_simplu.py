@@ -22,12 +22,12 @@ def test_implicit_oprit_si_fara_pin_nu_merge_nimic(c):
 
 def test_doar_adminul_il_porneste_si_doar_de_pe_ecranul_casei(m, c):
     assert c.post("/setari/mod", json={"mod_simplu": True}).status_code == 401
-    ion = m.antet(c, "1111")
+    ion = m.antet(c, "111111")
     assert c.post("/setari/mod", json={"mod_simplu": True}, headers=ion).status_code == 403
     with m.client(TELEFON) as telefon:
-        maria_tel = m.antet(telefon, "2222")
+        maria_tel = m.antet(telefon, "222222")
         assert telefon.post("/setari/mod", json={"mod_simplu": True}, headers=maria_tel).status_code == 403
-    maria = m.antet(c, "2222")
+    maria = m.antet(c, "222222")
     r = c.post("/setari/mod", json={"mod_simplu": True}, headers=maria)
     assert r.status_code == 200 and r.json() == {"mod_simplu": True}
     assert c.get("/setari/mod").json() == {"mod_simplu": True}
@@ -35,7 +35,7 @@ def test_doar_adminul_il_porneste_si_doar_de_pe_ecranul_casei(m, c):
 
 
 def test_in_mod_simplu_ecranul_foloseste_butoane_si_remindere_fara_pin(m, c):
-    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "2222"))
+    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "222222"))
     assert c.get("/remindere").status_code == 200
     assert c.post("/remindere", json=[]).status_code == 200
     assert c.post("/comenzi", json={"comanda": "RELEU:1:ON"}).status_code == 200
@@ -43,23 +43,23 @@ def test_in_mod_simplu_ecranul_foloseste_butoane_si_remindere_fara_pin(m, c):
 
 
 def test_in_mod_simplu_usa_si_apa_cer_in_continuare_pin(m, c):
-    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "2222"))
+    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "222222"))
     for cmd in ("USA:DESCHIDE", "RELEU:4:ON", "RELEU:3:OFF", "RELEU:2:CLIPESTE"):
         assert c.post("/comenzi", json={"comanda": cmd}).status_code == 403, cmd
     assert "USA:DESCHIDE" not in m.cititor.comenzi
     # cu PIN de locatar, ușa merge ca înainte
-    assert c.post("/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "1111")).status_code == 200
+    assert c.post("/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "111111")).status_code == 200
 
 
 def test_telefonul_nu_primeste_nimic_fara_pin_nici_in_mod_simplu(m, c):
-    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "2222"))
+    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "222222"))
     with m.client(TELEFON) as telefon:
         assert telefon.get("/remindere").status_code in (401, 403)
         assert telefon.post("/comenzi", json={"comanda": "RELEU:1:ON"}).status_code in (401, 403)
 
 
 def test_modul_ramane_dupa_repornire(m, c):
-    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "2222"))
+    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "222222"))
     assert m.db.mod_simplu() is True
 
 
@@ -68,5 +68,5 @@ def test_sunt_bine_fara_pin_doar_in_mod_simplu(m, c):
     alerte = c.get("/alerte", headers={"Authorization": f"Bearer {c.post('/auth/dispozitiv').json()['token']}"}).json()
     aid = alerte[0]["id"] if isinstance(alerte, list) else alerte["alerte"][0]["id"]
     assert c.post(f"/alerte/{aid}/confirma").status_code == 401           # modul simplu oprit
-    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "2222"))
+    c.post("/setari/mod", json={"mod_simplu": True}, headers=m.antet(c, "222222"))
     assert c.post(f"/alerte/{aid}/confirma").status_code == 200
