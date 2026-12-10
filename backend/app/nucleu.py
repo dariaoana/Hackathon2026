@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 
 from app.config import BACKEND_DIR, Setari
 from app.db import BazaDate
+from app.stick import PazaStick, Schimbare
 from app.systemd import notifica
 
 log = logging.getLogger("nucleu")
@@ -56,6 +57,28 @@ SCENARII_FARA_PIR_REAL = frozenset({"cadere", "demo"})
 # MUTA_CAMERE: câmpurile care rămân în camera în care sunt montate (ușa e la intrare)
 CAMPURI_FIXE = frozenset({"usa"})
 DURATA_SCENARIU_S = {"gaz": 60.0, "cadere": 75.0, "senzor": 30.0, "demo": 130.0, "normal": 0.0}
+PAZA_STICK_S = 2.0
+
+# Telefonul (prin Tailscale) vede starea casei, nu datele: doar mesajele de aici, cu doar aceste câmpuri.
+# Fețele, video-ul, înrolările și recunoașterea rămân pe ecranul din casă.
+MESAJE_TELEFON = {
+    "sistem": None, "config": None, "senzori": None, "stare_camera": None, "securitate": None,
+    "alerta": None, "alerta_rezolvata": None, "alerta_confirmata": None,
+    "raport_curent": None, "restart_pi": None,
+    "persoana": ("tip", "id", "nume", "camera"),          # fără avatar (poza)
+    "cartela": ("tip", "rezultat"),                        # ușa s-a deschis / nu; nu cine
+    "sonerie": ("tip", "camera", "timp"),                  # sună cineva; fără imagine
+    "prezenta_usa": ("tip", "camera", "timp"),
+}
+
+
+def pentru_telefon(mesaj: dict) -> dict | None:
+    """Mesajul, așa cum îl poate vedea telefonul; None = nu ajunge pe telefon."""
+    tip = mesaj.get("tip")
+    if tip not in MESAJE_TELEFON:
+        return None
+    campuri = MESAJE_TELEFON[tip]
+    return dict(mesaj) if campuri is None else {k: mesaj[k] for k in campuri if k in mesaj}
 
 
 def creeaza_motor(db: BazaDate):
@@ -69,15 +92,19 @@ class ClientWS:
     """Un display conectat: are coada lui, ca un client lent să nu-i încetinească pe ceilalți."""
 
     utilizator: object
+    telefon: bool = False
     coada: asyncio.Queue = field(default_factory=lambda: asyncio.Queue(maxsize=500))
 
 
 class Nucleu:
-    def __init__(self, setari: Setari, db: BazaDate, cititor, viziune, motor=None):
+    def __init__(self, setari: Setari, db: BazaDate, cititor, viziune, motor=None, paza: PazaStick | None = None):
         self.setari = setari
         self.db = db
         self.cititor = cititor
         self.viziune = viziune
+        # Cheia fizică: căutată înainte de motor, ca motorul să pornească direct cu profilurile persoanelor
+        self.paza = paza if paza is not None else PazaStick(db.seif, setari.secret_pi, setari.stick_cauta)
+        self.ultima_schimbare_stick: Schimbare | None = self.paza.verifica()
         self.motor = motor if motor is not None else creeaza_motor(db)
 
         self.clienti_ws: dict = {}  # WebSocket -> ClientWS
@@ -119,6 +146,7 @@ class Nucleu:
         self._sarcini = [
             asyncio.create_task(self._proceseaza_coada(), name="coada-arduino"),
             asyncio.create_task(self._tick(), name="tick"),
+            asyncio.create_task(self._pazeste_stick(), name="paza-stick"),
         ]
         camere_sim = [c for c in self.setari.camere_simulate if c in self.setari.camere]
         if camere_sim:
@@ -172,6 +200,41 @@ class Nucleu:
                     self.db.curata_citiri_vechi()
             except Exception:
                 log.exception("Eroare în tick")
+
+    # ------------------------------------------------------------ cheia fizică (stick-ul)
+
+    async def _pazeste_stick(self) -> None:
+        while True:
+            await asyncio.sleep(PAZA_STICK_S)
+            try:
+                schimbare = await asyncio.to_thread(self.paza.verifica)
+                if schimbare:
+                    await self.schimbare_stick(schimbare)
+            except Exception:
+                log.exception("Eroare la paza stick-ului")
+
+    async def schimbare_stick(self, schimbare: Schimbare) -> None:
+        self.ultima_schimbare_stick = schimbare
+        rezultat = {"introdus": "date deblocate", "scos": "date blocate",
+                    "gresit": f"refuzat ({schimbare.motiv})"}[schimbare.eveniment]
+        self.db.adauga_jurnal("cheie fizică", f"STICK {schimbare.eveniment.upper()}", rezultat)
+        if schimbare.eveniment != "gresit":
+            # numele și profilurile de risc apar (sau dispar) din motor și de pe ecran;
+            # fețele ajung din nou la viziune (sau sunt șterse din memoria ei)
+            self.locatari_schimbati()
+            self.in_fundal(self.sincronizeaza_fete())
+            await self._retrimite_persoane()
+        await self.difuzeaza(self.mesaj_securitate())
+
+    def mesaj_securitate(self) -> dict:
+        s = self.ultima_schimbare_stick
+        return {"tip": "securitate", "date_deblocate": self.db.deblocat,
+                "stick_gresit": bool(s and s.eveniment == "gresit" and not self.db.deblocat)}
+
+    async def _retrimite_persoane(self) -> None:
+        pozitii = self.motor.pozitii()
+        for pid in self._nume:
+            await self.difuzeaza(self.mesaj_persoana(pid, pozitii.get(pid)))
 
     # ------------------------------------------------------------ camere simulate
 
@@ -670,7 +733,7 @@ class Nucleu:
 
     def instantaneu(self) -> list[dict]:
         """Ce primește un display imediat ce se conectează."""
-        mesaje = [self.mesaj_sistem()]
+        mesaje = [self.mesaj_sistem(), self.mesaj_securitate()]
         if self.config_arduino:
             mesaje.append(self.config_arduino)
         pozitii = self.motor.pozitii()
@@ -685,19 +748,25 @@ class Nucleu:
             mesaje.append(self.camera_video)
         return mesaje
 
-    def inscrie_ws(self, ws, utilizator) -> ClientWS:
+    def inscrie_ws(self, ws, utilizator, telefon: bool = False) -> ClientWS:
         """Starea inițială și înscrierea se fac în același pas (fără await între ele),
         deci niciun mesaj nu se pierde și niciun mesaj vechi nu ajunge după unul nou."""
-        client = ClientWS(utilizator)
+        client = ClientWS(utilizator, telefon=telefon)
         for mesaj in self.instantaneu():
-            client.coada.put_nowait(mesaj)
+            mesaj = pentru_telefon(mesaj) if telefon else mesaj
+            if mesaj is not None:
+                client.coada.put_nowait(mesaj)
         self.clienti_ws[ws] = client
         return client
 
     async def difuzeaza(self, mesaj: dict) -> None:
+        telefon = pentru_telefon(mesaj)
         for ws, client in list(self.clienti_ws.items()):
+            de_trimis = telefon if client.telefon else mesaj
+            if de_trimis is None:
+                continue
             try:
-                client.coada.put_nowait(mesaj)
+                client.coada.put_nowait(de_trimis)
             except asyncio.QueueFull:
                 log.warning("Display prea lent; îl deconectez")
                 self.clienti_ws.pop(ws, None)

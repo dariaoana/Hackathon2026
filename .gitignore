@@ -5,6 +5,7 @@
 *.key
 *.pem
 *.crt
+*.cheie
 fete/
 poze/
 

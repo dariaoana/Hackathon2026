@@ -49,6 +49,37 @@ Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca tr
 
 Datele medicale cer PIN chiar și pe display. E pasul 5 din demo: necunoscutul e refuzat, iar încercarea apare în jurnal.
 
+### Telefonul (prin Tailscale): vede starea, apasă butoanele
+
+„Telefon” = orice cerere care NU e ecranul de pe Pi: altă adresă decât 127.0.0.1, sau 127.0.0.1 cu
+antet de proxy (`X-Forwarded-For`, `X-Forwarded-Host`, `Tailscale-User-Login`, puse de `tailscale serve`).
+Regula se aplică la fiecare cerere, indiferent de token: un token furat de pe ecran nu scoate date pe telefon.
+
+| Pe telefon | |
+|---|---|
+| `GET /health`, `GET /camere`, `GET /alerte`, `POST /alerte/{id}/confirma`, `POST /ajutor` | ✅ ca mai sus |
+| `POST /comenzi`, `/comenzi/releu`, `/comenzi/usa` (lumini, ușă, ventilator), `POST /demo/scenariu` | ✅ ca mai sus |
+| `GET /locatari` | ✅ doar `id`, `nume`, `rol`, `camera` (cine e acasă și unde) |
+| `GET /locatari/{id}`, `POST/DELETE /locatari...`, față, cartelă, `/remindere`, istoric, `/jurnal`, `/jurnal-acces`, video, avatar, clipuri, `/auth/fata`, diagnostic, watchdog, modul camerei | ❌ **403** `{"detail": "Pe telefon se vede doar starea casei ..."}` |
+| `POST /auth/dispozitiv` | ❌ 403 (înainte, prin `tailscale serve`, telefonul primea token de display fără PIN) |
+| WebSocket | doar `sistem`, `config`, `senzori`, `stare_camera`, `securitate`, `alerta*`, `raport_curent`, `restart_pi`; `persoana` fără `avatar`; `cartela` doar cu `rezultat`; `sonerie`/`prezenta_usa` fără imagine. Fără `identificare`, `necunoscut`, `camera_stare`, clipuri, înrolări. |
+
+Toate răspunsurile au `Cache-Control: no-store`: nimic nu rămâne salvat pe telefon.
+
+### Cheia fizică (stick-ul USB): fără ea, datele sunt blocate
+
+Toate datele personale sunt criptate pe Pi; se citesc doar cu stick-ul introdus (`docs/securitate.md`).
+Fără stick **siguranța merge**: alarmele, alertele noi, butoanele, PIN-ul, SOS-ul. Dar:
+
+- citirile de date personale (`GET /locatari/{id}`, `/remindere`, istoric, `/jurnal`, `/jurnal-acces`) și
+  modificările lor (`POST /locatari`, `POST /remindere`, ștergere, înrolare față) dau
+  **423** `{"detail": "Datele sunt criptate: introdu stick-ul cu cheia în Raspberry Pi", "cod": "date_blocate"}`
+  (423 cu `cod`, ca să nu fie confundat cu blocarea PIN-ului, care are `deblocare_in`);
+- `GET /locatari` merge, cu `"nume": "Locatar #3"`, `"categorii": []`, `"date_blocate": true`;
+- `GET /alerte` merge; alertele salvate au `"mesaj"` = textul de mai sus și `"date_blocate": true`
+  (alertele active vin oricum pe WebSocket, în clar, din memoria motorului);
+- `GET /health` are `"date_deblocate": true|false`.
+
 ---
 
 ## 2. Autentificare
@@ -94,7 +125,7 @@ Dacă primești pe WebSocket `cere_miscare_cap`, arată pe ecran „Întoarceți
 
 ### `GET /health` public
 ```json
-{"status": "ok", "arduino_conectat": true, "curent": 1, "viziune": true}
+{"status": "ok", "arduino_conectat": true, "curent": 1, "viziune": true, "date_deblocate": true}
 ```
 
 ### `GET /camere` public
@@ -230,7 +261,7 @@ Toate dau **503** dacă viziunea nu rulează.
 
 Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-ului de pe Pi (vezi „Pe scurt”). Când token-ul expiră: ceri altul și te reconectezi (după 1 s, 2 s, 4 s..., cel mult 10 s). Ce trimite clientul e ignorat.
 
-**La conectare** primești starea completă: `sistem`, `config` (dacă există), câte un `persoana` pentru fiecare locatar, câte un `senzori` și un `stare_camera` pentru fiecare cameră, alertele active, `camera_stare`. Apoi doar schimbări.
+**La conectare** primești starea completă: `sistem`, `securitate`, `config` (dacă există), câte un `persoana` pentru fiecare locatar, câte un `senzori` și un `stare_camera` pentru fiecare cameră, alertele active, `camera_stare`. Apoi doar schimbări.
 
 ### De la Arduino și motor
 
@@ -250,6 +281,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-
 {"tip": "restart_pi", "numar": 1, "mesaj": "Sistemul s-a blocat și a fost repornit automat."}
 {"tip": "cartela", "rezultat": "permis", "id": 1, "nume": "Ion"}
 {"tip": "cartela_inrolare", "stare": "asteapta"}
+{"tip": "securitate", "date_deblocate": false, "stick_gresit": false}
 ```
 
 | Mesaj | Ce faci |
@@ -265,6 +297,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-
 | `restart_pi` | Pi-ul s-a blocat și Arduino l-a repornit: arată `mesaj` pe display |
 | `cartela` | `rezultat`: `permis` („Bun venit, Ion”), `refuzat`, `blocat` (prea multe cartele greșite), `esuat` (ușa n-a răspuns). `nume` apare doar pentru o cartelă cunoscută |
 | `cartela_inrolare` | `stare`: `asteapta` („Apropiați cartela”) / `gata` |
+| `securitate` | la conectare și când stick-ul e introdus / scos. `date_deblocate: false` = arată un lacăt („Datele sunt criptate: introdu stick-ul”) și ascunde paginile cu date personale; butoanele rămân. `stick_gresit: true` = s-a băgat un stick care nu e al casei. După introducere vin din nou toate `persoana`, cu numele reale |
 
 ### De la cameră (viziune)
 

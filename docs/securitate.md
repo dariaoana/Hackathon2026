@@ -1,0 +1,116 @@
+# Securitatea datelor: cheia fizică, criptarea, telefonul
+
+> **Pentru:** toată echipa și prezentarea la juriu. Codul e în `backend/app/seif.py`, `backend/app/stick.py`,
+> `backend/app/db.py` și `backend/app/main.py`. Contractul pentru interfață: `docs/api.md`.
+
+## Pe scurt
+
+1. **Toate datele personale sunt criptate pe Raspberry Pi**: nume, profiluri de risc, vârste, date medicale,
+   contacte, fețe, citirile senzorilor, alertele, jurnalul de acces, penele de curent, reminderele (medicamente).
+2. **Cheia de citire stă pe un stick USB** (cheia fizică). Fără stick, nimeni (nici backend-ul) nu poate citi datele.
+3. **Fără stick, casa protejează mai departe**: alarmele de gaz / fum / CO, căderea, SOS-ul, luminile, ușa și
+   PIN-ul merg. Ce se întâmplă se scrie criptat și se poate citi când revine stick-ul.
+4. **Totul e local**: nicio cheie și nicio dată nu pleacă din casă. Nu există cloud.
+5. **Telefonul vede doar starea casei și poate apăsa butoane** (lumini, ușă, ventilator, SOS). Datele personale
+   se văd doar pe ecranul din casă.
+
+## Cum funcționează cheia fizică
+
+```
+  Raspberry Pi (card SD)                     Stick USB
+  ─────────────────────                      ─────────
+  CHEIE_PUBLICA  (doar criptează)            casa-sigura.cheie
+  SECRET_PI      (deschide fișierul stick)     = cheia PRIVATĂ a casei,
+  casa.db        (tot criptat)                   criptată cu SECRET_PI
+                                                 și legată de seria stick-ului
+```
+
+- Casa are o pereche de chei **X25519**. Cheia publică e pe Pi: cu ea backend-ul poate doar să **scrie**.
+  Cheia privată e doar pe stick: fără ea nu se poate **citi**.
+- Datele se criptează cu **AES-256-GCM**. Cheia de date e aleasă la întâmplare la fiecare pornire și la fiecare
+  scoatere a stick-ului, și se păstrează în baza de date „învelită” cu cheia publică (ECIES: X25519 + HKDF-SHA256
+  + AES-256-GCM).
+- Fiecare valoare e legată de locul ei (`locatari.date_medicale`, `alerte.mesaj`...): o valoare criptată mutată
+  în altă coloană nu se mai decriptează. Lanțul de hash-uri al jurnalului de acces se verifică peste textul în clar,
+  deci o intrare copiată peste alta se vede.
+- Fișierul de pe stick e criptat cu `SECRET_PI` (din `.env`-ul Pi-ului) și legat de **numărul de serie USB** al
+  stick-ului. Deci:
+
+| Cine are... | Poate citi datele? |
+|---|---|
+| doar cardul SD al Pi-ului (baza de date + `.env`) | ❌ lipsește cheia privată |
+| doar stick-ul | ❌ lipsește `SECRET_PI` |
+| fișierul copiat pe alt stick + cardul SD | ❌ altă serie |
+| Pi-ul cu stick-ul original | ✅ |
+
+- Backend-ul caută stick-ul la fiecare 2 secunde (Raspberry Pi OS îl montează în `/media/<utilizator>/<eticheta>/`).
+  Stick scos → cheile de citire sunt șterse din memorie imediat, ecranul arată lacătul, recunoașterea facială se
+  oprește (viziunea primește lista goală de fețe). Stick băgat → totul revine singur. Fiecare introducere,
+  scoatere sau stick greșit apare în jurnalul de acces.
+- Se mai păstrează în clar doar ce nu spune nimic despre persoană și trebuie căutat fără cheie: id-uri, timpi,
+  rolul (pentru drepturi), numele camerei pentru citiri, nivelul alertei și hash-urile PIN-urilor (Argon2) și
+  ale cartelelor (HMAC).
+- SQLite are `secure_delete`: ce se șterge (dreptul de a fi uitat) e suprascris pe disc.
+
+## Fără stick: ce merge și ce nu
+
+| Merge | Nu merge (423 „Datele sunt criptate”) |
+|---|---|
+| alarma de gaz / fum / CO (Arduino, local, oricum) | datele medicale, contactele |
+| alertele noi pe ecran și pe telefon, voce, ventilator | istoricul senzorilor |
+| SOS, lumini, ușa, ventilatorul, PIN-ul, cartela | jurnalul de acces, reminderele |
+| scrierea criptată a citirilor, alertelor, jurnalului | adăugarea / ștergerea persoanelor, înrolarea fețelor |
+| | recunoașterea facială (fețele nu se pot decripta) |
+
+Fără stick la pornire, motorul de reguli folosește **profilul general** pentru fiecare persoană (alarmele de
+cameră și căderea merg); profilurile personale (vârstnic, astm...) se încarcă imediat ce e băgat stick-ul.
+
+## Telefonul (prin Tailscale)
+
+Tailscale e un VPN între telefon și Pi: nu există porturi deschise în router. Pe lângă asta, backend-ul tratează
+orice cerere care nu vine direct de pe ecranul casei ca „telefon”, la fiecare cerere, indiferent de token:
+
+- **vede**: planul casei, temperaturile, gazul, alertele, cine e acasă și în ce cameră, starea ușii;
+- **poate**: aprinde / stinge lumini, deschide ușa, porni ventilatorul, confirma alerte, SOS;
+- **nu poate**: vedea date medicale, profiluri, vârste, contacte, istoric, jurnal, remindere, poze, video;
+  adăuga / șterge persoane; înrola fețe sau cartele;
+- tot ce primește are `Cache-Control: no-store` (nimic nu rămâne salvat pe telefon), iar pe WebSocket îi ajung
+  doar mesajele de stare (fără fețe, video, recunoaștere).
+
+Am reparat și o problemă: prin `tailscale serve`, cererile telefonului ajung la backend de la 127.0.0.1, iar
+`POST /auth/dispozitiv` (tokenul ecranului) verifica doar adresa. Acum verifică și antetele de proxy.
+
+## Instalarea pe Raspberry Pi
+
+```bash
+cd ~/casa/backend && source .venv/bin/activate
+python scripts/genereaza_chei.py                         # adaugă SECRET_PI în .env (o singură dată)
+lsblk                                                    # stick-ul: de ex. /media/fourtrace/CHEIE
+python scripts/creeaza_stick.py /media/fourtrace/CHEIE   # cheia casei + CHEIE_PUBLICA în .env
+python scripts/creeaza_stick.py /media/fourtrace/REZERVA --rezerva   # cu ambele stick-uri introduse
+sudo systemctl restart casa-backend
+```
+
+- Datele existente se criptează **singure** la prima pornire (nu trebuie stick-ul pentru asta). Datele vechi
+  criptate cu Fernet se mută la noul format dacă `FERNET_KEY` e încă în `.env`; după prima pornire, rândul
+  `FERNET_KEY` se poate șterge.
+- **Stick-ul de rezervă e obligatoriu.** Fără niciun stick, datele se pierd: nu există „ușă din spate”.
+- Pe laptop, fără stick adevărat: `python scripts/creeaza_stick.py data/stick_test --fara-serie` și în `.env`
+  `STICK_CAUTA=data/stick_test/casa-sigura.cheie`.
+
+## Limite (spuse onest)
+
+- Cât timp stick-ul e băgat, cheia e în memoria Pi-ului: cine are control complet asupra Pi-ului pornit (root)
+  poate citi datele. Stick-ul protejează Pi-ul oprit, furat sau cu cardul SD scos.
+- Telefonul vede pe ecran ce îi arătăm (starea casei); o captură de ecran nu se poate împiedica dintr-o pagină web.
+- Serviciul de viziune (`viziune/`): cu `FETE_LOCAL=1` (cum rulează acum pe Pi, după `deploy/README.md`) ține
+  fețele în `viziune/date/fete.enc`, cu o cheie de pe card, și ignoră lista backend-ului, deci stick-ul **nu** le
+  blochează. Cu `FETE_LOCAL=0`, fețele vin doar de la backend, stau doar în RAM și se blochează odată cu stick-ul.
+
+## De făcut în alte părți
+
+| Cine | Ce |
+|---|---|
+| Ana (`interfata/`) | mesajul `securitate` pe WebSocket → lacăt pe ecran; răspunsul 423 cu `cod: "date_blocate"` și 403 pe telefon → mesaj clar, nu pagină goală; pe telefon, ascunse paginile Persoane (detalii), Jurnal, Remindere, camera |
+| Sebi (`viziune/`) | pe Pi `FETE_LOCAL=0` (fețele vin de la backend, doar în RAM) și ștergerea `viziune/date/fete.enc`; înrolarea fețelor prin backend (`POST /locatari/{id}/fata`) |
+| Paul (`arduino/`) | nimic obligatoriu: EEPROM-ul are doar jurnalul de curent (fără date personale); pagina ESP are parolă |

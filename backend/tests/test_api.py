@@ -8,17 +8,16 @@ import logging
 import time
 
 import pytest
-from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from jose import jwt
 from starlette.websockets import WebSocketDisconnect
 
 from app.config import incarca_setari
-from app.criptare import Criptor
 from app.db import BazaDate
 from app.main import FaraTokenInLoguri, creeaza_app
 from app.nucleu import FARA_ACK
 from app.serial_arduino import Statistici
+from tests import chei
 from tests.ajutoare import asteapta
 
 LOCAL = ("127.0.0.1", 50000)
@@ -75,10 +74,11 @@ class ViziuneFalsa:
 
 
 class Mediu:
-    def __init__(self, **setari):
+    def __init__(self, deblocat: bool = True, **setari):
         # setările de demo din .env-ul Pi-ului (camere simulate / mutate) nu intră în teste
         self.setari = dataclasses.replace(incarca_setari(), **{"camere_simulate": (), "muta_camere": {}, **setari})
-        self.db = BazaDate(":memory:", Criptor(Fernet.generate_key()), secret_pin="test")
+        # deblocat = stick-ul cu cheia e în Pi
+        self.db = BazaDate(":memory:", chei.seif(deblocat), secret_pin="test")
         self.ion = self.db.adauga_locatar("Ion", "locatar", pin="1111", categorii=["varstnic"], varsta=78,
                                           date_medicale={"afectiuni": ["diabet"]})
         self.maria = self.db.adauga_locatar("Maria", "admin", pin="2222")
@@ -746,3 +746,101 @@ def test_cors_doar_pentru_adresele_din_env():
         assert ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
         rau = c.options("/api/auth/pin", headers={"Origin": "http://evil.example", "Access-Control-Request-Method": "POST"})
         assert rau.headers.get("access-control-allow-origin") is None
+
+
+# ---------------------------------------------------------------- telefonul: vede starea, apasă butoane
+
+PROXY = {"X-Forwarded-For": "100.64.0.7"}   # tailscale serve: cererea vine de la 127.0.0.1, prin proxy
+
+
+def test_telefonul_nu_primeste_token_de_display_prin_tailscale(c):
+    assert c.post("/api/auth/dispozitiv", headers=PROXY).status_code == 403
+    assert c.post("/api/auth/dispozitiv", headers={"Tailscale-User-Login": "ion@exemplu"}).status_code == 403
+
+
+def test_telefonul_apasa_butoanele(m):
+    with m.client(TELEFON) as c:
+        ion = m.antet(c, "1111")
+        for comanda in ("LUMINA:BAIE:ON", "USA:DESCHIDE", "RELEU:1:ON"):
+            assert c.post("/api/comenzi", json={"comanda": comanda}, headers=ion).status_code == 200
+        assert c.post("/api/comenzi/usa", headers=ion).status_code == 200
+        assert c.get("/api/alerte", headers=ion).status_code == 200
+        assert c.get("/api/camere", headers=ion).status_code == 200
+        assert c.post("/api/ajutor", json={}, headers=ion).status_code == 200
+
+
+def test_telefonul_nu_vede_datele_personale(m):
+    with m.client(TELEFON) as c:
+        ion, maria = m.antet(c, "1111"), m.antet(c, "2222")
+        lista = c.get("/api/locatari", headers=maria).json()
+        assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista)   # fără afecțiuni, vârstă
+        for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/remindere", ion), ("/api/jurnal", maria),
+                            ("/api/jurnal-acces", maria), ("/api/camere/bucatarie/istoric", ion),
+                            (f"/api/avatar/{m.ion}", ion), ("/api/video/usa", ion), ("/api/clipuri", ion),
+                            ("/api/diagnostic/serial", maria)):
+            r = c.get(cale, headers=antet)
+            assert r.status_code == 403, cale
+            assert "ecranul din casă" in r.json()["detail"]
+        assert c.post("/api/remindere", json=[], headers=ion).status_code == 403
+        assert c.post("/api/locatari", json={"nume": "X", "rol": "locatar"}, headers=maria).status_code == 403
+        assert c.post(f"/api/locatari/{m.ion}/sterge", headers=maria).status_code == 403
+        assert c.get("/api/remindere", headers=ion).headers["cache-control"] == "no-store"
+    with m.client(LOCAL) as c:                         # pe ecranul din casă: totul, ca înainte
+        assert c.get(f"/api/locatari/{m.ion}", headers=m.antet(c, "1111")).json()["date_medicale"]
+
+
+def test_websocket_pe_telefon_fara_fete_si_video(m):
+    with m.client(TELEFON) as c:
+        with c.websocket_connect(f"/api/ws?token={m.token(c, '1111')}") as ws:
+            assert ws.receive_json()["tip"] == "sistem"
+            assert ws.receive_json() == {"tip": "securitate", "date_deblocate": True, "stick_gresit": False}
+            c.portal.call(m.nucleu.eveniment_viziune, {"tip": "identificare", "id": m.ion, "nume": "Ion",
+                                                       "viu": True, "camera": "hol", "avatar": "/avatar/1"})
+            c.portal.call(m.nucleu.eveniment_viziune, {"tip": "camera_stare", "activa": True})
+            m.injecteaza(c, citire("bucatarie"))
+            primite = []
+            x = {}
+            while x.get("tip") != "senzori":
+                x = ws.receive_json()
+                primite.append(x)
+    tipuri = {p["tip"] for p in primite}
+    assert not tipuri & {"identificare", "camera_stare"}
+    assert all("avatar" not in p for p in primite)
+
+
+# ---------------------------------------------------------------- fără stick: siguranța merge, datele sunt blocate
+
+def test_fara_stick_butoanele_merg_datele_nu():
+    m = Mediu(deblocat=False)
+    with m.client(LOCAL) as c:
+        assert c.get("/api/health").json()["date_deblocate"] is False
+        ion, maria = m.antet(c, "1111"), m.antet(c, "2222")              # PIN-ul merge fără stick
+        assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
+        assert c.post("/api/comenzi/usa", headers=ion).status_code == 200
+        r = c.get("/api/remindere", headers=ion)
+        assert r.status_code == 423 and r.json()["cod"] == "date_blocate"
+        assert c.get(f"/api/locatari/{m.ion}", headers=ion).status_code == 423
+        assert c.get("/api/jurnal", headers=maria).status_code == 423
+        assert c.post("/api/remindere", json=[], headers=ion).status_code == 423   # nu suprascrie orbește
+        assert c.post("/api/locatari", json={"nume": "X", "rol": "locatar"}, headers=maria).status_code == 423
+        nume = {l["nume"] for l in c.get("/api/locatari", headers=maria).json()}
+        assert nume == {f"Locatar #{m.ion}", f"Locatar #{m.maria}", f"Locatar #{m.vizitator}"}
+        # alarma de gaz merge și fără stick
+        m.injecteaza(c, citire("bucatarie", gaz=900))
+        assert asteapta(lambda: any(a["regula"] == "gaz" for a in m.nucleu.motor.alerte_active()) or
+                        any("gaz" in str(a.get("mesaj", "")).lower() for a in m.nucleu.motor.alerte_active()))
+
+
+def test_stick_introdus_deblocheaza_si_anunta_ecranul():
+    from app.stick import Schimbare
+    m = Mediu(deblocat=False)
+    with m.client(LOCAL) as c:
+        with c.websocket_connect("/api/ws") as ws:
+            asteapta_ws(ws, lambda x: x["tip"] == "securitate" and x["date_deblocate"] is False)
+            m.db.seif.deblocheaza(chei.PRIVATA)
+            c.portal.call(m.nucleu.schimbare_stick, Schimbare("introdus"))
+            asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == m.ion and x["nume"] == "Ion")
+            asteapta_ws(ws, lambda x: x["tip"] == "securitate" and x["date_deblocate"] is True)
+        assert c.get("/api/remindere", headers=m.antet(c, "1111")).status_code == 200
+        intrari = c.get("/api/jurnal-acces", headers=m.antet(c, "2222")).json()["intrari"]
+        assert any(i["actiune"] == "STICK INTRODUS" for i in intrari)

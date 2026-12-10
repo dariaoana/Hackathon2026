@@ -2,9 +2,9 @@ import sqlite3
 import time
 
 import pytest
-from cryptography.fernet import Fernet
 
-from app.criptare import Criptor, EroareCriptare
+from app.seif import DateBlocate, EroareCriptare, Seif, genereaza_pereche
+from tests import chei
 from app.db import BazaDate, EroareDate
 
 MEDICAL = {"afectiuni": ["diabet"], "medicatie": ["metformin"]}
@@ -12,13 +12,8 @@ CONTACT = {"nume": "Maria", "telefon": "+40700000000"}
 
 
 @pytest.fixture
-def cheie():
-    return Fernet.generate_key()
-
-
-@pytest.fixture
-def db(tmp_path, cheie):
-    baza = BazaDate(tmp_path / "casa.db", Criptor(cheie), secret_pin="secret-test")
+def db(tmp_path):
+    baza = BazaDate(tmp_path / "casa.db", chei.seif(), secret_pin="secret-test")
     yield baza
     baza.inchide()
 
@@ -59,8 +54,14 @@ def test_datele_se_decripteaza_doar_la_cerere(db):
 def test_cheie_gresita_nu_decripteaza(db, tmp_path):
     adauga_ion(db)
     db.inchide()
-    furata = BazaDate(tmp_path / "casa.db", Criptor(Fernet.generate_key()), secret_pin="secret-test")
-    with pytest.raises(EroareCriptare):
+    # alt stick (cheia altei case) nu deschide seiful
+    _, alta_publica = genereaza_pereche()
+    alta_privata, _ = genereaza_pereche()
+    with pytest.raises(Exception):
+        chei.seif(deblocat=False).deblocheaza(alta_privata)
+    # fără stick: baza furată (fișierul + cheia publică) nu se poate citi
+    furata = BazaDate(tmp_path / "casa.db", chei.seif(deblocat=False), secret_pin="secret-test")
+    with pytest.raises(DateBlocate):
         furata.locatar(1, cu_date_sensibile=True)
     furata.inchide()
 
