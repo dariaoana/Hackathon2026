@@ -10,7 +10,9 @@ Fiecare tip e tinut separat pe perioade (zi / noapte), cu revenire la toate
 datele daca perioada are prea putine observatii.
 
 Pragul adaptiv = cuantila 95% a duratelor obisnuite x factor (1.5), dar:
-  - nu e folosit inainte de `min_esantioane` observatii;
+  - nu e folosit inainte de `min_esantioane` observatii; de acolo trece TREPTAT de la
+    pragul din profil la cel invatat: pondere = n / esantioane_plin (1.0 de la
+    `esantioane_plin` observatii in sus), deci fara salt brusc;
   - ramane intre `min_frac` x si `max_frac` x pragul din profil (siguranta nu poate
     fi „invatata” pana la disparitie, iar profilul ramane reperul medical);
   - episoadele care au declansat o alerta NECONFIRMATA nu se invata (altfel o
@@ -39,11 +41,13 @@ def cuantila(valori: List[float], q: float) -> float:
 
 
 class PraguriAdaptive:
-    def __init__(self, memorie: int = 60, min_esantioane: int = 10,
+    def __init__(self, memorie: int = 60, min_esantioane: int = 5,
                  cuantila_: float = 0.95, factor: float = 1.5,
-                 min_frac: float = 0.5, max_frac: float = 1.5):
+                 min_frac: float = 0.5, max_frac: float = 1.5,
+                 esantioane_plin: int = 15):
         self.memorie = memorie
         self.min_esantioane = min_esantioane
+        self.esantioane_plin = max(esantioane_plin, min_esantioane)
         self.cuantila = cuantila_
         self.factor = factor
         self.min_frac = min_frac
@@ -59,6 +63,13 @@ class PraguriAdaptive:
             return
         d = self._date.setdefault((int(pid), tip, perioada), deque(maxlen=self.memorie))
         d.append(float(durata_s))
+
+    def pondere(self, pid: int, tip: str, perioada: str) -> float:
+        """Cat din pragul invatat se foloseste: 0 (nimic) ... 1 (complet)."""
+        e = self._esantioane(int(pid), tip, perioada)
+        if e is None:
+            return 0.0
+        return min(1.0, len(e) / self.esantioane_plin)
 
     def _esantioane(self, pid: int, tip: str, perioada: str) -> Optional[List[float]]:
         proprii = self._date.get((pid, tip, perioada))
@@ -84,8 +95,9 @@ class PraguriAdaptive:
         obisnuit = self.obisnuit_s(pid, tip, perioada)
         if obisnuit is None:
             return baza_s
-        brut = obisnuit * self.factor
-        return max(self.min_frac * baza_s, min(self.max_frac * baza_s, brut))
+        tinta = max(self.min_frac * baza_s, min(self.max_frac * baza_s, obisnuit * self.factor))
+        w = self.pondere(pid, tip, perioada)
+        return baza_s + w * (tinta - baza_s)
 
     def sterge(self, pid: int) -> None:
         """Dreptul de a fi uitat: sterge tot ce s-a invatat despre persoana."""
@@ -103,6 +115,7 @@ class PraguriAdaptive:
                         "observatii": len(d),
                         "obisnuit_s": round(cuantila(list(d), self.cuantila), 1),
                         "activ": len(d) >= self.min_esantioane,
+                        "pondere": round(self.pondere(int(pid), tip, per), 2),
                     }
         return rez
 
