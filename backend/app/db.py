@@ -34,6 +34,9 @@ log = logging.getLogger(__name__)
 ROLURI = ("admin", "locatar", "vizitator")
 NIVELURI = ("info", "atentie", "urgenta")
 HASH_ZERO = "0" * 64
+# Cont tehnic: ține o cartelă „de casă”. Deschide ușa, dar nu apare în lista de persoane,
+# pe planul casei și nu e luat în seamă de reguli (nu e „cineva care se mișcă prin casă”).
+CONT_TEHNIC = "cont_tehnic"
 MESAJ_BLOCAT = "Detalii criptate: introdu stick-ul cu cheia în Raspberry Pi"
 
 SCHEMA = """
@@ -375,15 +378,16 @@ class BazaDate:
                 "categorii": self._d(r["categorii"], "locatari.categorii") or [],
                 "varsta": self._d(r["varsta"], "locatari.varsta")}
 
-    def lista_locatari(self) -> list[dict]:
-        """Fără date sensibile."""
+    def lista_locatari(self, cu_tehnice: bool = False) -> list[dict]:
+        """Fără date sensibile. Conturile tehnice (cartela de casă) nu apar, dacă nu se cer."""
         randuri = self._exec(
             """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta,
                       EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata,
                       EXISTS(SELECT 1 FROM cartele c WHERE c.locatar_id = l.id) AS are_cartela
                FROM locatari l ORDER BY l.id"""
         ).fetchall()
-        return [self._locatar_public(r) for r in randuri]
+        lista = [self._locatar_public(r) for r in randuri]
+        return lista if cu_tehnice else [l for l in lista if CONT_TEHNIC not in l["categorii"]]
 
     def locatar(self, locatar_id: int, cu_date_sensibile: bool = False) -> dict | None:
         r = self._exec(
