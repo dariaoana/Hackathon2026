@@ -30,7 +30,7 @@ function AmprentaTelefon({ l, onGata }: { l: Locatar; onGata: () => void }) {
       const d = r ? await r.json().catch(() => ({})) : {};
       if (!r || !r.ok) { setEroare(String(d.detail ?? 'Merge doar pe ecranul casei (Raspberry Pi).')); return; }
       const tinta = d.url ?? `${window.location.origin}/usa/?cod=${d.cod}`;
-      setQr({ svg: await QRCode.toString(tinta, { type: 'svg', margin: 1, color: { dark: '#264653', light: '#ffffff' } }), url: d.url, cod: d.cod });
+      setQr({ svg: await QRCode.toString(tinta, { type: 'svg', margin: 1, color: { dark: '#17122b', light: '#ffffff' } }), url: d.url, cod: d.cod });
       void incarcaChei();
     })();
     const t = setInterval(() => setRamas((x) => Math.max(0, x - 1)), 1000);

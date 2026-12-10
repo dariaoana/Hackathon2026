@@ -135,7 +135,7 @@ export function Deblocare() {
           <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-2xl text-sm text-estompat [@media(max-height:540px)]:min-h-12">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
           <button type="button" onClick={() => void verifica(pin)} disabled={pin.length !== 6 || verific}
-            className="min-h-14 rounded-2xl bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] text-sm font-semibold text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_8px_18px_-8px_var(--c-primar)] disabled:opacity-30 disabled:shadow-none [@media(max-height:540px)]:min-h-12">
+            className="min-h-14 rounded-2xl bg-primar text-sm font-semibold text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-primar)_55%,#000)] disabled:opacity-30 disabled:shadow-none [@media(max-height:540px)]:min-h-12">
             {verific ? '...' : 'OK'}
           </button>
         </div>

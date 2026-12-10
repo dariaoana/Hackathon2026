@@ -84,7 +84,7 @@ function EcranBaterie({ inceput, iesi, urgente }: { inceput: number; iesi: () =>
   const b = stare.conectat ? stare.sistem.baterie : -1;
   return (
     <button type="button" onClick={iesi} aria-label="Pana de curent. Atingeti pentru interfata completa"
-      className="aparitie fixed inset-0 z-[35] flex cursor-pointer flex-col items-center justify-center gap-5 bg-[#050707] px-6 text-center text-scris">
+      className="aparitie fixed inset-0 z-[35] flex cursor-pointer flex-col items-center justify-center gap-5 bg-[#07040f] px-6 text-center text-scris">
       <Baterie pct={b} />
       {b >= 0
         ? <span className="cifre text-[clamp(4rem,19vh,8.5rem)] leading-none" aria-label={`Baterie ${b} la suta`}>{b}%</span>
