@@ -11,6 +11,7 @@ import { useTema } from '@/lib/tema';
 import Logo from './Logo';
 import { Ecran } from './Ecran';
 import { btnPrimar, btnSecundar } from './ui';
+import type { Sesiune } from '@/lib/tipuri';
 
 const I = ({ d }: { d: ReactNode }) => (
   <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
@@ -33,8 +34,17 @@ export const PAGINA_ADMIN = {
 
 export type Pagina = (typeof PAGINI)[number];
 
-export function paginiPentru(rol: string | undefined): Pagina[] {
-  return rol === 'admin' ? [...PAGINI, PAGINA_ADMIN] : PAGINI;
+/** Persoane si Jurnal: doar adminul si locatarul fara dizabilitati. */
+export function vedePersoaneSiJurnal(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined): boolean {
+  return s?.rol === 'admin' || (s?.rol === 'locatar' && !s.accesRedus);
+}
+
+/** Taburile din dock pentru sesiunea curenta (fara PIN: toate, paginile cer PIN-ul). */
+export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined): Pagina[] {
+  if (!s) return PAGINI;
+  if (s.rol === 'admin') return [...PAGINI, PAGINA_ADMIN];
+  if (vedePersoaneSiJurnal(s)) return PAGINI;
+  return PAGINI.filter((p) => p.href !== '/persoane' && p.href !== '/jurnal');
 }
 
 /** Indexul paginii curente in dock (-1 = pagina care nu e in dock, ex. /usa). */
@@ -97,10 +107,10 @@ export function Antet() {
         <button
           type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onClick={atingere}
           className="flex min-h-11 shrink-0 items-center gap-2 rounded-full pl-0.5 pr-1 select-none active:scale-95"
-          aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Casa Sigura (apasare lunga: demo)'}
+          aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Veghe (apasare lunga: demo)'}
         >
           <Logo className="h-9 w-9" />
-          <span className="ascunde-marit hidden text-[17px] font-semibold tracking-[-0.03em] sm:inline">Casa Sigura</span>
+          <span className="ascunde-marit hidden text-[17px] font-semibold tracking-[-0.03em] sm:inline">Veghe</span>
         </button>
 
         <div className="ml-auto flex min-w-0 items-center justify-end gap-1 sm:gap-2">
@@ -181,7 +191,7 @@ export function Antet() {
 export function Dock() {
   const { stare, remindere, acum, sesiune } = useCasa();
   const cale = usePathname();
-  const pagini = paginiPentru(sesiune?.rol);
+  const pagini = paginiPentru(sesiune);
   const activ = indexPagina(cale, pagini);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const { marime } = useTema();

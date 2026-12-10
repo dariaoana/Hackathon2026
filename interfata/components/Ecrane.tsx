@@ -281,7 +281,7 @@ const DALTONISM: { id: Acces['daltonism']; nume: string }[] = [
 function ButonReset({ dupa }: { dupa?: () => void }) {
   const { reseteaza } = useTema();
   return (
-    <button type="button" onClick={() => { reseteaza(); setVoce(true); dupa?.(); }} className={`${btnSecundar} mt-4 w-full`}>
+    <button type="button" onClick={() => { reseteaza(); setVoce(false); dupa?.(); }} className={`${btnSecundar} mt-4 w-full`}>
       Reseteaza setarile
     </button>
   );
@@ -373,8 +373,11 @@ export function Setari() {
           <button type="button" onClick={() => setLuminozitate(1)} className="mt-1 text-xs font-semibold text-primar">Revino la 100%</button>
         )}
 
-        <label className="mt-4 flex min-h-12 items-center justify-between border-t border-scris/[.08] pt-3">
-          <span className="text-sm font-medium">Citire cu voce</span>
+        <label className="mt-4 flex min-h-12 items-center justify-between gap-3 border-t border-scris/[.08] pt-3">
+          <span>
+            <span className="block text-sm font-medium">Narator</span>
+            <span className="block text-[11px] text-estompat">Citeste cu voce alertele si mesajele de pe ecran.</span>
+          </span>
           <input type="checkbox" className="h-6 w-6 accent-[var(--c-primar)]" checked={voce} onChange={(e) => { setVoce(e.target.checked); setV(e.target.checked); }} />
         </label>
         {(stare.sursa === 'simulator' || stare.conectat) && (

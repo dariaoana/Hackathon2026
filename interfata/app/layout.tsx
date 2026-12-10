@@ -12,8 +12,8 @@ const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin']
 const lizibil = Atkinson_Hyperlegible({ variable: '--font-lizibil', subsets: ['latin', 'latin-ext'], weight: ['400', '700'], preload: false });
 
 export const metadata: Metadata = {
-  title: { default: 'Casa Sigura', template: '%s | Casa Sigura' },
-  description: 'Panoul casei: starea camerelor, alerte, remindere, sonerie',
+  title: { default: 'Veghe', template: '%s | Veghe' },
+  description: 'Veghe, panoul casei: starea camerelor, alerte, remindere, sonerie',
   // fara oferta Google Translate: bara ei acoperea butoanele SOS / Deblocheaza
   other: { google: 'notranslate' },
 };

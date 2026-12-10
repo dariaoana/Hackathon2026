@@ -130,7 +130,7 @@ const LOCATARI_DEMO: Locatar[] = [
   { id: 1, nume: 'Maria', varsta: 45, rol: 'admin', categorii: [], contact: 'Andrei – 0733 000 000', fata: true },
 ];
 const CONTURI_DEMO: Record<string, Sesiune> = {
-  '123456': { rol: 'locatar', nume: 'Ion', id: 3 },
+  '123456': { rol: 'locatar', nume: 'Ion', id: 3, accesRedus: true },   // mobilitate redusa
   '000000': { rol: 'admin', nume: 'Maria', id: 1 },
   '111111': { rol: 'vizitator', nume: 'Vizitator' },
 };
@@ -297,7 +297,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (!live || !sesiune?.token) return;
     void cerere('GET', 'remindere', undefined, sesiune.token).then((r) => Array.isArray(r) && setRemindere(r));
     void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
-    if (sesiune.rol === 'admin') void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
+    if (sesiune.rol === 'admin' || (sesiune.rol === 'locatar' && !sesiune.accesRedus)) void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
   }, [live, sesiune, reincarcari]);
 
   // blocare automata dupa 2 minute fara atingere
@@ -333,7 +333,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       if (!r.ok) return 'indisponibil';          // ex. 404: backend-ul nu are inca ruta
       const d = await r.json();
       if (!d?.token) return 'indisponibil';
-      setSesiune({ rol: d.rol, nume: d.nume, id: d.id, token: d.token });
+      setSesiune({ rol: d.rol, nume: d.nume, id: d.id, token: d.token, accesRedus: d.acces_redus === true });
       return 'ok';
     } catch {
       return 'indisponibil';                     // backend-ul nu raspunde
@@ -343,7 +343,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const deblocheazaCuAmprenta = useCallback(async () => {
     const r = await conecteazaCuAmprenta();
     if (!r.ok) return { rezultat: (r.blocat ? 'blocat' : 'gresit') as RezultatPin, mesaj: r.mesaj };
-    setSesiune({ rol: r.rol as Sesiune['rol'], nume: r.nume, id: r.id ?? undefined, token: r.token });
+    setSesiune({ rol: r.rol as Sesiune['rol'], nume: r.nume, id: r.id ?? undefined, token: r.token, accesRedus: r.accesRedus });
     return { rezultat: 'ok' as RezultatPin };
   }, []);
 

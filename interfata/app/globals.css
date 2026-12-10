@@ -3,9 +3,10 @@
 /* ------------------------------------------------------------------------------------------
    TEMELE (coolors.co):
      luminoasa  : 264653 · 2a9d8f · e9c46a · f4a261 · e76f51  (+ fundal crem foarte deschis)
-     intunecata : 0d1b2a · 1b263b · 415a77 · 778da9 · e0e1dd
-   Culorile de stare (in regula / atentie / alerta) sunt aceleasi in ambele teme, ca sensul
-   lor sa nu se schimbe: 2a9d8f verde-turcoaz, e9c46a galben, e76f51 corai.
+     intunecata : 111614 · 18201e · 1e2826 · 9ba8a3 · ece6da  ("noapte calda": verde-grafit cu
+                  text crem, perechea temei luminoase; nu albastru rece)
+   Culorile de stare (in regula / atentie / alerta) au acelasi sens in ambele teme:
+   turcoaz, galben, corai (in tema intunecata doar putin mai deschise, ca sa se citeasca).
    Componentele folosesc DOAR numele de mai jos (bg-panou, text-scris, bg-ok...).
    ------------------------------------------------------------------------------------------ */
 :root {
@@ -33,22 +34,22 @@
   color-scheme: light;
 }
 html.dark {
-  --c-fond: #0d1b2a;
-  --c-fond-2: #13263a;
-  --c-panou: #1b263b;
-  --c-scris: #e0e1dd;
-  --c-estompat: #8fa1bd;        /* 778da9, putin mai deschis pentru lizibilitate */
-  --c-primar: #2a9d8f;
+  --c-fond: #111614;            /* grafit cu o tenta verde, nu negru-albastru */
+  --c-fond-2: #142220;          /* spre turcoaz inchis: gradientul de fundal */
+  --c-panou: #1b2321;           /* cartonasele, cu putin peste fond */
+  --c-scris: #ece6da;           /* crem, ca fondul temei luminoase */
+  --c-estompat: #9ba8a3;
+  --c-primar: #34a597;
   --c-pe-primar: #ffffff;
-  --c-ok: #3fb3a3;              /* 2a9d8f, putin mai deschis pe fundal inchis */
-  --c-atentie: #e9c46a;
-  --c-atentie-scris: #e9c46a;
-  --c-pe-atentie: #264653;
-  --c-secundar: #f4a261;
-  --c-accent: #e76f51;
+  --c-ok: #4dbba9;
+  --c-atentie: #e6c46f;
+  --c-atentie-scris: #e6c46f;
+  --c-pe-atentie: #1b2321;
+  --c-secundar: #eda46b;
+  --c-accent: #ec7a5e;
   --c-umbra: 0 0 0;
-  --c-grila: 224 225 221;
-  --lumina-sus: rgb(255 255 255 / .07);
+  --c-grila: 236 230 218;
+  --lumina-sus: rgb(255 248 235 / .06);
   --umbra-pastila: inset 0 1px 0 var(--lumina-sus), inset 0 -1px 0 rgb(0 0 0 / .35),
     0 1px 2px rgb(0 0 0 / .45), 0 10px 24px -12px rgb(0 0 0 / .8);
   --umbra-card: inset 0 1px 0 var(--lumina-sus), 0 1px 2px rgb(0 0 0 / .3), 0 22px 44px -26px rgb(0 0 0 / .85);
@@ -138,17 +139,34 @@ html[data-marit] .ascunde-marit { display: none; }
 @media (max-width: 1100px) { html[data-marit] .coloana-marit { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px)  { html[data-marit] .coloana-telefon-marit { grid-template-columns: minmax(0, 1fr); } }
 
-/* Fundal placut, static (fara animatii mari: ieftin pe Raspberry Pi): lumini colorate + o grila de puncte fina */
+/* Fundal placut, static (fara animatii mari: ieftin pe Raspberry Pi): un gradient diagonal fin,
+   trei "lumini" colorate in colturi (in procente de ecran: se vad si pe display-ul de 800x480),
+   o grila de puncte fina si o linie de culoare sus (accentul paginii). */
 body {
+  --lumina-1: color-mix(in srgb, var(--c-primar) 20%, transparent);
+  --lumina-2: color-mix(in srgb, var(--c-secundar) 18%, transparent);
+  --lumina-3: color-mix(in srgb, var(--c-atentie) 14%, transparent);
   background:
-    radial-gradient(circle at 1px 1px, rgb(var(--c-grila) / .07) 1px, transparent 0) 0 0 / 22px 22px,
-    radial-gradient(60rem 40rem at 10% -10%, color-mix(in srgb, var(--c-primar) 14%, transparent), transparent 60%),
-    radial-gradient(50rem 35rem at 110% 10%, color-mix(in srgb, var(--c-secundar) 16%, transparent), transparent 60%),
-    radial-gradient(45rem 35rem at 50% 120%, color-mix(in srgb, var(--c-atentie) 12%, transparent), transparent 60%),
-    linear-gradient(160deg, var(--c-fond), var(--c-fond-2));
+    radial-gradient(circle at 1px 1px, rgb(var(--c-grila) / .06) 1px, transparent 0) 0 0 / 22px 22px,
+    radial-gradient(70vmax 55vmax at -5% -10%, var(--lumina-1), transparent 62%),
+    radial-gradient(55vmax 45vmax at 108% 18%, var(--lumina-2), transparent 60%),
+    radial-gradient(60vmax 40vmax at 40% 115%, var(--lumina-3), transparent 62%),
+    linear-gradient(155deg, var(--c-fond) 0%, var(--c-fond) 35%, var(--c-fond-2) 100%);
   background-attachment: fixed;
   transition: background-color .3s ease, color .3s ease;
 }
+html.dark body {
+  --lumina-1: color-mix(in srgb, var(--c-primar) 17%, transparent);
+  --lumina-2: color-mix(in srgb, var(--c-secundar) 9%, transparent);
+  --lumina-3: color-mix(in srgb, var(--c-primar) 8%, transparent);
+}
+/* accentul de sus: o linie subtire turcoaz -> galben -> corai, ca pe logo */
+body::before {
+  content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 50; pointer-events: none;
+  background: linear-gradient(90deg, var(--c-primar), var(--c-atentie) 55%, var(--c-accent));
+  opacity: .75;
+}
+html[data-contrast] body::before { display: none; }
 
 /* ------------------------------------------------------------------ animatii (transform/opacity) */
 @keyframes aparitie { from { opacity: 0 } to { opacity: 1 } }
