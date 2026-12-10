@@ -25,6 +25,7 @@ from typing import Callable, Dict, Iterable, List, Optional
 
 from .config import Config
 from .profiluri import PROFIL_BAZA, Profil, combina_profile, genereaza_profil
+from .praguri_adaptive import PraguriAdaptive
 from .rutina import Rutina
 
 log = logging.getLogger("algoritm.motor")
@@ -161,6 +162,11 @@ class MotorReguli:
         self._out: List[dict] = []
         self.rutina = Rutina(self.cfg.camere, min_zile=self.cfg.rutina_min_zile,
                              prag=self.cfg.rutina_prag)
+        c = self.cfg
+        self.adaptiv = PraguriAdaptive(
+            memorie=c.adaptiv_memorie, min_esantioane=c.adaptiv_min_esantioane,
+            cuantila_=c.adaptiv_cuantila, factor=c.adaptiv_factor,
+            min_frac=c.adaptiv_min_frac, max_frac=c.adaptiv_max_frac)
         self.statistici = {"citiri": 0, "invalide": 0}
         if locatari:
             self.seteaza_locatari(locatari)
@@ -195,6 +201,7 @@ class MotorReguli:
             pid = int(pid)
             self._locatari.pop(pid, None)
             self._pozitie.pop(pid, None)
+            self.adaptiv.sterge(pid)
             self._cache.clear()
             for a in list(self._active.values()):
                 if a["locatar_id"] == pid:
@@ -349,13 +356,65 @@ class MotorReguli:
             if pid not in vazuti:
                 del self._pozitie[pid]
 
+    # ---- praguri adaptive (algoritm/praguri_adaptive.py)
+    def _perioada(self, acum: float) -> str:
+        return "zi" if _in_interval(self._ora(acum), self.cfg.ore_zi) else "noapte"
+
+    def _scala(self) -> float:
+        """În MOD_DEMO timpul scenariului e comprimat; învățăm durate „reale”."""
+        return self.cfg.demo_factor if self.cfg.mod_demo else 1.0
+
+    def _invata(self, pid: int, tip: str, durata: float, acum: float,
+                baza_s: Optional[float]) -> None:
+        """Memorează o durată obișnuită, dacă nu vine dintr-un episod de alertă
+        neconfirmat (altfel o cădere reală ar deveni „normală”)."""
+        cfg = self.cfg
+        if not cfg.adaptiv_activ or not baza_s:
+            return
+        aid = self._cheie_id.get(f"inactivitate:{pid}")
+        a = self._active.get(aid) if aid is not None else None
+        if a is not None and not a["confirmata"]:
+            return
+        real = durata * self._scala()
+        minim = cfg.adaptiv_baie_min_s if tip == "baie" else cfg.adaptiv_pauza_min_s
+        if real < minim or real > cfg.adaptiv_max_frac * 2 * baza_s:
+            return
+        self.adaptiv.inregistreaza(pid, tip, self._perioada(acum), real)
+
+    def _limita(self, pid: int, tip: str, baza_s: Optional[float], acum: float):
+        """Pragul de inactivitate (secunde reale) pentru persoană: cel învățat,
+        între 0.5x și 1.5x pragul din profil, sau chiar pragul din profil."""
+        if not self.cfg.adaptiv_activ:
+            return baza_s
+        return self.adaptiv.limita(pid, tip, self._perioada(acum), baza_s)
+
+    def _nota_obisnuit(self, pid: int, acum: float) -> str:
+        o = self.adaptiv.obisnuit_s(pid, "baie", self._perioada(acum))
+        return f" (de obicei stă cel mult {_durata_text(o)})" if o else ""
+
+    def praguri_invatate(self) -> dict:
+        """{id: {"baie_zi": {"observatii", "obisnuit_s", "activ"}, ...}} pentru interfață."""
+        with self._lock:
+            return {pid: self.adaptiv.descrie(pid) for pid in self._locatari}
+
+    def exporta_adaptiv(self) -> dict:
+        with self._lock:
+            return self.adaptiv.exporta()
+
+    def importa_adaptiv(self, d: dict) -> None:
+        with self._lock:
+            self.adaptiv.importa(d)
+
     def _muta(self, pid: int, camera: Optional[str], acum: float) -> None:
+        poz = self._pozitie.get(pid)
+        if poz is not None and poz[0] == "baie" and camera != "baie" and pid in self._locatari:
+            self._invata(pid, "baie", acum - poz[1], acum,
+                         self._locatari[pid]["profil"].inactivitate_baie_s)
         if camera in (None, "", "afara"):
             self._pozitie.pop(pid, None)
             return
         if pid not in self._locatari or camera not in self._camere:
             return  # vizitatori/necunoscuți nu au profil de risc
-        poz = self._pozitie.get(pid)
         if poz is None or poz[0] != camera:
             self._pozitie[pid] = [camera, acum]
 
@@ -412,6 +471,15 @@ class MotorReguli:
 
         # ---- prezență
         if vals.get("pir") == 1:
+            if _in_interval(self._ora(acum), cfg.ore_zi):
+                for q in self._in_camera(cam):
+                    L = self._locatari.get(q)
+                    in_pat = self._pat is not None and self._pat[0] and self._pat[1] == cam
+                    if L is None or in_pat:
+                        continue
+                    pauza = acum - max(self._ultima_miscare.get(cam, self._pozitie[q][1]),
+                                       self._pozitie[q][1])
+                    self._invata(q, "zi", pauza, acum, L["profil"].inactivitate_zi_s)
             self._ultima_miscare[cam] = acum
             self.rutina.miscare(cam)
             if "rutina" in self._cheie_id:
@@ -548,9 +616,9 @@ class MotorReguli:
 
             lim = None
             if cam == "baie" and p.inactivitate_baie_s:
-                lim = cfg.durata(p.inactivitate_baie_s)
+                lim = cfg.durata(self._limita(pid, "baie", p.inactivitate_baie_s, acum))
             if zi and p.inactivitate_zi_s and not in_pat:
-                l2 = cfg.durata(p.inactivitate_zi_s)
+                l2 = cfg.durata(self._limita(pid, "zi", p.inactivitate_zi_s, acum))
                 lim = l2 if lim is None else min(lim, l2)
             regula = "inactivitate_baie" if cam == "baie" else "inactivitate"
             self._evalueaza(f"inactivitate:{pid}", lim is not None and inactiv > lim, True,
@@ -558,7 +626,8 @@ class MotorReguli:
                 regula=regula, puncte=PUNCTE[regula], camera=cam, locatar_id=pid,
                 pondere=p.pondere,
                 mesaj=(f"{nume} nu s-a mai mișcat în baie de {_durata_text(inactiv)} – "
-                       f"posibilă cădere!") if cam == "baie" else
+                       f"posibilă cădere!" + self._nota_obisnuit(pid, acum))
+                      if cam == "baie" else
                       f"{nume} nu s-a mai mișcat în {A} de {_durata_text(inactiv)}."),
                 acum, n_rez=1)
 
