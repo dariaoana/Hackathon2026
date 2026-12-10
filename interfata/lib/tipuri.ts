@@ -90,7 +90,10 @@ export interface StareCasa {
   viziune: Viziune;
   raportCurent: string | null;
   cartela: Cartela | null;
+  radio: RadioComun | null;   // postul ales pe orice ecran (mesajul {"tip":"radio"})
 }
+
+export interface RadioComun { post: string; ruleaza: boolean; de: string }
 
 // Releele de pe Arduino (arduino/casa_arduino/config.h)
 // 5 = comutatorul retea -> baterie: il comanda doar Arduino, interfata doar il afiseaza

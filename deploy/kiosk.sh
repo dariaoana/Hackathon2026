@@ -15,6 +15,6 @@ except Exception:
 d.setdefault("translate", {})["enabled"] = False
 json.dump(d, open(p, "w"))
 PY
-exec chromium --kiosk --ozone-platform=wayland --touch-events=enabled --hide-scrollbars --disable-features=Translate,TranslateUI --lang=ro --noerrdialogs --disable-infobars \
+exec chromium --kiosk --autoplay-policy=no-user-gesture-required --ozone-platform=wayland --touch-events=enabled --hide-scrollbars --disable-features=Translate,TranslateUI --lang=ro --noerrdialogs --disable-infobars \
   --disable-session-crashed-bubble --no-first-run --password-store=basic \
   --check-for-update-interval=31536000 --user-data-dir="$HOME/.config/casa-kiosk" "$URL"

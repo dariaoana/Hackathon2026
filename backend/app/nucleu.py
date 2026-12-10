@@ -73,6 +73,7 @@ MESAJE_TELEFON = {
     "sistem": None, "config": None, "senzori": None, "stare_camera": None, "securitate": None,
     "alerta": None, "alerta_rezolvata": None, "alerta_confirmata": None,
     "raport_curent": None, "restart_pi": None,
+    "radio": None,                                         # postul ales, comun cu ecranul casei
     "persoana": ("tip", "id", "nume", "camera"),          # fără avatar (poza)
     "cartela": ("tip", "rezultat"),                        # ușa s-a deschis / nu; nu cine
     "sonerie": ("tip", "camera", "timp"),                  # sună cineva; fără imagine
@@ -133,6 +134,7 @@ class Nucleu:
         self.config_arduino: dict | None = None  # ce senzori sunt montați
         self.camera_video: dict | None = None  # ultimul "camera_stare" de la viziune
         self.curent = 1
+        self.radio: dict | None = None  # ultimul "radio" cerut (post + pornit)
         self.raport_pana: dict | None = None
         self.timeout_ack = TIMEOUT_ACK_S
         self.timeout_inrolare_cartela = TIMEOUT_INROLARE_CARTELA_S
@@ -871,6 +873,8 @@ class Nucleu:
         mesaje += [{**a, "tip": "alerta"} for a in self.motor.alerte_active()]
         if self.camera_video:
             mesaje.append(self.camera_video)
+        if self.radio:
+            mesaje.append(self.radio)
         return mesaje
 
     def inscrie_ws(self, ws, utilizator, telefon: bool = False) -> ClientWS:

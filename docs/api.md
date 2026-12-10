@@ -294,6 +294,7 @@ Radioul cântă în browser (pe ecranul casei din boxa Pi-ului, pe telefon din t
 | Rută | Cine | Răspuns |
 |---|---|---|
 | `GET /radio/{post}` | ecranul casei (fără token); telefon: orice token valid, în adresă (`?token=`, ca la `/ws`) | fluxul audio (`audio/mpeg`); doar `actualitati`, `cultural`, `muzical` (altfel 404); 401 fără token; 503/502 postul nu răspunde |
+| `POST /radio/stare` `{"post":"kiss","ruleaza":true,"de":"a1b2c3"}` | ecranul casei (fără token); telefon: locatar sau admin | `{"ok":true}`; 422 post necunoscut. Toți clienții WebSocket primesc `{"tip":"radio","post":…,"ruleaza":…,"de":…}` (și la conectare, ultimul), ca postul ales pe telefon să cânte și pe ecranul casei. `de` = id aleatoriu al paginii care a cerut |
 
 ### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
 Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
