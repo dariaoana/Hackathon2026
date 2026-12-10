@@ -1094,3 +1094,17 @@ def test_radio_doar_posturile_din_lista_si_cu_token_prin_tailscale(m, c, monkeyp
     token = m.token(c, "333333")
     assert c.get(f"/api/radio/muzical?token={token}", headers=PROXY).status_code == 200
     assert cerute == ["http://stream2.srr.ro:8000/;stream.mp3", "http://stream2.srr.ro:8022/;stream.mp3"]
+
+
+def test_radio_comun_intre_telefon_si_ecran(m, c):
+    """Postul ales pe telefon ajunge la ecranul casei (și invers), prin WebSocket."""
+    cerere = {"post": "kiss", "ruleaza": True, "de": "abc"}
+    with c.websocket_connect("/ws") as ws:
+        assert c.post("/api/radio/stare", json=cerere, headers=PROXY).status_code == 401  # telefon fără PIN
+        token = m.token(c, "111111")
+        antet = {**PROXY, "Authorization": f"Bearer {token}"}
+        assert c.post("/api/radio/stare", json={**cerere, "post": "oriunde"}, headers=antet).status_code == 422
+        assert c.post("/api/radio/stare", json=cerere, headers=antet).status_code == 200
+        assert asteapta_ws(ws, lambda x: x.get("tip") == "radio")["post"] == "kiss"
+    with c.websocket_connect("/ws") as ws:  # cine se conectează mai târziu află ce cântă
+        assert asteapta_ws(ws, lambda x: x.get("tip") == "radio")["ruleaza"] is True

@@ -34,6 +34,7 @@ export function stareInitiala(): StareCasa {
     conectat: false,
     sursa: 'simulator',
     sonerie: null,
+    radio: null,
     viziune: { disponibil: false, ids: [] },
     raportCurent: null,
     cartela: null,
@@ -112,6 +113,8 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
   if (m.tip === undefined || m.tip === 'citire') return citire(s, m, acum);
 
   switch (m.tip) {
+    case 'radio':
+      return { ...s, radio: { post: String(m.post), ruleaza: Boolean(m.ruleaza), de: String(m.de ?? '') } };
     case 'senzori':   // backend-ul: {"tip":"senzori","camera":"bucatarie","date":{...}}
       return citire(s, { camera: m.camera, ...(m.date as Mesaj | undefined) }, acum);
     case 'cartela': {

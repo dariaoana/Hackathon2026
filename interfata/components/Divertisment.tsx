@@ -58,14 +58,14 @@ const ICON = {
 
 /* ------------------------------------------------------------------ bucati comune ale playerului */
 
-const btnSageata = 'grid h-12 w-12 shrink-0 place-items-center rounded-full bg-panou text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] transition-transform duration-150 active:scale-90';
+const btnSageata = 'grid h-14 w-14 shrink-0 place-items-center rounded-full bg-panou text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] transition-transform duration-150 active:scale-90';
 
-function ButonMare({ ruleaza, eticheta, culoare, onClick, iconOprit = ICON.pauza, seIncarca }: {
-  ruleaza: boolean; eticheta: string; culoare: string; onClick: () => void; iconOprit?: string; seIncarca?: boolean;
+function ButonMare({ ruleaza, eticheta, culoare, onClick, iconOprit = ICON.pauza, seIncarca, mare }: {
+  ruleaza: boolean; eticheta: string; culoare: string; onClick: () => void; iconOprit?: string; seIncarca?: boolean; mare?: boolean;
 }) {
   return (
     <button type="button" aria-label={eticheta} onClick={onClick}
-      className="relative grid h-16 w-16 place-items-center rounded-full text-white shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_10px_24px_-10px_var(--culoare)] transition-[transform,background-color] duration-300 active:scale-90"
+      className={`relative grid ${mare ? 'h-20 w-20' : 'h-16 w-16'} place-items-center rounded-full text-white shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_10px_24px_-10px_var(--culoare)] transition-[transform,background-color] duration-300 active:scale-90`}
       style={{ background: `linear-gradient(180deg, rgb(255 255 255 / .18), transparent 60%), ${culoare}`, ['--culoare' as string]: culoare }}>
       {seIncarca && (
         <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full" aria-hidden style={{ animation: 'rotire 1.1s linear infinite' }}>
@@ -73,7 +73,7 @@ function ButonMare({ ruleaza, eticheta, culoare, onClick, iconOprit = ICON.pauza
         </svg>
       )}
       <span key={ruleaza ? 'oprit' : 'pornit'} className="aparitie">
-        <Icon d={ruleaza ? iconOprit : ICON.play} plin className="h-7 w-7" />
+        <Icon d={ruleaza ? iconOprit : ICON.play} plin className={mare ? 'h-9 w-9' : 'h-7 w-7'} />
       </span>
     </button>
   );
@@ -299,19 +299,21 @@ function PanouRadio() {
     <div>
       <Player
         coperta={
-          <span key={p.id} className={`${clasa} relative grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl text-white shadow-[var(--umbra-pastila)]`}
-            style={{ background: `linear-gradient(150deg, rgb(255 255 255 / .22), transparent 55%), ${p.culoare}` }}>
-            <span className="text-sm font-extrabold tracking-tight">{p.scurt}</span>
-            {r.ruleaza && !r.seIncarca && (
-              <span className="egalizator absolute bottom-2 flex h-3 items-end gap-0.5" aria-hidden>
-                <i className="block h-full w-1 rounded-full bg-white/85" /><i className="block h-full w-1 rounded-full bg-white/85" /><i className="block h-full w-1 rounded-full bg-white/85" />
+          // logoul oficial al postului (public/posturi), pe alb ca sa se vada in ambele teme
+          <span key={p.id} className={`${clasa} relative grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-3xl bg-white shadow-[var(--umbra-pastila)] ring-2 sm:h-36 sm:w-36`}
+            style={{ ['--tw-ring-color' as string]: p.culoare }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/posturi/${p.id}.png`} alt="" className="h-full w-full object-contain p-1.5" />
+            {r.ruleaza && !r.seIncarca && !r.departe && (
+              <span className="egalizator absolute bottom-1.5 flex h-4 items-end gap-0.5 rounded-full bg-black/60 px-2 py-0.5" aria-hidden>
+                <i className="block h-full w-1 rounded-full bg-white" /><i className="block h-full w-1 rounded-full bg-white" /><i className="block h-full w-1 rounded-full bg-white" />
               </span>
             )}
           </span>
         }
-        titlu={<p key={p.id} className={`${clasa} truncate text-base font-semibold`}>{p.nume}</p>}
-        detaliu={r.ruleaza ? (r.seIncarca ? 'Se conecteaza...' : 'In direct') : 'Oprit'}
-        buton={<ButonMare ruleaza={r.ruleaza} seIncarca={r.ruleaza && r.seIncarca} iconOprit={ICON.stop}
+        titlu={<p key={p.id} className={`${clasa} text-2xl font-semibold leading-tight tracking-[-0.02em] sm:text-3xl`}>{p.nume}</p>}
+        detaliu={<span className="mt-1 block text-base sm:text-lg">{r.departe ? 'Canta pe ecranul casei' : r.ruleaza ? (r.seIncarca ? 'Se conecteaza...' : 'In direct') : 'Oprit'}</span>}
+        buton={<ButonMare mare ruleaza={r.ruleaza} seIncarca={r.ruleaza && r.seIncarca} iconOprit={ICON.stop}
           eticheta={r.ruleaza ? 'Opreste radioul' : 'Porneste radioul'} culoare={p.culoare} onClick={r.ruleaza ? r.opreste : r.porneste} />}
         rand={<>
           <button type="button" aria-label="Postul anterior" className={btnSageata} onClick={() => schimba(-1)}>

@@ -139,6 +139,8 @@ RADIO_HTTP = {
     "cultural": "http://stream2.srr.ro:8012/;stream.mp3",
     "muzical": "http://stream2.srr.ro:8022/;stream.mp3",
 }
+# Posturile din interfață (interfata/lib/radio.tsx): doar acestea se pot cere pe toate ecranele
+POSTURI_RADIO = (*RADIO_HTTP, "magic", "europa", "digi", "pro", "kiss", "rock", "virgin")
 
 
 # ---------------------------------------------------------------- corpurile cererilor
@@ -206,6 +208,12 @@ class CerereInrolare(BaseModel):
 class ComandaReleu(BaseModel):
     releu: int = Field(ge=1, le=4)
     stare: Literal["ON", "OFF", "CLIPESTE"]
+
+
+class CerereRadio(BaseModel):
+    post: str = Field(max_length=20)
+    ruleaza: bool
+    de: str = Field(default="", max_length=16)  # id-ul aleatoriu al paginii care a cerut (fără date personale)
 
 
 class CerereScenariu(BaseModel):
@@ -926,6 +934,15 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                             headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
     # ------------------------------------------------------------ radio
+
+    @app.post("/radio/stare")
+    async def radio_stare(cerere: CerereRadio, u: Utilizator = Depends(ascultator)):
+        """Postul ales și pornit/oprit, comune pentru ecranul casei și telefoane (prin WebSocket)."""
+        if cerere.post not in POSTURI_RADIO:
+            raise HTTPException(status_code=422, detail="Post de radio necunoscut")
+        nucleu.radio = {"tip": "radio", "post": cerere.post, "ruleaza": cerere.ruleaza, "de": cerere.de}
+        await nucleu.difuzeaza(nucleu.radio)
+        return {"ok": True}
 
     @app.get("/radio/{post}")
     async def radio(post: str, request: Request, token: str | None = None):
