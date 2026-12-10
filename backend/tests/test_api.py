@@ -894,3 +894,17 @@ def test_rutele_interne_refuza_cererile_prin_proxy(m, c):
     assert [l["nume"] for l in c.get("/intern/locatari", headers=INTERN).json()] == ["Ion", "Maria", "Ana"]
     assert c.get("/intern/locatari", headers={**INTERN, **PROXY}).status_code == 403
     assert c.post("/intern/viziune", headers={**INTERN, **PROXY}, json={"tip": "sonerie"}).status_code == 403
+
+
+def test_demo_fara_pin_doar_pe_ecranul_pi_ului_si_doar_cand_e_pornit():
+    pornit = Mediu(demo_fara_pin=True)
+    with pornit.client(LOCAL) as c:
+        r = c.post("/api/auth/pin", json={"pin": "0"})
+        assert r.status_code == 200 and r.json()["rol"] == "admin"
+        assert c.get("/api/jurnal", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+        assert c.post("/api/auth/pin", json={"pin": "0"}, headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 401
+    with pornit.client(TELEFON) as c:
+        assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # nu de pe telefon
+    oprit = Mediu()
+    with oprit.client(LOCAL) as c:
+        assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # implicit: oprit
