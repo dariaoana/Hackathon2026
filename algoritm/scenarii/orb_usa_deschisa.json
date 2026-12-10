@@ -1,0 +1,55 @@
+{
+  "nume": "Orb: ușa de la intrare deschisă peste 5 min -> alertă (timp real)",
+  "ora_start": "2026-12-10T15:00:00",
+  "config": {
+    "mod_demo": false
+  },
+  "pas_tick": 2,
+  "locatari": [
+    {
+      "id": 14,
+      "nume": "Ioan",
+      "categorii": [
+        "orb"
+      ]
+    }
+  ],
+  "pasi": [
+    {
+      "t": 0,
+      "persoana": {
+        "id": 14,
+        "camera": "living"
+      }
+    },
+    {
+      "repeta": {
+        "citire": {
+          "camera": "hol",
+          "t": 22.0,
+          "h": 45,
+          "pir": 0
+        }
+      },
+      "de_la": 0,
+      "pana_la": 400,
+      "la_fiecare": 2
+    },
+    {
+      "t": 10,
+      "usa": 1
+    }
+  ],
+  "durata": 400,
+  "asteptat": {
+    "alerte": [
+      "usa_deschisa"
+    ],
+    "alerte_dupa": {
+      "usa_deschisa": 310
+    },
+    "alerte_inainte_de": {
+      "usa_deschisa": 316
+    }
+  }
+}

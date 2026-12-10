@@ -7,10 +7,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CasaProvider, useCasa } from '@/lib/casa';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { TemaProvider } from '@/lib/tema';
-import { Antet, Dock, PAGINI, indexPagina } from './Navigare';
+import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
-import { Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
+import { Accesibilitate, Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 const GLISARE_PX = 80;    // cat trebuie tras orizontal ca sa schimbe pagina
 const GLISARE_MS = 700;
@@ -44,7 +44,7 @@ function useGlisare(activ: boolean, schimba: (dir: 1 | -1) => void) {
 }
 
 function Schelet({ children }: { children: ReactNode }) {
-  const { fereastra, stare } = useCasa();
+  const { fereastra, stare, sesiune } = useCasa();
   const cale = usePathname();
   const router = useRouter();
 
@@ -54,7 +54,8 @@ function Schelet({ children }: { children: ReactNode }) {
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
-  const index = indexPagina(cale);
+  const pagini = paginiPentru(sesiune?.rol);
+  const index = indexPagina(cale, pagini);
   const anterior = useRef(index);
   const [directie, setDirectie] = useState<1 | -1>(1);
   useEffect(() => {
@@ -64,7 +65,7 @@ function Schelet({ children }: { children: ReactNode }) {
   const schimbaRef = useRef<(d: 1 | -1) => void>(() => {});
   schimbaRef.current = (d) => {
     const urm = Math.max(index, 0) + d;
-    if (urm >= 0 && urm < PAGINI.length) router.push(PAGINI[urm].href);
+    if (urm >= 0 && urm < pagini.length) router.push(pagini[urm].href);
   };
   const [schimba] = useState(() => (d: 1 | -1) => schimbaRef.current(d));
   useGlisare(!fereastra && !stare.sonerie, schimba);
@@ -87,6 +88,7 @@ function Schelet({ children }: { children: ReactNode }) {
       {fereastra === 'sos' && <Sos />}
       {fereastra === 'pin' && <Deblocare />}
       {fereastra === 'setari' && <Setari />}
+      {fereastra === 'accesibilitate' && <Accesibilitate />}
 
     </div>
   );

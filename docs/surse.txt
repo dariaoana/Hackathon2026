@@ -143,3 +143,18 @@ Alerte vizuale: luminile clipesc + ecran care clipește
   sterge_locatar()), art. 25 (protecția datelor încă din faza de
   proiectare). Motorul primește DOAR categoriile, nu diagnosticul, iar
   notificarea de pe telefon nu conține nume sau date medicale.
+
+--------------------------------------------------------------------
+11. CATEGORII NOI: ORB, SCAUN CU ROTILE, AMPUTAT, HIPERTENSIUNE
+--------------------------------------------------------------------
+Pragurile sunt alese prudent, prin analogie cu regulile existente
+(baie: 15 min mobilitate redusă, 20 min cardiac). SURSELE MEDICALE SUNT
+DE COMPLETAT înainte de prezentare; până atunci se spune onest că sunt
+praguri de pornire, ajustabile.
+
+- Orb: fumul/flacăra nu se văd -> prag de gaz cu 20% mai mic, ușa
+  deschisă semnalată după 5 min.
+- Scaun cu rotile / amputat: transferurile (pat, baie) sunt momentele de
+  risc -> inactivitate în baie 10 min.
+- Hipertensiune: amețeală și leșin, mai ales la căldură -> baie 8 min,
+  temperatura maximă 27 °C.

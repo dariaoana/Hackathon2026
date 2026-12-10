@@ -2,9 +2,9 @@ import sqlite3
 import time
 
 import pytest
-from cryptography.fernet import Fernet
 
-from app.criptare import Criptor, EroareCriptare
+from app.seif import DateBlocate, EroareCriptare, Seif, genereaza_pereche
+from tests import chei
 from app.db import BazaDate, EroareDate
 
 MEDICAL = {"afectiuni": ["diabet"], "medicatie": ["metformin"]}
@@ -12,18 +12,13 @@ CONTACT = {"nume": "Maria", "telefon": "+40700000000"}
 
 
 @pytest.fixture
-def cheie():
-    return Fernet.generate_key()
-
-
-@pytest.fixture
-def db(tmp_path, cheie):
-    baza = BazaDate(tmp_path / "casa.db", Criptor(cheie), secret_pin="secret-test")
+def db(tmp_path):
+    baza = BazaDate(tmp_path / "casa.db", chei.seif(), secret_pin="secret-test")
     yield baza
     baza.inchide()
 
 
-def adauga_ion(db, pin="1234"):
+def adauga_ion(db, pin="123456"):
     return db.adauga_locatar("Ion", "locatar", pin=pin, categorii=["varstnic", "astm"], varsta=78,
                              date_medicale=MEDICAL, contact_urgenta=CONTACT)
 
@@ -45,7 +40,7 @@ def test_datele_sensibile_sunt_criptate_pe_disc(db, tmp_path):
     brut.close()
     for camp in (*rand[:2], fata):
         assert b"diabet" not in camp and b"Maria" not in camp and b"0.125" not in camp
-    assert "1234" not in rand[2] and rand[2].startswith("$argon2id$")
+    assert "123456" not in rand[2] and rand[2].startswith("$argon2id$")
 
 
 def test_datele_se_decripteaza_doar_la_cerere(db):
@@ -59,8 +54,14 @@ def test_datele_se_decripteaza_doar_la_cerere(db):
 def test_cheie_gresita_nu_decripteaza(db, tmp_path):
     adauga_ion(db)
     db.inchide()
-    furata = BazaDate(tmp_path / "casa.db", Criptor(Fernet.generate_key()), secret_pin="secret-test")
-    with pytest.raises(EroareCriptare):
+    # alt stick (cheia altei case) nu deschide seiful
+    _, alta_publica = genereaza_pereche()
+    alta_privata, _ = genereaza_pereche()
+    with pytest.raises(Exception):
+        chei.seif(deblocat=False).deblocheaza(alta_privata)
+    # fără stick: baza furată (fișierul + cheia publică) nu se poate citi
+    furata = BazaDate(tmp_path / "casa.db", chei.seif(deblocat=False), secret_pin="secret-test")
+    with pytest.raises(DateBlocate):
         furata.locatar(1, cu_date_sensibile=True)
     furata.inchide()
 
@@ -75,16 +76,16 @@ def test_lista_locatari_fara_date_sensibile(db):
 # ---------------------------------------------------------------- PIN
 
 def test_login_cu_pin(db):
-    adauga_ion(db, pin="4321")
-    assert db.gaseste_dupa_pin("4321")["nume"] == "Ion"
-    assert db.gaseste_dupa_pin("0000") is None
+    adauga_ion(db, pin="654321")
+    assert db.gaseste_dupa_pin("654321")["nume"] == "Ion"
+    assert db.gaseste_dupa_pin("000000") is None
 
 
 def test_pin_unic_si_valid(db):
-    adauga_ion(db, pin="1234")
+    adauga_ion(db, pin="123456")
     with pytest.raises(EroareDate, match="deja folosit"):
-        db.adauga_locatar("Maria", "admin", pin="1234")
-    for gresit in ("12", "abcd", "123456789"):
+        db.adauga_locatar("Maria", "admin", pin="123456")
+    for gresit in ("12", "abcd", "1234", "12345", "1234567", "123456789"):
         with pytest.raises(EroareDate):
             db.adauga_locatar("X", "locatar", pin=gresit)
 
@@ -105,7 +106,7 @@ def test_stergerea_locatarului_sterge_tot_si_anonimizeaza(db):
     assert db.locatar(lid) is None and db.toate_fetele() == []
     alerta = db.alerta(7)
     assert alerta["locatar_id"] is None and "Ion" not in alerta["mesaj"]
-    assert db.gaseste_dupa_pin("1234") is None
+    assert db.gaseste_dupa_pin("123456") is None
     assert not db.sterge_locatar(lid)
 
 
@@ -217,7 +218,7 @@ def test_cartela_se_salveaza_doar_ca_amprenta(db, tmp_path):
 
 def test_cartela_unica_si_validata(db):
     ion = adauga_ion(db)
-    maria = db.adauga_locatar("Maria", "admin", pin="2222")
+    maria = db.adauga_locatar("Maria", "admin", pin="222222")
     db.adauga_cartela(ion, "04A1B2C3")
     with pytest.raises(EroareDate, match="deja"):
         db.adauga_cartela(maria, "04A1B2C3")
@@ -237,3 +238,18 @@ def test_cartelele_dispar_cu_locatarul(db):
     db.adauga_cartela(ion, "04A1B2C3")
     db.sterge_locatar(ion)
     assert db.gaseste_dupa_cartela("04A1B2C3") is None
+
+
+def test_schimba_pin(db):
+    ion = adauga_ion(db)
+    maria = db.adauga_locatar("Maria", "admin", pin="222222")
+    db.schimba_pin(ion, "482913")
+    assert db.gaseste_dupa_pin("123456") is None
+    assert db.gaseste_dupa_pin("482913")["id"] == ion
+    with pytest.raises(EroareDate):
+        db.schimba_pin(ion, "222222")      # al Mariei
+    with pytest.raises(EroareDate):
+        db.schimba_pin(ion, "1111")        # 4 cifre: nu mai e voie
+    with pytest.raises(EroareDate):
+        db.schimba_pin(999, "777777")
+    db.schimba_pin(maria, "222222")        # același PIN, același cont: merge

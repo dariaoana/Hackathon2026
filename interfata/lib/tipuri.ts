@@ -131,6 +131,7 @@ export interface Locatar {
   afectiuni?: string;       // date medicale: doar pentru persoana insasi si admin
   contact?: string;
   fata: boolean;
+  pin?: string;             // doar la adaugare (6 cifre); backend-ul pastreaza doar hash-ul
 }
 
 // ------------------------------------------------------------ jurnalul de acces
@@ -144,4 +145,4 @@ export interface IntrareJurnal {
   hash: string;             // sha256(prev + id + timp + cine + ce + rezultat)
 }
 
-export type Fereastra = 'sos' | 'pin' | 'setari' | null;
+export type Fereastra = 'sos' | 'pin' | 'setari' | 'accesibilitate' | null;

@@ -24,6 +24,7 @@ log = logging.getLogger("algoritm.profiluri")
 CATEGORII = (
     "varstnic", "imobilizat", "copil", "mobilitate_redusa",
     "astm", "cardiac", "deficiente_auz", "dementa",
+    "orb", "scaun_rotile", "amputat", "hipertensiune",
 )
 
 # Sinonime acceptate (din formularul de profil al Persoanei 5 / baza de date)
@@ -38,6 +39,15 @@ _ALIAS = {
     "deficiente_auz": "deficiente_auz", "deficiente_de_auz": "deficiente_auz",
     "auz": "deficiente_auz", "surd": "deficiente_auz",
     "dementa": "dementa", "alzheimer": "dementa",
+    "orb": "orb", "nevazator": "orb", "deficiente_de_vedere": "orb",
+    "deficiente_vedere": "orb", "vedere": "orb",
+    "scaun_rotile": "scaun_rotile", "scaun_cu_rotile": "scaun_rotile",
+    "carucior": "scaun_rotile", "carucior_cu_rotile": "scaun_rotile",
+    "persoana_in_scaun_cu_rotile": "scaun_rotile",
+    "amputat": "amputat", "amputare": "amputat", "proteza": "amputat",
+    "hipertensiune": "hipertensiune", "hipertensiv": "hipertensiune",
+    "tensiune": "hipertensiune", "hta": "hipertensiune",
+    "hipertensiune_arteriala": "hipertensiune",
 }
 
 _NIVEL_RANG = {None: -1, "info": 0, "atentie": 1, "urgenta": 2}
@@ -85,12 +95,25 @@ REGULI_CATEGORII = {
                     temp_max=27.0),
     "deficiente_auz": dict(alerte_vizuale=True),
     "dementa": dict(iesire_noapte="urgenta", usa_deschisa_max_s=2 * 60),
+    # Nu vede fumul/flacăra și nu observă ușa lăsată deschisă: praguri de gaz
+    # mai mici, ușa deschisă semnalată mai devreme.
+    "orb": dict(factor_marja_gaz=0.8, usa_deschisa_max_s=5 * 60,
+                inactivitate_baie_s=30 * 60, iesire_noapte="atentie"),
+    # Risc la transferuri (pat/baie/toaletă): baia e locul cel mai periculos.
+    "scaun_rotile": dict(inactivitate_baie_s=10 * 60, inactivitate_zi_s=2 * 3600),
+    # Echilibru precar la trezire și la baie: baie scurtă, inactivitate de zi mai scurtă.
+    "amputat": dict(inactivitate_baie_s=10 * 60, inactivitate_zi_s=90 * 60,
+                    iesire_noapte="atentie"),
+    # Amețeală/leșin (ortostatic, căldură): căderea în baie trebuie prinsă repede.
+    "hipertensiune": dict(inactivitate_baie_s=8 * 60, inactivitate_zi_s=45 * 60,
+                          temp_max=27.0, iesire_noapte="atentie"),
 }
 
 # 3.7 - ponderea de vulnerabilitate pe categorie
 PONDERI = {
     "varstnic": 1.2, "imobilizat": 1.4, "copil": 1.2, "mobilitate_redusa": 1.3,
     "astm": 1.2, "cardiac": 1.3, "deficiente_auz": 1.1, "dementa": 1.3,
+    "orb": 1.2, "scaun_rotile": 1.3, "amputat": 1.3, "hipertensiune": 1.3,
 }
 PONDERE_MAX = 1.5
 PONDERE_EXTRA = 0.05  # pentru fiecare categorie în plus (vulnerabilități cumulate)

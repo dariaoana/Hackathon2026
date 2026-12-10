@@ -1,0 +1,63 @@
+{
+  "nume": "Scaun cu rotile: 10 min fără mișcare în baie -> URGENȚĂ (timp real)",
+  "ora_start": "2026-12-10T11:00:00",
+  "config": {
+    "mod_demo": false
+  },
+  "pas_tick": 2,
+  "locatari": [
+    {
+      "id": 11,
+      "nume": "Radu",
+      "categorii": [
+        "scaun_rotile"
+      ]
+    }
+  ],
+  "pasi": [
+    {
+      "t": 0,
+      "persoana": {
+        "id": 11,
+        "camera": "baie"
+      }
+    },
+    {
+      "repeta": {
+        "citire": {
+          "camera": "baie",
+          "t": 24.0,
+          "h": 60,
+          "apa": 0,
+          "pir": 0
+        }
+      },
+      "de_la": 0,
+      "pana_la": 700,
+      "la_fiecare": 2
+    },
+    {
+      "t": 1,
+      "citire": {
+        "camera": "baie",
+        "pir": 1
+      }
+    }
+  ],
+  "durata": 700,
+  "asteptat": {
+    "alerte": [
+      "inactivitate_baie"
+    ],
+    "nivel": {
+      "inactivitate_baie": "urgenta"
+    },
+    "alerte_dupa": {
+      "inactivitate_baie": 601
+    },
+    "alerte_inainte_de": {
+      "inactivitate_baie": 605
+    },
+    "escaladari": 0
+  }
+}
