@@ -52,6 +52,14 @@
 @keyframes balans { 0%, 100% { transform: rotate(-6deg) } 50% { transform: rotate(6deg) } }
 .prez .balans { animation: balans 2.8s ease-in-out infinite; }
 
+/* domul din ilustratia de sus: conturul se roteste incet, interiorul respira, o raza il scaneaza */
+@keyframes dom-contur { to { stroke-dashoffset: -48 } }
+.prez .dom-contur { animation: dom-contur 2.4s linear infinite; }
+@keyframes dom-respira { 0%, 100% { opacity: .05 } 50% { opacity: .13 } }
+.prez .dom-respira { animation: dom-respira 4s ease-in-out infinite; }
+@keyframes dom-scanare { 0% { transform: translateX(0); opacity: 0 } 10%, 90% { opacity: .2 } 100% { transform: translateX(316px); opacity: 0 } }
+.prez .dom-scanare { animation: dom-scanare 5s ease-in-out infinite; }
+
 /* pixelii care plutesc in fundalul paginii */
 @keyframes urca-pixel { from { transform: translateY(0); opacity: 0 } 10% { opacity: .5 } 90% { opacity: .5 } to { transform: translateY(-110vh); opacity: 0 } }
 .prez .pixel-zbor { position: absolute; bottom: -20px; width: 6px; height: 6px; background: var(--c-primar); animation: urca-pixel linear infinite; }

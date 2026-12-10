@@ -6,7 +6,7 @@
 // Ilustratiile SVG: ./ilustratii.tsx; animatiile si formele (trepte, hexagon, romb): ./prezentare.css.
 // Etichetele mici sunt in Silkscreen, care nu are diacritice: le scriem fara.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Logo from '@/components/Logo';
+import Logo, { MOTO, NumeLogo } from '@/components/Logo';
 import { useTema } from '@/lib/tema';
 import { CasaErou, Flux, Iconita, Puls, ScutOrbita, Trepte, type NumeIconita } from './ilustratii';
 import './prezentare.css';
@@ -126,8 +126,8 @@ export default function Prezentare() {
       <div className="relative mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6">
         <header className="trepte flex items-center gap-3 bg-panou/90 p-2.5 pr-3">
           <Logo className="h-10 w-10" animat />
-          <span className="titlu text-xl font-bold tracking-[-0.03em]">Veghe</span>
-          <span className="pixel ml-1 hidden text-[11px] text-estompat sm:inline">CASA INTELIGENTA SIGURA</span>
+          <NumeLogo className="text-xl" />
+          <span className="pixel ml-1 hidden text-[11px] text-estompat sm:inline">// DOMUL DE APARARE AL CASEI</span>
           <button type="button" onClick={() => setTema(intunecat ? 'luminoasa' : 'intunecata')} aria-label="Schimba tema"
             className="pixel ml-auto flex min-h-10 items-center gap-2 px-3 text-[11px] text-estompat ring-1 ring-scris/15 active:scale-95">
             <span className={`romb h-3 w-3 ${intunecat ? 'bg-atentie' : 'bg-primar'}`} />{intunecat ? 'TEMA DESCHISA' : 'TEMA INCHISA'}
@@ -137,12 +137,12 @@ export default function Prezentare() {
         {/* deschiderea: text + casa animata */}
         <section className="mt-10 grid items-center gap-8 sm:mt-14 md:grid-cols-[1.1fr_1fr]">
           <div className="apare apare-stanga">
-            <span className="pixel text-[12px] tracking-[0.12em] text-primar">&gt; PREZENTAREA PROIECTULUI</span>
+            <span className="pixel text-[12px] tracking-[0.12em] text-primar">&gt; DOME // PREZENTAREA PROIECTULUI</span>
             <h1 className="mt-3 text-[clamp(2.2rem,6.4vw,4rem)] font-bold leading-[1.02] tracking-[-0.035em]">
-              Casa care știe cine locuiește în ea și ce o pune în pericol pe <span className="text-curge">fiecare persoană</span><span className="cursor" aria-hidden />
+              Un scut pentru <span className="text-curge">fiecare om</span> din casă<span className="cursor" aria-hidden />
             </h1>
             <p className="mt-5 max-w-xl text-lg leading-relaxed text-estompat">
-              Veghe urmărește senzorii din fiecare cameră, recunoaște locatarii și aplică pentru fiecare propriul
+              Dome este un dom de apărare în jurul casei: urmărește senzorii din fiecare cameră, recunoaște locatarii și aplică pentru fiecare propriul
               profil de risc. Datele rămân în casă, criptate, iar casa poate fi controlată în siguranță de oriunde.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
@@ -213,7 +213,7 @@ export default function Prezentare() {
         <Sectiune eticheta="BENEFICII" titlu="De ce contează">
           <div className="grid gap-4 md:grid-cols-3">
             {[
-              { icon: 'ceas' as NumeIconita, t: 'Ajutor mai repede', d: 'O oră petrecută pe podea după o cădere crește mult riscul de complicații. Veghe anunță familia în câteva minute, nu după ore.', ton: 'accent' as Ton },
+              { icon: 'ceas' as NumeIconita, t: 'Ajutor mai repede', d: 'O oră petrecută pe podea după o cădere crește mult riscul de complicații. Dome anunță familia în câteva minute, nu după ore.', ton: 'accent' as Ton },
               { icon: 'persoana' as NumeIconita, t: 'Independență', d: 'Vârstnicii și persoanele cu dizabilități pot locui singuri mai mult timp, fără un buton de panică pe care trebuie să și-l amintească.', ton: 'primar' as Ton },
               { icon: 'inima' as NumeIconita, t: 'Liniște pentru familie', d: 'Familia vede starea casei de oriunde, fără diagnostice sau imagini: doar „totul e în regulă” sau „alertă în baie”.', ton: 'secundar' as Ton },
             ].map((b, i) => (
@@ -340,7 +340,7 @@ export default function Prezentare() {
           <Trepte />
           <div className="flex flex-wrap items-center gap-3 bg-primar/10 px-5 py-5 text-sm text-estompat">
             <Logo className="h-8 w-8" />
-            <span><b className="text-scris">Veghe</b> · casă inteligentă sigură și privată</span>
+            <span><b className="text-scris">Dome</b> · {MOTO.replace('casa', 'casă')}</span>
             <span className="pixel ml-auto flex items-center gap-2 text-[11px]"><i className="h-2 w-2 animate-pulse bg-ok" />SERVIT DE PE RASPBERRY PI</span>
           </div>
         </footer>

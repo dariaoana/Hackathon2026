@@ -58,7 +58,7 @@ export default function CodPrezentare() {
           className="aparitie fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-black/75 p-4">
           <div className="ridica flex w-full max-w-[min(26rem,calc(100dvh-7rem))] flex-col items-center gap-3 text-center">
             <span className="colt-pixel block w-full bg-white p-3 shadow-[0_0_0_4px_var(--c-primar)] [&>svg]:block [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr.svg }} />
-            <span className="pixel text-[13px] tracking-[0.12em] text-white">SCANATI: PREZENTAREA VEGHE</span>
+            <span className="pixel text-[13px] tracking-[0.12em] text-white">SCANATI: PREZENTAREA DOME</span>
             <span className="break-all font-mono text-[11px] text-white/70">{qr.url}</span>
             <span className="text-xs text-white/60">Atingeti oriunde pentru a inchide</span>
           </div>

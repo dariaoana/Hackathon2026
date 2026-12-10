@@ -17,8 +17,8 @@ const pixel = Silkscreen({ variable: '--font-pixel', subsets: ['latin', 'latin-e
 const lizibil = Atkinson_Hyperlegible({ variable: '--font-lizibil', subsets: ['latin', 'latin-ext'], weight: ['400', '700'], preload: false });
 
 export const metadata: Metadata = {
-  title: { default: 'Veghe', template: '%s | Veghe' },
-  description: 'Veghe, panoul casei: starea camerelor, alerte, remindere, sonerie',
+  title: { default: 'Dome', template: '%s | Dome' },
+  description: 'Dome, un scut pentru fiecare om din casa: starea camerelor, alerte, remindere, sonerie',
   // fara oferta Google Translate: bara ei acoperea butoanele SOS / Deblocheaza
   other: { google: 'notranslate' },
 };
