@@ -54,7 +54,8 @@ def stare_wifi() -> dict:
     if conectat:
         for r in retele_wifi(rescan=False):
             if r["activa"]:
-                semnal = r["semnal"]
+                # numele retelei (SSID), nu al profilului NetworkManager (ex. "netplan-wlan0-...")
+                conectat, semnal = r["ssid"] or conectat, r["semnal"]
     return {"disponibil": True, "pornit": radio.strip() == "enabled", "conectat": conectat, "semnal": semnal}
 
 
