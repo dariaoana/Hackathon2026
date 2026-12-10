@@ -128,6 +128,10 @@ RELEU_ELECTROVALVA = 4
 
 # ---------------------------------------------------------------- corpurile cererilor
 
+class CerereAmprenta(BaseModel):
+    id: int
+
+
 class CererePin(BaseModel):
     pin: str = Field(min_length=1, max_length=16)
 
@@ -714,6 +718,17 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return await prin_proxy(f"/clip/{cid}", u, "locatar")
 
     # ------------------------------------------------------------ evenimente de la viziune (doar 127.0.0.1)
+
+    @app.post("/intern/auth/amprenta", dependencies=[Depends(doar_intern)])
+    def auth_amprenta(cerere: CerereAmprenta, request: Request):
+        """Conectarea cu amprenta de pe telefon: puntea (deploy/acces.py) a verificat semnătura WebAuthn
+        cu cheia publică a telefonului; aici se emite token-ul, ca la PIN (15 min, aceleași drepturi)."""
+        gasit = db.locatar(cerere.id)
+        if gasit is None:
+            raise HTTPException(status_code=404, detail="Persoana nu mai e în baza de date a casei")
+        utilizator = Utilizator(id=gasit["id"], nume=gasit["nume"], rol=gasit["rol"])
+        jurnal(request, utilizator, "permis", "LOGIN AMPRENTĂ (telefon)")
+        return raspuns_token(utilizator)
 
     @app.get("/intern/locatari", dependencies=[Depends(doar_intern)])
     def locatari_interne():

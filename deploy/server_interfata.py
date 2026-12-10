@@ -21,6 +21,7 @@ Acces cu amprenta de pe telefon (deploy/acces.py, prin https Tailscale):
   POST /acces/sterge            ecranul casei: sterge amprentele persoanei
   POST /acces/inregistrare/*    telefonul: inregistreaza cheia (amprenta ramane in telefon)
   POST /acces/usa/*             telefonul: amprenta -> usa se deschide (doar pe Wi-Fi-ul casei)
+  POST /acces/login/*           telefonul: amprenta -> conectare in aplicatie (in locul PIN-ului)
 
 Secretele (JWT_SECRET, CHEIE_INTERNA) se citesc din viziune/.env si NU ajung in browser.
 """
@@ -342,6 +343,24 @@ def deschide_usa(persoana: dict) -> tuple[bool, str]:
         return False, f"backend indisponibil ({e.__class__.__name__})"
 
 
+def token_amprenta(locatar_id: int) -> tuple[int, dict]:
+    """Token-ul de sesiune pentru conectarea cu amprenta: il emite backend-ul (aceleasi reguli si
+    acelasi jurnal ca la PIN). Puntea doar a verificat amprenta."""
+    cerere = urllib.request.Request(f"{BACKEND}/intern/auth/amprenta", method="POST",
+                                    data=json.dumps({"id": locatar_id}).encode(),
+                                    headers={"Content-Type": "application/json", "X-Cheie-Interna": CHEIE_INTERNA})
+    try:
+        with urllib.request.urlopen(cerere, timeout=5) as r:
+            return 200, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {"detail": "Conectarea a esuat"}
+    except Exception as e:
+        return 503, {"detail": f"Casa nu raspunde ({e.__class__.__name__})"}
+
+
 def anunta_usa(nume: str) -> None:
     """Ecranul casei: "Usa deschisa - Bun venit, Ion!" + usa rosie pe plan 5 s."""
     difuzeaza({"tip": "cartela", "rezultat": "permis", "nume": nume, "metoda": "amprenta"})
@@ -371,6 +390,19 @@ def _acces(self: Handler, cale: str) -> None:
             self._json(200, ACCES.inregistrare_start(str(c.get("cod", "")), rp_id))
         elif cale == "/acces/inregistrare/final":
             self._json(200, ACCES.inregistrare_final(c["raspuns"], origine, self.headers.get("User-Agent", "")))
+        elif cale == "/acces/login/start":            # telefonul: conectare in aplicatie cu amprenta
+            ACCES.blocat(client)
+            self._json(200, ACCES.login_start(rp_id))
+        elif cale == "/acces/login/final":
+            ACCES.blocat(client)
+            try:
+                persoana = ACCES.login_final(c["raspuns"], origine)
+            except acces.EroareAcces:
+                ACCES.esec(client)
+                raise
+            ACCES.succes(client)
+            cod, raspuns = token_amprenta(persoana["locatar_id"])
+            self._json(cod, raspuns)
         elif cale == "/acces/usa/start":
             ACCES.blocat(client)
             self._json(200, ACCES.usa_start(rp_id))

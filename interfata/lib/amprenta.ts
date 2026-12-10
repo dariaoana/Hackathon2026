@@ -60,6 +60,37 @@ export async function inregistreazaAmprenta(cod: string): Promise<{ ok: boolean;
   }
 }
 
+export type ConectareAmprenta =
+  | { ok: true; token: string; rol: string; nume: string; id: number | null }
+  | { ok: false; blocat: boolean; mesaj: string };
+
+/** Conectarea in aplicatie cu amprenta (in locul PIN-ului): serverul verifica semnatura,
+ *  backend-ul da token-ul de sesiune (15 minute, aceleasi drepturi ca la PIN). */
+export async function conecteazaCuAmprenta(): Promise<ConectareAmprenta> {
+  try {
+    const { publicKey: o } = await cerere('/acces/login/start', {});
+    const cred = (await navigator.credentials.get({
+      publicKey: { ...o, challenge: b64uInBuffer(o.challenge) },
+    })) as PublicKeyCredential | null;
+    if (!cred) return { ok: false, blocat: false, mesaj: 'Anulat.' };
+    const r = cred.response as AuthenticatorAssertionResponse;
+    const d = await cerere('/acces/login/final', {
+      raspuns: {
+        id: cred.id, rawId: bufferInB64u(cred.rawId), type: cred.type,
+        response: {
+          clientDataJSON: bufferInB64u(r.clientDataJSON), authenticatorData: bufferInB64u(r.authenticatorData),
+          signature: bufferInB64u(r.signature), userHandle: r.userHandle ? bufferInB64u(r.userHandle) : null,
+        },
+      },
+    });
+    if (!d?.token) return { ok: false, blocat: false, mesaj: 'Casa nu a raspuns.' };
+    return { ok: true, token: String(d.token), rol: String(d.rol), nume: String(d.nume), id: d.id ?? null };
+  } catch (e) {
+    const mesaj = mesajEroareBrowser(e);
+    return { ok: false, blocat: /Prea multe/.test(mesaj), mesaj };
+  }
+}
+
 /** Deschiderea usii: telefonul cere amprenta, serverul verifica si deschide usa. */
 export async function deschideCuAmprenta(): Promise<{ ok: boolean; mesaj: string }> {
   try {

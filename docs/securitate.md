@@ -80,6 +80,21 @@ orice cerere care nu vine direct de pe ecranul casei ca „telefon”, la fiecar
 Am reparat și o problemă: prin `tailscale serve`, cererile telefonului ajung la backend de la 127.0.0.1, iar
 `POST /auth/dispozitiv` (tokenul ecranului) verifica doar adresa. Acum verifică și antetele de proxy.
 
+## Conectarea pe telefon: PIN sau amprentă
+
+Pe telefon te poți conecta cu PIN-ul casei sau cu amprenta (butonul „Intra cu amprenta”, doar dacă telefonul
+are senzor și pagina e deschisă pe adresa https Tailscale). Amprenta e verificată de server, nu doar de telefon:
+
+- telefonul semnează o provocare unică a casei cu o cheie pe care o deblochează doar amprenta (WebAuthn);
+  casa are doar cheia publică (înregistrată o dată, din QR-ul de pe ecranul casei);
+- se cere verificarea biometrică (UV), nu doar „telefon deblocat”; pagina falsă (alt site), alt telefon,
+  semnătura refolosită sau falsificată sunt refuzate; 5 eșecuri -> 2 minute blocat;
+- după amprentă, sesiunea e exact ca la PIN: 15 minute, aceleași drepturi, aceleași reguli de telefon,
+  în jurnalul de acces cu „LOGIN AMPRENTĂ (telefon)”;
+- o amprentă folosită pentru conectare nu deschide ușa (și invers): provocările sunt separate.
+
+Teste: `backend/tests/test_amprenta.py` (telefon simulat cu o cheie P-256).
+
 ## Instalarea pe Raspberry Pi
 
 ```bash

@@ -2,7 +2,8 @@
 
 // Ferestrele peste tot ecranul: SOS, deblocare cu PIN, sonerie, reminder, raportul penei de curent, setari.
 import { useEffect, useMemo, useState } from 'react';
-import { useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { amprentaDisponibila } from '@/lib/amprenta';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
 import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, useTema, type Tema } from '@/lib/tema';
@@ -59,11 +60,26 @@ export function Sos() {
 }
 
 export function Deblocare() {
-  const { deblocheaza, stare, deschide } = useCasa();
+  const { deblocheaza, deblocheazaCuAmprenta, stare, deschide } = useCasa();
   const [pin, setPin] = useState('');
   const [eroare, setEroare] = useState<string | null>(null);
   const [verific, setVerific] = useState(false);
+  // pe telefon (https prin Tailscale, cu senzor): conectare si cu amprenta, nu doar cu PIN-ul
+  const [cuAmprenta, setCuAmprenta] = useState(false);
+  useEffect(() => {
+    if (stare.sursa === 'simulator' || peEcranulCasei()) return;
+    void amprentaDisponibila().then((d) => setCuAmprenta(d === 'da'));
+  }, [stare.sursa]);
   const inchide = () => deschide(null);
+  const amprenta = async () => {
+    if (verific) return;
+    setVerific(true);
+    setEroare(null);
+    const r = await deblocheazaCuAmprenta();
+    setVerific(false);
+    if (r.rezultat === 'ok') { inchide(); return; }
+    setEroare(r.mesaj ?? 'Amprenta nu a fost acceptata');
+  };
   // cifrele isi schimba locul la fiecare afisare: urmele de deget nu tradeaza PIN-ul
   const taste = useMemo(() => {
     const c = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -120,6 +136,12 @@ export function Deblocare() {
             {verific ? '...' : 'OK'}
           </button>
         </div>
+        {cuAmprenta && (
+          <button type="button" onClick={() => void amprenta()} disabled={verific}
+            className="mt-3 min-h-14 w-full rounded-xl bg-fond/80 text-sm font-semibold transition-colors active:bg-ok active:text-pe-primar disabled:opacity-30">
+            Intra cu amprenta
+          </button>
+        )}
         {stare.sursa === 'simulator' && (
           <p className="mt-4 text-center text-[11px] text-estompat">Simulator: 123456 Ion · 000000 Maria (admin) · 111111 vizitator</p>
         )}

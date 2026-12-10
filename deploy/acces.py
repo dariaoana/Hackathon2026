@@ -322,17 +322,25 @@ class Acces:
                         (p["locatar_id"], b64u(cred_id), cose_brut, contor, dispozitiv[:80], time.time()))
         return {"ok": True, "nume": p["nume"]}
 
-    # ---------------- deschiderea usii
-    def usa_start(self, rp_id: str) -> dict:
-        provocare = self._provocare(tip="usa", rp_id=rp_id)
+    # ---------------- deschiderea usii si conectarea in aplicatie (aceeasi amprenta, provocari separate)
+    def usa_start(self, rp_id: str, tip: str = "usa") -> dict:
+        provocare = self._provocare(tip=tip, rp_id=rp_id)
         # fara allowCredentials: telefonul isi alege singur cheia (passkey) pentru casa asta
         return {"publicKey": {"challenge": provocare, "rpId": rp_id, "userVerification": "required", "timeout": 60000}}
 
-    def usa_final(self, raspuns: dict, origine: str) -> dict:
-        """Verifica amprenta. Intoarce locatarul; usa o deschide apelantul (dupa regula 'acasa')."""
+    def login_start(self, rp_id: str) -> dict:
+        return self.usa_start(rp_id, tip="login")
+
+    def login_final(self, raspuns: dict, origine: str) -> dict:
+        """Conectarea in aplicatie cu amprenta (in locul PIN-ului). Token-ul il da backend-ul."""
+        return self.usa_final(raspuns, origine, tip="login")
+
+    def usa_final(self, raspuns: dict, origine: str, tip: str = "usa") -> dict:
+        """Verifica amprenta. Intoarce locatarul; usa o deschide apelantul (dupa regula 'acasa').
+        O provocare de "login" nu deschide usa si invers (tipul e legat de provocare)."""
         client_json = din_b64u(raspuns["response"]["clientDataJSON"])
         cd = self._verifica_client(client_json, "webauthn.get", origine)
-        p = self._ia_provocare(cd, "usa")
+        p = self._ia_provocare(cd, tip)
         auth = din_b64u(raspuns["response"]["authenticatorData"])
         if auth[:32] != hashlib.sha256(p["rp_id"].encode()).digest():
             raise EroareAcces("Telefonul a semnat pentru alt site", 403)
