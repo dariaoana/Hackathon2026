@@ -120,6 +120,10 @@ export const CATEGORII: Record<string, string> = {
   cardiac: 'Boli cardiace',
   deficiente_auz: 'Deficiente de auz',
   dementa: 'Dementa',
+  orb: 'Nevazator',
+  scaun_rotile: 'Scaun cu rotile',
+  amputat: 'Amputat',
+  hipertensiune: 'Hipertensiune',
 };
 
 export interface Locatar {

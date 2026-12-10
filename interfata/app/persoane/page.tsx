@@ -6,6 +6,7 @@ import { useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
 import { Ecran } from '@/components/Ecran';
+import AjutorPraguri from '@/components/AjutorPraguri';
 import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
 /** "Amprenta pe telefon": ecranul casei arata un cod QR (5 minute, de unica folosinta).
@@ -260,7 +261,12 @@ export default function Persoane() {
   return (
     <div className="aparitie space-y-4">
       <Titlu eticheta="Persoane" titlu={`${locatari.length} in casa`}
-        dreapta={sesiune.rol === 'admin' && !adauga ? <button type="button" className={btnPrimar} onClick={() => setAdauga(true)}>Adauga persoana</button> : undefined} />
+        dreapta={(
+          <div className="flex items-center gap-2">
+            <AjutorPraguri />
+            {sesiune.rol === 'admin' && !adauga && <button type="button" className={btnPrimar} onClick={() => setAdauga(true)}>Adauga persoana</button>}
+          </div>
+        )} />
       {adauga && <Adauga onGata={() => setAdauga(false)} />}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {locatari.map((l) => <CardPersoana key={l.id} l={l} />)}
