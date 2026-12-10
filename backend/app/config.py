@@ -66,6 +66,9 @@ class Setari:
     stick_fara_serie: bool = False
     spotify_client_id: str = ""
     spotify_redirect_uri: str = ""
+    # Notificari pe telefon (Web Push): cheia privata VAPID (scripts/genereaza_vapid.py). Gol = oprite.
+    vapid_privat: str = ""
+    vapid_subiect: str = "mailto:admin@example.com"
 
 
 def _cale(valoare: str) -> Path:
@@ -144,6 +147,9 @@ def incarca_setari() -> Setari:
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
         spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
         spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", "").strip(),
+        vapid_privat=os.getenv("VAPID_PRIVAT", "").strip(),
+        # Apple cere un contact (mailto: sau https:) in semnatura; nu apare nicaieri pe telefon
+        vapid_subiect=os.getenv("VAPID_SUBIECT", "").strip() or "mailto:admin@example.com",
     )
 
 

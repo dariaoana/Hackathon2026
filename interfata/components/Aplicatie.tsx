@@ -87,6 +87,17 @@ function Schelet({ children }: { children: ReactNode }) {
   const [schimba] = useState(() => (d: 1 | -1) => schimbaRef.current(d));
   useGlisare(!fereastra && !sonerieMare(stare.sonerie) && !prezentare, schimba);
 
+  // atingerea unei notificari cu aplicatia deschisa: service worker-ul cere pagina, o deschidem fara
+  // reincarcare (sesiunea cu PIN ramane)
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const la = (e: MessageEvent) => {
+      if (e.data?.tip === 'deschide' && typeof e.data.cale === 'string' && e.data.cale.startsWith('/')) router.push(e.data.cale);
+    };
+    navigator.serviceWorker.addEventListener('message', la);
+    return () => navigator.serviceWorker.removeEventListener('message', la);
+  }, [router]);
+
   if (prezentare) {
     return (
       <>

@@ -43,6 +43,7 @@ from app.auth import (
 from app.config import Setari, incarca_setari
 from app.db import DIZABILITATI, BazaDate, EroareDate
 from app.mesaje import MAX_TEXT, catalog_public
+from app.notificari import verifica_abonament
 from app.nucleu import Nucleu
 from app.santinela import Santinela
 from app.stick import Schimbare
@@ -236,6 +237,21 @@ class CerereScenariu(BaseModel):
 class CerereAjutor(BaseModel):
     locatar_id: int | None = None
     camera: str | None = None
+
+
+class CheiAbonare(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class CerereAbonare(BaseModel):
+    """Exact ce da browserul: PushSubscription.toJSON() -> {endpoint, keys: {p256dh, auth}}."""
+    endpoint: str = Field(max_length=1000)
+    keys: CheiAbonare
+
+
+class CerereDezabonare(BaseModel):
+    endpoint: str = Field(max_length=1000)
 
 
 class StareWatchdog(BaseModel):
@@ -1211,7 +1227,50 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                     db.confirma_alerta(a["id"], u.nume)
                     mesaje += nucleu.motor.confirma(a["id"], utilizator=u.nume)
         await nucleu.distribuie(mesaje)
+        if nucleu.notificari.activ:   # telefoanele abonate, in afara de ale celui care a scris
+            nucleu.in_fundal(nucleu.notificari.la_chat(m, u.id))
         return {"ok": True, "mesaj": m}
+
+    # ------------------------------------------------------------ notificari pe telefon (Web Push)
+    # Doar conturile de locatar / admin (vizitatorul nu primeste alertele casei). Pagina trebuie
+    # sa fie pe https (adresa Tailscale): altfel browserul nu da voie la notificari.
+
+    @app.get("/notificari")
+    def stare_notificari(u: Utilizator = Depends(cere("locatar"))):
+        n = nucleu.notificari
+        return {"activ": n.activ, "cheie_publica": n.vapid.publica if n.vapid else None,
+                "abonate": db.numar_abonamente_push(u.id) if u.id is not None else 0}
+
+    @app.post("/notificari/abonare")
+    def aboneaza_notificari(cerere: CerereAbonare, request: Request, u: Utilizator = Depends(cere("locatar"))):
+        if not nucleu.notificari.activ:
+            raise HTTPException(status_code=503, detail="Notificarile nu sunt configurate pe Raspberry Pi (VAPID_PRIVAT)")
+        if u.id is None:
+            raise interzis("Notificarile se activeaza de pe telefon, cu contul tau")
+        motiv = verifica_abonament(cerere.endpoint, cerere.keys.p256dh, cerere.keys.auth)
+        if motiv:
+            raise HTTPException(status_code=422, detail=motiv)
+        nucleu.notificari.aboneaza(u.id, cerere.endpoint, cerere.keys.p256dh, cerere.keys.auth)
+        jurnal(request, u, "permis", "NOTIFICARI: telefon abonat")
+        return {"ok": True, "abonate": db.numar_abonamente_push(u.id)}
+
+    @app.post("/notificari/dezabonare")
+    def dezaboneaza_notificari(cerere: CerereDezabonare, request: Request, u: Utilizator = Depends(cere("locatar"))):
+        sters = nucleu.notificari.dezaboneaza(cerere.endpoint, u.id)
+        jurnal(request, u, "permis", "NOTIFICARI: telefon dezabonat")
+        return {"ok": True, "sters": sters}
+
+    @app.post("/notificari/test")
+    @limiter.limit("5/minute")
+    async def test_notificari(request: Request, u: Utilizator = Depends(cere("locatar"))):
+        """O notificare de proba, doar pe telefoanele contului tau."""
+        if not nucleu.notificari.activ:
+            raise HTTPException(status_code=503, detail="Notificarile nu sunt configurate pe Raspberry Pi (VAPID_PRIVAT)")
+        ale_mele = [a for a in nucleu.notificari.abonamente() if a.locatar_id == u.id]
+        trimise = await nucleu.notificari.trimite(
+            {"titlu": "Dome: notificarile merg", "text": "Asa vor arata alertele, reminderele si mesajele.",
+             "url": "/", "tag": "test", "urgent": False}, ale_mele)
+        return {"ok": trimise > 0, "trimise": trimise, "abonate": len(ale_mele)}
 
     @app.post("/radio/stare")
     async def radio_stare(cerere: CerereRadio, u: Utilizator = Depends(ascultator)):
