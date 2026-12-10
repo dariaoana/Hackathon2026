@@ -427,6 +427,31 @@ def test_curentul_revenit_anuleaza_oprirea(tmp_path):
     assert not fisier.exists()
 
 
+def test_oprire_cand_bateria_scade_sub_prag(tmp_path):
+    """Pe baterie, Pi-ul merge (ecranul de standby) până sub OPRIRE_BATERIE_PCT; Arduino taie la 50%."""
+    fisier = tmp_path / "oprit.txt"
+    m = Mediu(oprire_la_pana=True, oprire_dupa_s=100, oprire_baterie_pct=55,
+              oprire_comanda=f'echo oprit > "{fisier}"')
+    with m.client() as c:
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=70))
+        time.sleep(2.5)
+        assert not fisier.exists()
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=54))
+        assert asteapta(lambda: fisier.exists(), timeout=6)
+    assert any(i["actiune"].startswith("OPRIRE PI") for i in m.db.jurnal())
+
+
+def test_bateria_masurata_peste_prag_nu_opreste_dupa_timp(tmp_path):
+    """Timpul (OPRIRE_DUPA_S) contează doar când bateria nu se poate măsura."""
+    fisier = tmp_path / "oprit.txt"
+    m = Mediu(oprire_la_pana=True, oprire_dupa_s=0.2, oprire_baterie_pct=55,
+              oprire_comanda=f'echo oprit > "{fisier}"')
+    with m.client() as c:
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=80))
+        time.sleep(1)
+    assert not fisier.exists()
+
+
 # ---------------------------------------------------------------- viziunea (docs/protocol_viziune.md)
 
 def viziune(c, ev):
@@ -908,3 +933,11 @@ def test_demo_fara_pin_doar_pe_ecranul_pi_ului_si_doar_cand_e_pornit():
     oprit = Mediu()
     with oprit.client(LOCAL) as c:
         assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # implicit: oprit
+
+
+def test_pana_simulata_trimite_comanda_placii(m, c):
+    """Butonul „Pana de curent” (prezentare): backend-ul cere plăcii să simuleze pana."""
+    for nume, cmd in (("pana", "PANA:ON"), ("pana_stop", "PANA:OFF")):
+        r = c.post("/demo/scenariu", json={"nume": nume})
+        assert r.status_code in (200, 409)
+        assert cmd in m.cititor.comenzi
