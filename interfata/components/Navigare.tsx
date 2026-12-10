@@ -69,7 +69,7 @@ function Ceas() {
   const { acum } = useCasa();
   const d = new Date(acum);
   return (
-    <span className="cifre hidden px-1 text-lg text-scris min-[420px]:inline sm:text-xl" suppressHydrationWarning>
+    <span className="cifre ceas hidden px-1 text-lg text-scris min-[420px]:inline sm:text-xl" suppressHydrationWarning>
       {d.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })}
     </span>
   );

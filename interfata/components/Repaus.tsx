@@ -150,7 +150,7 @@ export default function Repaus() {
         style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--c-secundar) 18%, transparent), transparent 60%)', animation: 'plutire-2 17s ease-in-out infinite' }} />
 
       <span className="relative flex flex-col items-center" style={{ opacity: 1 - progres * 0.7, transform: `scale(${1 - progres * 0.06})` }}>
-        <span className="cifre text-[clamp(5rem,21vw,11rem)] leading-none">{ora}</span>
+        <span className="cifre ceas text-[clamp(5rem,21vw,11rem)] leading-none">{ora}</span>
         <span className="mt-3 text-lg capitalize text-estompat">{data}</span>
 
         <span className="mt-8 flex items-center gap-3 rounded-full bg-panou/70 px-6 py-3 shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06]">

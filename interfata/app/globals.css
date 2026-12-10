@@ -181,6 +181,8 @@ html.dark body {
   font-variant-numeric: tabular-nums;
 }
 html[data-font] .cifre { font-family: var(--font-lizibil); font-weight: 700; letter-spacing: 0; }
+/* ceasul ramane din puncte si cu "Font usor de citit" (cifrele mari ale orei se citesc oricum usor) */
+html[data-font] .cifre.ceas { font-family: var(--font-doto), ui-monospace, monospace; font-weight: 800; letter-spacing: .02em; }
 
 /* sticla (ferestre, panouri) si butoanele rotunde din antet */
 .card-sticla {
