@@ -2,9 +2,8 @@
 
 import Link from 'next/link';
 import { useCasa } from '@/lib/casa';
-import { urmatorul } from '@/lib/remindere';
 import { TITLU } from '@/lib/instructiuni';
-import { NUME_CAMERA, type Alerta, type CameraId } from '@/lib/tipuri';
+import { type Alerta, type CameraId } from '@/lib/tipuri';
 import { Card, Pill } from './ui';
 
 export function CardAlerta({ a, onClick }: { a: Alerta; onClick?: () => void }) {
@@ -25,23 +24,11 @@ const Eticheta = ({ children }: { children: string }) => (
 );
 
 export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) => void }) {
-  const { stare, acum, remindere, sesiune } = useCasa();
+  const { stare } = useCasa();
   const alerte = [...stare.alerte].sort((a, b) => (a.nivel === b.nivel ? b.timp - a.timp : a.nivel === 'urgenta' ? -1 : 1));
-  const persoane = Object.values(stare.persoane);
-  const urm = urmatorul(remindere, acum);
 
   return (
-    <Card className="flex flex-col gap-4 p-4 xl:gap-5 xl:p-5">
-      {urm && (
-        <section>
-          <Eticheta>Urmatorul reminder</Eticheta>
-          <Link href="/remindere" className="flex items-center justify-between rounded-2xl bg-fond/60 p-3 text-sm ring-1 ring-scris/[.05] transition-colors hover:bg-fond">
-            <span>{urm.discret && !sesiune ? 'Aveti un reminder' : urm.text}</span>
-            <span className="font-mono text-xs text-atentie-scris">{urm.ora}</span>
-          </Link>
-        </section>
-      )}
-
+    <Card className="flex flex-1 flex-col gap-4 p-4 [@media(max-height:540px)]:gap-2.5 [@media(max-height:540px)]:p-3">
       {stare.camere.hol.usa && (
         <section className="ridica flex items-center gap-3 rounded-2xl border-2 border-accent/60 bg-accent/10 p-3">
           <span className="relative grid h-3 w-3 place-items-center">
@@ -51,23 +38,6 @@ export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) =>
           <span className="text-sm font-bold text-accent">Usa de la intrare e deschisa</span>
         </section>
       )}
-
-      <section>
-        <Eticheta>Acasa acum</Eticheta>
-        {persoane.length === 0 ? (
-          <p className="text-sm text-estompat">Nimeni identificat</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {persoane.map((p) => (
-              <li key={p.id} className="flex items-center gap-2.5 text-sm">
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-secundar text-[11px] font-bold text-pe-primar">{p.nume.slice(0, 1)}</span>
-                <span>{p.nume}</span>
-                <span className="text-estompat">· {p.camera ? NUME_CAMERA[p.camera] : 'plecat'}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       <section className="min-h-0 flex-1">
         <Eticheta>Alerte</Eticheta>
