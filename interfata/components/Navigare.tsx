@@ -64,7 +64,7 @@ const ICON_SETARI = <I d={<><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx
 const ICON_ACCESIBILITATE = <I d={<><circle cx="12" cy="12" r="10.2" /><circle cx="12" cy="6.8" r="1.2" fill="currentColor" /><path d="M7 9.8l5 1 5-1M12 10.8v3.4m0 0-2.4 4.4M12 14.2l2.4 4.4" /></>} />;
 
 export function Antet() {
-  const { stare, sesiune, blocheaza, planB, deschide } = useCasa();
+  const { stare, sesiune, blocheaza, planB, deschide, panaTest } = useCasa();
   const apasare = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lunga = useRef(false);
   useEffect(() => () => clearTimeout(apasare.current), []);
@@ -134,7 +134,10 @@ export function Antet() {
       ))}
       {!stare.sistem.curent && (
         <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-full bg-atentie/30 px-4 py-1.5 text-center text-xs font-medium text-scris">
-          Casa functioneaza pe baterie{stare.sistem.baterie >= 0 ? ` (${stare.sistem.baterie}%)` : ''}. Se vad doar gazul, CO-ul si temperatura; camera e oprita.
+          Casa functioneaza pe baterie{stare.sistem.baterie >= 0 ? ` (${stare.sistem.baterie}%)` : ''}. Se vad doar gazul, CO-ul, flacara si temperatura; camera e oprita.
+          {stare.sursa === 'live' && !panaTest && (
+            <a href="/urgenta/" className="ml-1.5 font-semibold underline underline-offset-2">Interfata de urgenta</a>
+          )}
         </div>
       )}
     </header>

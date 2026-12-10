@@ -158,8 +158,23 @@ const uint16_t BAT_GOL_MV       = 3300;
 const uint16_t BAT_PLIN_MV      = 4150;
 const uint16_t BAT_LIPSA_MV     = 2500;
 const uint8_t  BAT_CRITIC_PCT   = 20;
+
+// ---------------------------------------------------------------------
+// PI-UL ȘI DISPLAY-UL PE BATERIE (releul 3)
+// ---------------------------------------------------------------------
+// La pană, Pi-ul și display-ul RĂMÂN pornite: ecranul arată doar ora și bateria
+// (pagina /standby a ESP-ului, cu lumina redusă), iar telefonul ajunge la pagina de
+// urgență prin Pi. Arduino le taie curentul, ca bateria să țină senzorii, când:
+//  - bateria scade sub BAT_TAIE_PI_PCT (10 citiri la rând, una pe secundă);
+//  - Pi-ul nu mai trimite HEARTBEAT de TAIE_PI_TACUT_MS (s-a oprit singur, controlat:
+//    backend-ul face "shutdown" la OPRIRE_BATERIE_PCT, puțin peste pragul de aici);
+//  - bateria nu se poate măsura (MASURARE_BATERIE 0 / acumulator lipsă): după TAIE_PI_DUPA_MS;
+//  - bateria e critică (BAT_CRITIC_PCT).
+// La revenirea curentului, Pi-ul pornește din nou.
 const bool          TAIE_PI_LA_STANDBY = true;
-const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
+const uint8_t       BAT_TAIE_PI_PCT    = 50;
+const unsigned long TAIE_PI_TACUT_MS   = 60000UL;    // > durata unui "shutdown" al Pi-ului
+const unsigned long TAIE_PI_DUPA_MS    = 600000UL;   // 10 minute
 
 // ---------------------------------------------------------------------
 // COMUTATORUL RETEA -> BATERIE (RELEU:5, în tabelul de relee de mai sus)

@@ -62,6 +62,8 @@ export type RezultatPin = 'ok' | 'gresit' | 'blocat' | 'indisponibil';
 
 interface Context {
   stare: StareCasa;
+  /** Testul "pana de curent" din prezentare (doar pe ecran): placa nu stie de el. */
+  panaTest: boolean;
   acum: number;
   sesiune: Sesiune | null;
   fereastra: Fereastra;
@@ -390,7 +392,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, acum, sesiune, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, acum, sesiune, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -489,7 +491,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
-  }), [stare, acum, sesiune, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
+  }), [stare, panaDemo, acum, sesiune, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }

@@ -1,16 +1,22 @@
 /*
   =====================================================================
    casa_esp.ino  -  ESP8266 (ESP-12S) de pe placa Mega 2560 + WiFi
-   PAGINA WEB DE URGENȚĂ, servită doar cât timp Raspberry Pi-ul e căzut.
+   INTERFAȚA DE URGENȚĂ, salvată doar pe placă: la pană de curent sau
+   când Raspberry Pi-ul e căzut.
   =====================================================================
    - primește de la Mega (Serial3 <-> Serial) aceleași linii JSON + CRC-8
      pe care le primește și Pi-ul;
-   - Mega spune dacă Pi-ul trăiește ("pi":1 în mesajul "sistem"); dacă nu
-     (sau dacă Mega nu mai răspunde), pagina devine activă;
-   - cât timp Pi-ul merge, pagina NU arată nimic (datele se văd doar
-     prin interfața principală, securizată);
-   - minim: o pagină de stare (fără date personale) + o pagină cu valori
-     și comanda ventilatorului, protejată cu parolă; fără JavaScript;
+   - pagina devine activă la pană de curent ("curent":0), când Pi-ul nu
+     mai trăiește ("pi":0) sau când Mega nu mai răspunde;
+   - cât timp e curent și Pi-ul merge, pagina NU arată nimic (datele se
+     văd doar prin interfața principală, securizată);
+   - /standby: ecranul casei pe baterie, doar ora și procentul bateriei;
+     Pi-ul și display-ul rămân pornite cu lumina redusă până la 50%
+     baterie, apoi Arduino le taie (config.h, BAT_TAIE_PI_PCT);
+   - /: starea camerelor (fără date personale); /detalii: valori și
+     comanda ventilatorului, cu parolă; /stare.json: alimentarea;
+   - fără JavaScript: aceleași pagini merg direct de pe placă și prin Pi
+     (https://.../urgenta/, deploy/server_interfata.py);
    - Wi-Fi-ul casei; dacă nu merge 30 s (de ex. routerul e fără curent),
      pornește rețeaua proprie "CasaSigura-Urgenta" -> http://192.168.4.1
    Placa: "Generic ESP8266 Module", Flash 4MB. Încărcare: DIP 5,6,7 ON.
@@ -19,7 +25,11 @@
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266mDNS.h>
+#include <time.h>
+#include <sys/time.h>
+#include <coredecls.h>   // settimeofday_cb
 #include "secrets.h"
+#include "pagini.h"
 
 const unsigned long BAUD = 115200;
 const unsigned long MEGA_TIMEOUT_MS = 10000;   // fără linii 10 s -> Arduino offline
@@ -177,8 +187,8 @@ void citesteMega() {
 
 // ============================== STARE ==============================
 bool megaOnline() { return megaVazut && millis() - ultimaLinieMega < MEGA_TIMEOUT_MS; }
-// Pagina e activă dacă Pi-ul e căzut SAU dacă Arduino nu mai răspunde.
-bool modUrgenta() { return !megaOnline() || (sis.vazut && sis.pi == 0); }
+// Pagina e activă la pană de curent, dacă Pi-ul e căzut SAU dacă Arduino nu mai răspunde.
+bool modUrgenta() { return !megaOnline() || (sis.vazut && (sis.pi == 0 || sis.curent == 0)); }
 
 enum : uint8_t { ST_OK, ST_ALERTA, ST_DEFECT, ST_FARA_DATE, ST_NEMONITORIZAT, ST_ECONOMIE };
 uint8_t stareCamera(uint8_t c) {
@@ -209,19 +219,46 @@ void gestioneazaWifi() {
   }
 }
 
+// ============================== ORA ================================
+// ESP-ul nu are ceas cu baterie. Ora vine:
+//  - prin NTP, cât Wi-Fi-ul casei are internet (de obicei înainte de pană);
+//  - de la Raspberry Pi: puntea ecranului trimite "X-Ora" (secunde Unix) la fiecare cerere.
+// Odată primită, ESP-ul o ține singur: e alimentat din bateria plăcii și la pană.
+const char *const FUS_ORAR = "EET-2EEST,M3.5.0/3,M10.5.0/4";   // România
+const unsigned long NTP_VALABIL_MS = 6UL * 3600000UL;          // cât timp NTP are prioritate
+bool oraNtp = false;
+unsigned long ultimNtp = 0;
+
+bool oraValida() { return time(nullptr) > 1700000000; }
+
+void oraDinCerere() {
+  if (!server.hasHeader("X-Ora")) return;
+  if (oraNtp && millis() - ultimNtp < NTP_VALABIL_MS) return;
+  long long t = strtoll(server.header("X-Ora").c_str(), nullptr, 10);
+  if (t < 1700000000LL || t > 4102444800LL) return;   // valoare imposibilă
+  long long dif = t - (long long)time(nullptr);
+  if (dif > -20 && dif < 20) return;                   // diferență mică: nu atingem ceasul
+  timeval tv = {(time_t)t, 0};
+  settimeofday(&tv, nullptr);
+}
+
+bool oraText(char *out, size_t n) {
+  out[0] = 0;
+  if (!oraValida()) return false;
+  time_t t = time(nullptr);
+  tm l;
+  localtime_r(&t, &l);
+  snprintf(out, n, "%02d:%02d", l.tm_hour, l.tm_min);
+  return true;
+}
+
 // ============================== WEB ================================
-const char CSS[] PROGMEM =
-  "body{margin:0;font:18px/1.4 system-ui,sans-serif;background:#f4f4f2;color:#1a1a1a}"
-  "header{background:#1a1a1a;color:#fff;padding:12px 16px;font-weight:600}"
-  ".b{padding:12px 16px;font-weight:700;font-size:20px}.r{background:#c62828;color:#fff}"
-  ".g{background:#f9a825}.i{background:#e0e0e0;font-weight:400;font-size:17px}"
-  "main{padding:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}"
-  ".c{background:#fff;border-radius:8px;padding:12px;border-left:8px solid #9e9e9e}"
-  ".c h2{margin:0 0 4px;font-size:20px}.ok{border-color:#2e7d32}.al{border-color:#c62828;background:#ffebee}"
-  ".df{border-color:#757575;background:#eee}.c p{margin:2px 0}"
-  "a,button{display:inline-block;min-height:48px;padding:12px 18px;margin:4px 12px;font-size:18px;"
-  "border-radius:8px;border:0;background:#1a1a1a;color:#fff;text-decoration:none}"
-  "footer{padding:12px 16px;color:#666;font-size:14px}";
+// Toate legăturile sunt RELATIVE ("detalii", "./", "standby"): aceleași pagini merg direct de pe
+// placă (http://192.168.4.1/) și prin Raspberry Pi (https://.../urgenta/), unde puntea
+// (deploy/server_interfata.py) le dă mai departe. Prin Pi, puntea adaugă "X-Prin-Pi: 1".
+bool prinPi() { return server.hasHeader("X-Prin-Pi"); }
+// Ceva ce trebuie văzut imediat: puntea readuce lumina ecranului la normal ("X-Alarma: 1").
+bool deVazut() { return !megaOnline() || sis.alarma[0] || sis.apa; }
 
 void antete() {
   server.sendHeader("Cache-Control", "no-store");
@@ -229,34 +266,63 @@ void antete() {
   server.sendHeader("X-Content-Type-Options", "nosniff");
   server.sendHeader("Referrer-Policy", "no-referrer");
   server.sendHeader("Content-Security-Policy",
-                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+  if (modUrgenta() && deVazut()) server.sendHeader("X-Alarma", "1");
 }
 
-void inceputPagina(String &h, const char *titlu, bool refresh) {
-  h.reserve(5000);
+void inceputPagina(String &h, const char *titlu, uint8_t refreshS, const char *spre = nullptr) {
+  h.reserve(6000);
   h = F("<!doctype html><html lang=\"ro\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
-  if (refresh) h += F("<meta http-equiv=\"refresh\" content=\"3\">");
+  if (refreshS) {
+    h += F("<meta http-equiv=\"refresh\" content=\"");
+    h += refreshS;
+    if (spre) { h += F(";url="); h += spre; }
+    h += F("\">");
+  }
   h += F("<title>");
   h += titlu;
-  h += F("</title><style>");
+  h += F(" · Casa sigură</title><style>");
   h += FPSTR(CSS);
-  h += F("</style></head><body><header>Casa sigură · ");
-  h += titlu;
-  h += F("</header>");
+  h += F("</style></head><body>");
 }
 
 void trimitePagina(int cod, String &h) {
-  h += F("<footer>Pagina de urgență, servită de placa Arduino. Funcții minime: doar starea casei.</footer></body></html>");
+  h += F("<footer>Pagina de urgență, servită de placa Arduino (ESP8266). Merge și fără Raspberry Pi.</footer></body></html>");
   antete();
   server.send(cod, "text/html; charset=utf-8", h);
 }
 
-// Cât timp Pi-ul merge, pagina de rezervă nu arată NICIO dată.
+void iconBaterie(String &h) {
+  int b = sis.baterie;
+  h += F("<span class=\"ic\"><i class=\"");
+  h += b < 0 ? "bn" : (b < 20 ? "br" : (b < 50 ? "bg" : "bv"));
+  h += F("\" style=\"width:");
+  h += b < 0 ? 100 : (b > 100 ? 100 : b);
+  h += F("%\"></i></span>");
+}
+
+// "Pe baterie 73%" / "Pe baterie" / "Rețea"
+void textAlimentare(String &h) {
+  if (sis.curent) { h += F("Rețea"); return; }
+  if (sis.baterie >= 0) { h += sis.baterie; h += '%'; }
+  else h += F("Pe baterie");
+}
+
+void bara(String &h) {
+  h += F("<header><span class=\"pl\"><i class=\"pt\"></i>Casa sigură · urgență</span><span class=\"pl\">");
+  char ora[6];
+  if (oraText(ora, sizeof(ora))) { h += ora; h += F(" · "); }
+  iconBaterie(h);
+  textAlimentare(h);
+  h += F("</span></header>");
+}
+
+// Cât timp Pi-ul merge (și e curent), pagina de rezervă nu arată NICIO dată.
 bool verificaUrgenta() {
   if (modUrgenta()) return true;
   String h;
-  inceputPagina(h, "Sistemul principal funcționează", false);
+  inceputPagina(h, "Sistemul principal funcționează", 0);
   h += F("<p class=\"b i\">Raspberry Pi funcționează normal. Folosiți ecranul casei sau aplicația de pe telefon.</p>");
   trimitePagina(200, h);
   return false;
@@ -277,12 +343,12 @@ void bannere(String &h) {
   }
   if (sis.apa) h += F("<p class=\"b r\">Apă detectată în casă. Electrovalva se închide automat (dacă e montată).</p>");
   if (!sis.curent) {
-    h += F("<p class=\"b g\">Pană de curent: pe baterie");
+    h += F("<p class=\"b g\">Pană de curent: casa e pe baterie");
     if (sis.baterie >= 0) { h += F(" ("); h += sis.baterie; h += F("%)"); }
-    h += F(". Se monitorizează doar gazul, CO-ul și temperatura.</p>");
+    h += F(". Se urmăresc doar gazul, CO-ul, flacăra și temperatura.</p>");
   }
-  h += F("<p class=\"b i\">Raspberry Pi nu răspunde. Alarmele locale funcționează în continuare.</p>");
-  if (sis.autonom && sis.curent) h += F("<p class=\"b i\">Mod autonom: se monitorizează doar gazul, CO-ul, flacăra, apa și temperatura. Mișcarea, soneria și luminile sunt oprite.</p>");
+  if (!sis.pi) h += F("<p class=\"b i\">Raspberry Pi nu răspunde. Alarmele locale funcționează în continuare.</p>");
+  if (sis.autonom && sis.curent) h += F("<p class=\"b i\">Mod autonom: se urmăresc doar gazul, CO-ul, flacăra, apa și temperatura. Mișcarea, soneria și luminile sunt oprite.</p>");
   if (sis.erori[0]) {
     String e = sis.erori;
     e.replace(",", ", ");
@@ -294,10 +360,22 @@ void bannere(String &h) {
   if (!strcmp(WEB_PAROLA, "schimba-ma-acum")) h += F("<p class=\"b g\">Parola implicită! Schimbați-o în secrets.h.</p>");
 }
 
+void navigare(String &h, bool detalii) {
+  h += F("<nav>");
+  if (detalii) h += F("<a class=\"bt\" href=\"detalii\">Valori și ventilator</a>");
+  else h += F("<a class=\"bt\" href=\"./\">Starea casei</a>");
+  h += F("<a class=\"bt sec\" href=\"standby\">Ceas</a>");
+  // prin Pi: "/" e interfața principală (mai are ?interfata ca să nu comute imediat înapoi aici)
+  if (prinPi()) h += F("<a class=\"bt sec\" href=\"/?interfata\">Interfața completă</a>");
+  h += F("</nav>");
+}
+
 void paginaPrincipala() {
+  oraDinCerere();
   if (!verificaUrgenta()) return;
   String h;
-  inceputPagina(h, "Mod de urgență", true);
+  inceputPagina(h, "Starea casei", 5);
+  bara(h);
   bannere(h);
   h += F("<main>");
   for (uint8_t c = 0; c < NR_CAMERE; c++) {
@@ -312,8 +390,67 @@ void paginaPrincipala() {
     h += TXT[s];
     h += F("</p></div>");
   }
-  h += F("</main><a href=\"/detalii\">Valori și ventilator (locatari)</a>");
+  h += F("</main>");
+  navigare(h, true);
   trimitePagina(200, h);
+}
+
+// ------------------------- ecranul de standby -------------------------
+// Ecranul casei, pe baterie: doar ora și procentul bateriei, aproape negru, reîncărcat la
+// 15 s (5 s cât e o alarmă). O atingere duce la starea casei. Alarma acoperă tot ecranul.
+void paginaRevenire() {
+  // Curentul a revenit și Pi-ul merge: prin Pi, "/" e interfața principală; direct pe placă,
+  // "/" spune doar că sistemul principal funcționează.
+  String h;
+  inceputPagina(h, "Curentul a revenit", 2, "/");
+  h += F("<div class=\"sb\"><span class=\"bat\">Curentul a revenit</span><span class=\"ind\">Se deschide interfața casei…</span></div></body></html>");
+  antete();
+  server.send(200, "text/html; charset=utf-8", h);
+}
+
+void paginaStandby() {
+  oraDinCerere();
+  if (!modUrgenta()) { paginaRevenire(); return; }
+  bool alarma = deVazut();
+  String h;
+  inceputPagina(h, "Ceas", alarma ? 5 : 15);
+  h += alarma ? F("<a class=\"sb sbal\" href=\"./\">") : F("<a class=\"sb\" href=\"./\">");
+  if (alarma) {
+    h += F("<b class=\"mare\">");
+    if (!megaOnline()) h += F("SENZORII NU RĂSPUND");
+    else if (sis.alarma[0]) {
+      String a = sis.alarma;
+      a.toUpperCase();
+      a.replace(",", ", ");
+      h += F("ALARMĂ: ");
+      h += a;
+    } else h += F("APĂ ÎN CASĂ");
+    h += F("</b><span class=\"sub\">");
+    if (!megaOnline()) h += F("Casa nu este monitorizată.");
+    else if (sis.alarma[0]) h += F("Părăsiți locuința și sunați la 112.");
+    else h += F("Electrovalva se închide automat.");
+    h += F("</span>");
+  }
+  char ora[6];
+  if (oraText(ora, sizeof(ora))) { h += F("<span class=\"ceas\">"); h += ora; h += F("</span>"); }
+  h += F("<span class=\"bat\">");
+  iconBaterie(h);
+  textAlimentare(h);
+  h += F("</span><span class=\"ind\">Atingeți ecranul pentru starea casei</span></a></body></html>");
+  antete();
+  server.send(200, "text/html; charset=utf-8", h);
+}
+
+// Pentru interfața principală (verifică dacă placa răspunde înainte să comute) și pentru teste.
+// Fără date personale: doar alimentarea și dacă e ceva de văzut.
+void stareJson() {
+  oraDinCerere();
+  char b[128];
+  if (!modUrgenta()) snprintf(b, sizeof(b), "{\"urgenta\":0}");
+  else snprintf(b, sizeof(b), "{\"urgenta\":1,\"arduino\":%d,\"curent\":%d,\"baterie\":%d,\"pi\":%d,\"alarma\":%d}",
+                megaOnline() ? 1 : 0, sis.curent, sis.baterie, sis.pi, deVazut() ? 1 : 0);
+  antete();
+  server.send(200, "application/json", b);
 }
 
 // ------------------------- autentificare ---------------------------
@@ -321,7 +458,7 @@ bool autentificat() {
   if (blocat && millis() - blocatDin >= BLOCARE_MS) { blocat = false; esecuri = 0; }
   if (blocat) {
     String h;
-    inceputPagina(h, "Acces blocat", false);
+    inceputPagina(h, "Acces blocat", 0);
     h += F("<p class=\"b r\">Prea multe parole greșite. Încercați din nou peste 5 minute.</p>");
     trimitePagina(429, h);
     return false;
@@ -333,19 +470,21 @@ bool autentificat() {
 }
 
 void randValoare(String &h, const __FlashStringHelper *eticheta, const String &valoare) {
-  h += F("<p>");
+  h += F("<p><span>");
   h += eticheta;
-  h += F(": <b>");
+  h += F("</span><b>");
   h += valoare;
   h += F("</b></p>");
 }
 
 void paginaDetalii() {
+  oraDinCerere();
   if (!verificaUrgenta() || !autentificat()) return;
   String h;
-  inceputPagina(h, "Valori (locatari)", true);
+  inceputPagina(h, "Valori", 5);
+  bara(h);
   bannere(h);
-  h += F("<main>");
+  h += F("<main class=\"v\">");
   unsigned long acum = millis();
   for (uint8_t c = 0; c < NR_CAMERE; c++) {
     const Camera &k = cam[c];
@@ -376,16 +515,16 @@ void paginaDetalii() {
     bool pornit = sis.relee[0] == '1';
     h += F("<p class=\"b i\">Ventilator: <b>");
     h += pornit ? F("PORNIT") : F("oprit");
-    h += F("</b></p><form method=\"post\" action=\"/ventilator\"><input type=\"hidden\" name=\"t\" value=\"");
+    h += F("</b></p><nav><form method=\"post\" action=\"ventilator\"><input type=\"hidden\" name=\"t\" value=\"");
     h += tokenCsrf;
     h += F("\"><input type=\"hidden\" name=\"stare\" value=\"");
     h += pornit ? F("off") : F("on");
     h += F("\"><button>");
     h += pornit ? F("Oprește ventilatorul") : F("Pornește ventilatorul");
-    h += F("</button></form>");
+    h += F("</button></form></nav>");
     if (ultimAck[0]) { h += F("<p class=\"b i\">Ultima comandă: "); h += ultimAck; h += F("</p>"); }
   }
-  h += F("<a href=\"/\">Înapoi</a>");
+  navigare(h, false);
   trimitePagina(200, h);
 }
 
@@ -396,7 +535,7 @@ void comandaVentilator() {
   if (s == "on") trimiteMega("RELEU:1:ON");
   else if (s == "off") trimiteMega("RELEU:1:OFF");
   antete();
-  server.sendHeader("Location", "/detalii");
+  server.sendHeader("Location", "detalii");   // relativ: merge și prin Pi (/urgenta/detalii)
   server.send(303, "text/plain", "");
 }
 
@@ -418,7 +557,13 @@ void setup() {
   else pornesteAP();
   deconectatDin = millis();
 
+  settimeofday_cb([](bool dinSntp) { if (dinSntp) { oraNtp = true; ultimNtp = millis(); } });
+  configTime(FUS_ORAR, "pool.ntp.org", "time.google.com");
+
+  server.collectHeaders("X-Ora", "X-Prin-Pi");   // + Authorization, adăugat de bibliotecă
   server.on("/", HTTP_GET, paginaPrincipala);
+  server.on("/standby", HTTP_GET, paginaStandby);
+  server.on("/stare.json", HTTP_GET, stareJson);
   server.on("/detalii", HTTP_GET, paginaDetalii);
   server.on("/ventilator", HTTP_POST, comandaVentilator);
   server.onNotFound([]() { antete(); server.send(404, "text/plain", "Nu exista"); });
