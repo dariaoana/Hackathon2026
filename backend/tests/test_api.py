@@ -487,23 +487,56 @@ def test_rutele_interne_cer_cheia_si_localhost(m, c):
     assert viziune(c, ev).status_code == 200
 
 
-def test_identificare_locatar_viu_deschide_usa(m, c):
+def test_identificare_persoana_cu_dizabilitati_deschide_usa(m, c):
+    george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["scaun_rotile"])
+    m.nucleu.locatari_schimbati()
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
         assert viziune(c, {"tip": "sonerie", "stream": "/video/usa", "identificat": None}).status_code == 200
         assert asteapta_ws(ws, lambda x: x["tip"] == "sonerie")["identificat"] is None
-        viziune(c, {"tip": "identificare", "id": m.ion, "nume": "Ion", "incredere": 0.71, "viu": True,
-                    "camera": "hol", "avatar": f"/avatar/{m.ion}"})
-        assert asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == m.ion)["camera"] == "hol"
+        viziune(c, {"tip": "identificare", "id": george, "nume": "George", "incredere": 0.71, "viu": True,
+                    "camera": "hol", "avatar": f"/avatar/{george}"})
+        assert asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == george)["camera"] == "hol"
     assert "USA:DESCHIDE" in m.cititor.comenzi
     assert any("recunoaștere" in i["actiune"] and i["rezultat"] == "permis" for i in m.db.jurnal())
 
 
-@pytest.mark.parametrize("cine,viu", [("ion", False), ("vizitator", True)])
-def test_identificare_fara_drept_nu_deschide(m, c, cine, viu):
-    pid = m.ion if cine == "ion" else m.vizitator
+@pytest.mark.parametrize("cine,viu,motiv", [
+    ("ion", True, "doar persoanelor cu dizabilități"),     # vârstnic, fără dizabilitate: cartela sau PIN-ul
+    ("maria", True, "doar persoanelor cu dizabilități"),   # nici adminul
+    ("george", False, "fără vivacitate"),                   # o poză nu trece
+    ("vizitator", True, "rol vizitator"),
+])
+def test_identificare_fara_drept_nu_deschide(m, c, cine, viu, motiv):
+    pid = {"ion": m.ion, "maria": m.maria, "vizitator": m.vizitator}.get(cine) \
+        or m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["orb"])
     viziune(c, {"tip": "identificare", "id": pid, "viu": viu, "camera": "hol"})
     assert "USA:DESCHIDE" not in m.cititor.comenzi
-    assert m.db.jurnal()[0]["rezultat"].startswith("refuzat")
+    assert m.db.jurnal()[0]["rezultat"].startswith("refuzat") and motiv in m.db.jurnal()[0]["rezultat"]
+
+
+def test_adminul_opreste_usa_cu_fata(m, c):
+    george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["dementa"])
+    admin = m.antet(c, "222222")
+    assert next(l for l in c.get("/locatari", headers=admin).json() if l["id"] == george)["usa_fata"] is True
+    assert c.post(f"/locatari/{george}/usa-fata", headers=m.antet(c, "444444"), json={"pornit": False}).status_code == 403
+    r = c.post(f"/locatari/{george}/usa-fata", headers=admin, json={"pornit": False})
+    assert r.json() == {"ok": True, "usa_fata": False, "eligibil": True}
+    assert c.post(f"/locatari/{m.ion}/usa-fata", headers=admin, json={"pornit": True}).json()["eligibil"] is False
+    assert c.post("/locatari/999/usa-fata", headers=admin, json={"pornit": True}).status_code == 404
+    viziune(c, {"tip": "identificare", "id": george, "viu": True, "camera": "hol"})
+    assert "USA:DESCHIDE" not in m.cititor.comenzi
+    assert "oprit de administrator" in m.db.jurnal()[0]["rezultat"]
+    with m.client(TELEFON) as telefon:   # comutatorul e doar pe ecranul casei
+        assert telefon.post(f"/locatari/{george}/usa-fata", headers=m.antet(telefon, "222222"),
+                            json={"pornit": True}).status_code == 403
+
+
+def test_fara_stick_fata_nu_deschide_usa():
+    """Categoriile sunt criptate: fără stick nu se știe cine are dizabilități, deci ușa rămâne închisă."""
+    from app.nucleu import Nucleu
+    blocat = {"id": 4, "rol": "locatar", "date_blocate": True, "categorii": [], "usa_fata": True}
+    assert Nucleu.refuz_usa_fata(blocat, True).startswith("date blocate")
+    assert Nucleu.refuz_usa_fata({**blocat, "date_blocate": False, "categorii": ["orb"]}, True) is None
 
 
 def test_necunoscut_la_usa(m, c):

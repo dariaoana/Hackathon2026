@@ -39,7 +39,7 @@ from app.auth import (
     token_din_cerere,
 )
 from app.config import Setari, incarca_setari
-from app.db import BazaDate, EroareDate
+from app.db import DIZABILITATI, BazaDate, EroareDate
 from app.mesaje import MAX_TEXT, catalog_public
 from app.nucleu import Nucleu
 from app.santinela import Santinela
@@ -155,6 +155,10 @@ class CererePin(BaseModel):
     pin: str = Field(min_length=1, max_length=16)
 
 
+class CerereUsaFata(BaseModel):
+    pornit: bool
+
+
 class LocatarNou(BaseModel):
     nume: str = Field(min_length=1, max_length=60)
     rol: Literal["admin", "locatar", "vizitator"]
@@ -258,10 +262,7 @@ RECUPERARE_BLOCARE_S = 15 * 60
 
 # ---------------------------------------------------------------- aplicația
 
-# Categoriile care înseamnă dizabilitate (algoritm/profiluri.py CATEGORII): contul are acces redus
-# în interfață, fără Jurnal și Persoane. Vârstnic, copil sau bolile cronice nu reduc accesul.
-DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
-                          "orb", "scaun_rotile", "amputat"})
+# DIZABILITATI (app/db.py): contul are acces redus în interfață, fără Jurnal și Persoane.
 
 
 def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, cititor=None,
@@ -752,6 +753,17 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         n = db.sterge_cartele(locatar_id)
         jurnal(request, u, f"permis ({n} cartele șterse pentru #{locatar_id})")
         return Response(status_code=204)
+
+    @app.post("/locatari/{locatar_id}/usa-fata", dependencies=ECRAN_STICK)
+    def usa_fata(locatar_id: int, cerere: CerereUsaFata, request: Request, u: Utilizator = admin):
+        """Comutatorul „Ușa se deschide cu fața”: are efect doar pentru persoanele cu dizabilități."""
+        gasit = db.locatar(locatar_id)
+        if gasit is None or not db.seteaza_usa_fata(locatar_id, cerere.pornit):
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        eligibil = bool(DIZABILITATI.intersection(gasit.get("categorii") or []))
+        jurnal(request, u, f"permis (ușa cu fața {'pornită' if cerere.pornit else 'oprită'} pentru #{locatar_id})",
+               "USA CU FATA")
+        return {"ok": True, "usa_fata": cerere.pornit, "eligibil": eligibil}
 
     @app.delete("/locatari/{locatar_id}", status_code=204, dependencies=ECRAN_STICK)
     @app.post("/locatari/{locatar_id}/sterge", status_code=204, dependencies=ECRAN_STICK)  # forma interfeței

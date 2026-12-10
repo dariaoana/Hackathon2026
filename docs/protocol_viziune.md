@@ -52,7 +52,7 @@ Antet `X-Cheie-Interna`. Fiecare eveniment are și câmpul `"timp"`.
 | `{"tip":"sonerie","stream":"/video/usa","identificat":null}` | trimite pe WebSocket (formatul din plan, pasul 0.4) → display-ul afișează fluxul video |
 | `{"tip":"sonerie","stream":"/video/usa","identificat":"Ion","id":3}` | actualizează ecranul de sonerie cu numele |
 | `{"tip":"prezenta_usa","camera":"hol","stream":"/video/usa","identificat":null}` (apoi cu `"identificat":"Ion","id":3`) | ca `sonerie`, dar pornit de PIR-ul de la intrare: display-ul arată „Cineva la ușă” |
-| `{"tip":"identificare","id":3,"nume":"Ion","incredere":0.71,"viu":true,"camera":"hol","avatar":"/avatar/3"}` | **decide ușa:** locatar + `viu` → trimite `USA:DESCHIDE` la Arduino și scrie în jurnalul de acces |
+| `{"tip":"identificare","id":3,"nume":"Ion","incredere":0.71,"viu":true,"camera":"hol","avatar":"/avatar/3"}` | **decide ușa:** `viu` + rol `locatar`/`admin` + **o dizabilitate** (`imobilizat`, `mobilitate_redusa`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat`) + comutatorul `usa_fata` pornit → trimite `USA:DESCHIDE` la Arduino. Ceilalți intră cu cartela sau PIN-ul. Fără stick (categorii criptate) ușa rămâne închisă. Orice decizie se scrie în jurnalul de acces, cu motivul refuzului |
 | `{"tip":"necunoscut","camera":"hol","incredere":0.21,"la_sonerie":true}` | jurnalul de acces (pas 10.8) + notificare |
 | `{"tip":"persoana","id":3,"nume":"Ion","camera":"baie"}` | WebSocket → avatarul se mută pe plan; Persoana 3 îl folosește pentru regulile de inactivitate |
 | `{"tip":"cere_miscare_cap","mesaj":"Întoarceți ușor capul..."}` | afișează mesajul pe ecranul de sonerie |

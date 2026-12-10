@@ -37,6 +37,11 @@ HASH_ZERO = "0" * 64
 # Cont tehnic: ține o cartelă „de casă”. Deschide ușa, dar nu apare în lista de persoane,
 # pe planul casei și nu e luat în seamă de reguli (nu e „cineva care se mișcă prin casă”).
 CONT_TEHNIC = "cont_tehnic"
+
+# Categoriile care înseamnă dizabilitate (algoritm/profiluri.py CATEGORII). Vârstnic, copil sau bolile
+# cronice nu intră aici. Le folosesc: accesul redus în interfață și ușa deschisă cu fața.
+DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
+                          "orb", "scaun_rotile", "amputat"})
 MESAJ_BLOCAT = "Detalii criptate: introdu stick-ul cu cheia în Raspberry Pi"
 
 SCHEMA = """
@@ -51,7 +56,8 @@ CREATE TABLE IF NOT EXISTS locatari (
     pin_hash          TEXT,                        -- Argon2
     pin_amprenta      TEXT UNIQUE,                 -- HMAC, pentru căutare și unicitate
     creat_la          REAL NOT NULL,
-    pin_criptat       BLOB                         -- CRIPTAT: PIN-ul, ca adminul să-l poată vedea (doar cu stick)
+    pin_criptat       BLOB,                        -- CRIPTAT: PIN-ul, ca adminul să-l poată vedea (doar cu stick)
+    usa_fata          INTEGER NOT NULL DEFAULT 1   -- ușa se deschide la recunoașterea feței (doar cu dizabilitate)
 );
 
 CREATE TABLE IF NOT EXISTS fete (
@@ -203,6 +209,8 @@ class BazaDate:
             coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(locatari)")}
             if "pin_criptat" not in coloane:  # baze create înainte ca adminul să poată vedea PIN-urile
                 self._con.execute("ALTER TABLE locatari ADD COLUMN pin_criptat BLOB")
+            if "usa_fata" not in coloane:  # baze create înainte de ușa deschisă cu fața
+                self._con.execute("ALTER TABLE locatari ADD COLUMN usa_fata INTEGER NOT NULL DEFAULT 1")
         seif.leaga_depozit(self)
         self._incarca_publica()
         self.migreaza()
@@ -407,7 +415,7 @@ class BazaDate:
     def _locatar_public(self, r: sqlite3.Row) -> dict:
         """Fără stick: persoana apare ca „Locatar #id”, fără profil (motorul folosește profilul general)."""
         rezultat = {"id": r["id"], "rol": r["rol"], "are_fata": bool(r["are_fata"]),
-                    "are_cartela": bool(r["are_cartela"])}
+                    "are_cartela": bool(r["are_cartela"]), "usa_fata": bool(r["usa_fata"])}
         if not self.deblocat:
             return {**rezultat, "nume": f"Locatar #{r['id']}", "categorii": [], "varsta": None,
                     "date_blocate": True}
@@ -418,7 +426,7 @@ class BazaDate:
     def lista_locatari(self, cu_tehnice: bool = False) -> list[dict]:
         """Fără date sensibile. Conturile tehnice (cartela de casă) nu apar, dacă nu se cer."""
         randuri = self._exec(
-            """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta,
+            """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta, l.usa_fata,
                       EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata,
                       EXISTS(SELECT 1 FROM cartele c WHERE c.locatar_id = l.id) AS are_cartela
                FROM locatari l ORDER BY l.id"""
@@ -450,6 +458,11 @@ class BazaDate:
         """Id-ul primului cont de admin (rolul e în clar, merge și fără stick)."""
         r = self._exec("SELECT id FROM locatari WHERE rol = 'admin' ORDER BY id LIMIT 1").fetchone()
         return r["id"] if r else None
+
+    def seteaza_usa_fata(self, locatar_id: int, pornit: bool) -> bool:
+        """Comutatorul adminului: ușa se deschide sau nu la recunoașterea feței. False = nu există."""
+        return self._exec("UPDATE locatari SET usa_fata = ? WHERE id = ?",
+                          (1 if pornit else 0, locatar_id)).rowcount > 0
 
     def schimba_pin(self, locatar_id: int, pin: str) -> None:
         """PIN nou pentru un cont (scripts/schimba_pin.py). EroareDate dacă e invalid sau folosit."""

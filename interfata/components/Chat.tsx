@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { peEcranulCasei, useCasa } from '@/lib/casa';
+import Microfon from './Microfon';
 import { CATALOG, MAX_TEXT, parteaMea, type MesajChat, type Parte, type Raspuns } from '@/lib/chat';
 import { spune, voceActiva } from '@/lib/voce';
 import Blocat from './Blocat';
@@ -145,7 +146,7 @@ export default function Chat() {
           {stare.chat.map((m) => <Bula key={m.nr} m={m} al_meu={m.de === parte} />)}
         </ol>
         {!persoana && (
-          <form className="flex items-end gap-2 border-t border-scris/10 p-2.5" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void trimite({ text }); }}>
+          <form className="relative flex items-end gap-2 border-t border-scris/10 p-2.5" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void trimite({ text }); }}>
             <label className="relative min-w-0 flex-1">
               <span className="sr-only">Mesaj propriu</span>
               <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))} rows={1} maxLength={MAX_TEXT}
@@ -153,6 +154,7 @@ export default function Chat() {
                 placeholder="Scrieti un mesaj..." className="block max-h-28 min-h-11 w-full resize-none rounded-2xl border border-scris/15 bg-fond px-4 py-2.5 pr-14 text-base outline-none focus:border-primar" />
               <span className="pointer-events-none absolute bottom-2 right-3 text-[10px] text-estompat">{text.length}/{MAX_TEXT}</span>
             </label>
+            <Microfon text={text} peText={(t) => setText(t.slice(0, MAX_TEXT))} />
             <button type="submit" disabled={ocupat || !text.trim()} aria-label="Trimite" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primar text-pe-primar shadow-[var(--umbra-pastila)] disabled:opacity-40">
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 12 20 4l-6 16-3-7z" /><path d="m11 13 9-9" /></svg>
             </button>

@@ -74,7 +74,7 @@ Evenimentele de la viziune vin la `POST /intern/viziune`:
 
 | `tip` | Ce face backend-ul |
 |---|---|
-| `identificare` | mută persoana pe plan; dacă `viu` și e locatar/admin → `USA:DESCHIDE`; altfel refuz. Totul în jurnalul de acces |
+| `identificare` | mută persoana pe plan; dacă `viu`, e locatar/admin, **are o dizabilitate** și `usa_fata` e pornit → `USA:DESCHIDE`; altfel refuz (ceilalți intră cu cartela sau PIN-ul). Totul în jurnalul de acces, cu motivul |
 | `necunoscut` | jurnal („ușa rămâne închisă”) + WebSocket |
 | `persoana` | `motor.actualizeaza_persoana` |
 | `cerere_comanda` | doar `LUMINA:INTRARE:ON/OFF` e permis; orice altceva e refuzat și scris în jurnal |

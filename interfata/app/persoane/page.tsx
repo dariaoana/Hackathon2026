@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { adresaApi, useCasa } from '@/lib/casa';
-import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
+import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
+import { CATEGORII, DIZABILITATI, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
 import { NUME_FEL, SFATURI, type FelSfat } from '@/lib/sfaturi';
 import Blocat from '@/components/Blocat';
 import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Ecran } from '@/components/Ecran';
-import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
+import { Card, Pill, Titlu, Toggle, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
 /** "Amprenta pe telefon": ecranul casei arata un cod QR (5 minute, de unica folosinta).
  *  Locatarul il scaneaza cu telefonul si pune degetul; in baza de date ajunge doar cheia publica. */
@@ -276,6 +276,62 @@ function SfaturiIngrijire({ l }: { l: Locatar }) {
   );
 }
 
+/** Usa cu fata: camera de la intrare deschide usa persoanelor cu dizabilitati (poate nu au cheia,
+ *  cartela sau telefonul la ei). Doar ele; adminul o poate opri, pe ecranul casei. Backend-ul decide. */
+function UsaCuFata({ l, areFata }: { l: Locatar; areFata: boolean }) {
+  const { sesiune } = useCasa();
+  const [pornit, setPornit] = useState(l.usa_fata !== false);
+  const [mesaj, setMesaj] = useState<string | null>(null);
+  const [lucrez, setLucrez] = useState(false);
+  const [ecran, setEcran] = useState(false);
+  useEffect(() => setPornit(l.usa_fata !== false), [l.usa_fata]);
+  useEffect(() => setEcran(peEcranulCasei()), []);
+  if (!l.categorii.some((c) => DIZABILITATI.includes(c))) return null;
+  // comutatorul: adminul, doar pe ecranul casei (ca la PIN-uri); pe telefon se vede doar starea
+  const admin = ecran && sesiune?.rol === 'admin' && !!sesiune.token;
+
+  const schimba = async () => {
+    if (!admin || lucrez) return;
+    const nou = !pornit;
+    setLucrez(true); setMesaj(null); setPornit(nou);
+    try {
+      const r = await fetch(`${adresaApi()}/locatari/${l.id}/usa-fata`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sesiune!.token}` },
+        body: JSON.stringify({ pornit: nou }),
+      });
+      if (!r.ok) {
+        setPornit(!nou);
+        const d = await r.json().catch(() => ({}));
+        setMesaj(r.status === 403 ? 'Se schimba doar de pe ecranul casei.' : r.status === 423 ? 'Datele sunt blocate: deschideti-le din Administratie.' : String(d.detail ?? `Eroare ${r.status}`));
+      }
+    } catch {
+      setPornit(!nou); setMesaj('Backend-ul nu raspunde.');
+    } finally { setLucrez(false); }
+  };
+
+  return (
+    <div className="flex items-start gap-3 rounded-xl bg-fond/60 p-3">
+      <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primar/15 text-primar">
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M4 21V4a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v17" /><path d="M2 21h20" /><path d="M11.5 12.5h.01" /><path d="M18 8.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z" /><path d="M15 21v-2a3 3 0 0 1 6 0v2" />
+        </svg>
+      </span>
+      <div className="min-w-0 flex-1 text-sm">
+        <span className="block font-semibold">Usa se deschide cu fata</span>
+        <span className="block text-xs text-estompat">
+          {!areFata ? `Scanati mai intai fata lui ${l.nume}: apoi camera de la intrare ii deschide singura usa.`
+            : pornit ? `Camera de la intrare ii deschide usa cand il recunoaste (fara cheie, cartela sau telefon). O poza nu trece.`
+            : 'Oprit: intra cu cartela sau PIN-ul.'}
+        </span>
+        {mesaj && <span className="mt-1 block text-xs text-accent">{mesaj}</span>}
+      </div>
+      {admin ? <Toggle pornit={pornit} onClick={() => void schimba()} label={`Usa se deschide cu fata pentru ${l.nume}`} dezactivat={lucrez} />
+        : <Pill ton={pornit ? 'ok' : 'gri'}>{pornit ? 'pornit' : 'oprit'}</Pill>}
+    </div>
+  );
+}
+
 function CardPersoana({ l }: { l: Locatar }) {
   const { sesiune, stare, stergeLocatar, stergeFata } = useCasa();
   const [confirm, setConfirm] = useState(false);
@@ -307,6 +363,7 @@ function CardPersoana({ l }: { l: Locatar }) {
       ) : (
         <p className="text-xs text-estompat/80">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
       )}
+      <UsaCuFata l={l} areFata={areFata} />
       <SfaturiIngrijire l={l} />
       {sesiune?.rol === 'admin' && sesiune.token && <PinPersoana l={l} token={sesiune.token} />}
       {vedeMedical && (

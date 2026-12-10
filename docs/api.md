@@ -181,10 +181,10 @@ Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat (pe displa
 ### `GET /locatari` locatar+
 ```json
 [{"id": 1, "nume": "Ion", "rol": "locatar", "categorii": ["varstnic", "cardiac"], "varsta": 78,
-  "are_fata": true, "are_cartela": true, "fata": true, "camera": "living",
+  "are_fata": true, "are_cartela": true, "usa_fata": true, "fata": true, "camera": "living",
   "afectiuni": "diabet", "contact": "Maria – 0722 000 000"}]
 ```
-`fata` = `are_fata` (forma interfeței). `afectiuni` și `contact` (text, decriptate) apar **doar** pe rândul celui logat; adminul le vede la toți. Accesul se scrie în jurnal.
+`fata` = `are_fata` (forma interfeței). `usa_fata` = comutatorul „ușa se deschide cu fața” (implicit `true`; are efect doar pentru persoanele cu dizabilități). `afectiuni` și `contact` (text, decriptate) apar **doar** pe rândul celui logat; adminul le vede la toți. Accesul se scrie în jurnal.
 Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat`, `hipertensiune`.
 
 ### `GET /locatari/{id}` locatarul însuși sau admin
@@ -211,6 +211,10 @@ Butonul „Înregistrează fața”. Persoana stă ~10 s în fața camerei de la
 // 400 fără consimțământ   404 locatar inexistent   422 nicio față găsită   503 camera nu rulează
 ```
 Pozele nu se salvează nicăieri. Backend-ul păstrează doar embedding-ul, criptat.
+
+### `POST /locatari/{id}/usa-fata` admin, ecranul casei, date deblocate
+`{"pornit": false}` → `{"ok": true, "usa_fata": false, "eligibil": true}`. 404 persoană inexistentă, 403 pe telefon / non-admin.
+Camera de la intrare deschide ușa **doar persoanelor cu dizabilități** (aceleași categorii ca la accesul redus), recunoscute cu vivacitate, și doar dacă `usa_fata` e pornit; ceilalți intră cu cartela sau PIN-ul. `eligibil: false` = persoana nu are o dizabilitate, deci comutatorul nu are efect. Refuzurile apar în `/jurnal-acces` cu motivul.
 
 ### `POST /locatari/{id}/cartela` admin
 Butonul „Înregistrează cartela”. Afișează „Apropiați cartela de cititor”: următoarea cartelă citită în **20 s** e a acestui locatar (la înregistrare, ușa nu se deschide). Răspunsul vine după ce cartela a fost citită.
