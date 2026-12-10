@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useCasa, useAcum } from '@/lib/casa';
+import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
+import CalendarRemindere from '@/components/CalendarRemindere';
 import { facutAzi, intelegeDictare, momentAzi, stareReminder, zi } from '@/lib/remindere';
 import type { Reminder, Repetare } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
@@ -108,12 +109,26 @@ function Rand({ r }: { r: Reminder }) {
   );
 }
 
+// Ecranul casei: calendarul (doar se vad, components/CalendarRemindere.tsx). Telefonul / laptopul
+// (cu PIN de locatar sau admin): lista si formularul: reminderele se creeaza si se sterg doar de aici.
 export default function Remindere() {
-  const { remindere, sesiune, simplu } = useCasa();
+  const { sesiune, simplu } = useCasa();
+  const [ecran, setEcran] = useState<boolean | null>(null);
+  useEffect(() => setEcran(peEcranulCasei()), []);
+  if (ecran === null) return null;
+  if (ecran) {
+    if (!sesiune && !simplu) return <Blocat text="Reminderele sunt private. Deblocati ecranul ca sa le vedeti." />;
+    return <div className="aparitie"><CalendarRemindere /></div>;
+  }
+  if (!sesiune) return <Blocat text="Deblocati cu PIN-ul ca sa vedeti si sa adaugati remindere." />;
+  if (sesiune.rol === 'vizitator') return <Blocat text="Reminderele sunt doar pentru familie." />;
+  return <ListaTelefon />;
+}
+
+function ListaTelefon() {
+  const { remindere, simplu } = useCasa();
   const acum = useAcum();
   const [filtru, setFiltru] = useState<'toate' | 'azi' | 'todo'>('azi');
-
-  if (!sesiune && !simplu) return <Blocat text="Reminderele sunt private. Deblocati ecranul ca sa le vedeti." />;
 
   const ordine = (r: Reminder) => momentAzi(r, acum) ?? Infinity;
   const lista = remindere

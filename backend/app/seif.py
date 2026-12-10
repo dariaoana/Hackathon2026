@@ -116,6 +116,12 @@ def genereaza_parola_recuperare() -> str:
     return "-".join(semne[i:i + 5] for i in range(0, 20, 5))
 
 
+def amprenta_cheie_acces(cheie: str, sare: bytes, param: dict | None = None) -> bytes:
+    """Cheia de administrare de la distanță: se păstrează doar amprenta ei (Argon2id, ca parola de
+    recuperare: ghicitul pe un Pi furat costă la fel de mult). Cheia nu deschide datele criptate."""
+    return _cheie_recuperare(cheie, sare, dict(param or ARGON2))
+
+
 def normalizeaza_parola(parola: str) -> str:
     return "".join(c for c in str(parola).upper() if c.isalnum()).replace("O", "0").replace("I", "1")
 

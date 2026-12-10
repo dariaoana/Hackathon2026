@@ -63,7 +63,7 @@ Regula se aplică la fiecare cerere, indiferent de token: un token furat de pe e
 | `GET /health`, `GET /camere`, `GET /alerte`, `POST /alerte/{id}/confirma`, `POST /ajutor` | ✅ ca mai sus |
 | `POST /comenzi`, `/comenzi/releu`, `/comenzi/usa` (lumini, ușă, ventilator), `POST /demo/scenariu` | ✅ ca mai sus |
 | `GET /locatari` | ✅ doar `id`, `nume`, `rol`, `camera` (cine e acasă și unde) |
-| `GET /locatari/{id}`, `POST/DELETE /locatari...`, față, cartelă, `/remindere`, istoric, `/jurnal`, `/jurnal-acces`, video, avatar, clipuri, `/auth/fata`, diagnostic, watchdog, modul camerei | ❌ **403** `{"detail": "Pe telefon se vede doar starea casei ..."}` |
+| `GET /locatari/{id}`, `POST/DELETE /locatari...`, față, cartelă, istoric, `/jurnal`, `/jurnal-acces`, video, avatar, clipuri, `/auth/fata`, diagnostic, watchdog, modul camerei | ❌ **403** `{"detail": "Pe telefon se vede doar starea casei ..."}` |
 | `POST /auth/dispozitiv` | ❌ 403 (înainte, prin `tailscale serve`, telefonul primea token de display fără PIN) |
 | WebSocket | doar `sistem`, `config`, `senzori`, `stare_camera`, `securitate`, `alerta*`, `raport_curent`, `restart_pi`; `persoana` fără `avatar`; `cartela` doar cu `rezultat`; `sonerie`/`prezenta_usa` fără imagine. Fără `identificare`, `necunoscut`, `camera_stare`, clipuri, înrolări. |
 
@@ -239,6 +239,8 @@ Cartela deschide ușa doar pentru `locatar` și `admin`. După 5 cartele necunos
 Relee: **1** ventilator, **2** lumini (singurul care poate `CLIPESTE`), **4** electrovalvă. **3** alimentează Pi-ul → 409.
 
 Releele și luminile pe camere (`LUMINA:<CAMERA>:ON|OFF` prin `POST /comenzi`) pe care placa **nu le are** (`-` în `relee` / `lumini` de la Arduino, sau Arduino neconectat) nu ajung la Arduino: starea lor o ține backend-ul, răspunde imediat 200 și trimite un mesaj `sistem` nou **tuturor** ecranelor (display-ul casei și telefoanele prin Tailscale). Pe baterie luminile acestea se sting, rămân stinse la revenirea curentului și nu se pot aprinde (409 `standby`), ca pe Arduino.
+**Pauză la lumini (protecția becurilor):** aceeași lumină (`LUMINA:<CAMERA>` sau releul 2) nu se poate comuta din nou mai devreme de **3 s** după ultima comutare reușită → **429** `{"detail": "Așteptați N s înainte de a comuta din nou lumina."}` cu antetul `Retry-After`. Interfața arată aceeași pauză pe comutator, cu secundele rămase.
+
 Răspunsul vine după ce Arduino confirmă (cel mult ~2 s):
 
 | Cod | Când |
@@ -267,10 +269,13 @@ Forma interfeței: `{"comanda": "RELEU:2:ON"}`. Doar `RELEU:1|2|4:ON|OFF|CLIPEST
 
 ### `GET /remindere`, `POST /remindere` locatar+
 Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, discret, facutLa, amanatPana}]`), salvată **criptat** (pot fi medicamente). `POST` primește lista întreagă și o înlocuiește (cel mult 500, 200 KB).
+- **Reminderele se creează, se modifică și se șterg doar de pe telefon** (cu PIN). `GET` merge și de pe telefon.
+- **Ecranul casei doar le citește** (calendar pe ore) și le bifează: un `POST` de pe ecran care schimbă altceva decât `facutLa` / `amanatPana` → **403** `{"detail": "Reminderele se adaugă și se șterg de pe telefon…"}`.
+- După fiecare salvare, toate ecranele primesc pe WebSocket `{"tip": "remindere"}` și recitesc lista.
 
 ### Modul simplu (persoane cu dizabilități)
 - `GET /setari/mod` afisaj+ (display-ul de pe Pi și fără token) → `{"mod_simplu": false}`. Nimic personal; interfața îl citește la câteva secunde.
-- `POST /setari/mod` admin, **doar pe ecranul casei**, cu `{"mod_simplu": true}` → `{"mod_simplu": true}`. Setarea se păstrează în baza de date și rămâne după repornire. Se scrie în jurnalul de acces.
+- `POST /setari/mod` admin, pe ecranul casei **sau de la distanță cu sesiunea deschisă prin cheia de acces** (mai jos), cu `{"mod_simplu": true}` → `{"mod_simplu": true}`. Setarea se păstrează în baza de date și rămâne după repornire. Se scrie în jurnalul de acces.
 - Cât e pornit, **doar display-ul de pe Pi, fără token** (aceleași condiții ca la `POST /ajutor`), poate: `GET/POST /remindere`, `POST /alerte/{id}/confirma` și `POST /comenzi` cu `RELEU:1|2:ON|OFF` sau `LUMINA:<CAMERA>:ON|OFF`. Ușa (`USA:DESCHIDE`), electrovalva, `CLIPESTE` și orice altceva cer în continuare PIN (403 fără). Telefonul nu primește nimic în plus.
 - Interfața: meniu cu 4 rubrici (Acasă, Remindere, Alerte, Dispozitive), text și butoane mari. Un admin conectat vede mereu interfața completă (așa se iese din mod).
 
@@ -315,7 +320,7 @@ Catalog: persoana `ajutor` Am nevoie de ajutor · `doare` Mă doare · `bine` Su
 
 WebSocket (și pe telefon): `{"tip":"mesaj_chat","nr":7,"de":"apartinator","id":"liber"|<id catalog>,"text":"…","nume":"Ion"|null,"timp":…}` la fiecare mesaj; la conectare `{"tip":"chat_istoric","mesaje":[…]}`. `nume` e null pentru ecranul casei fără PIN.
 
-### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
+### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403, cu excepțiile de la „distanță”)
 Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
 
 | Rută | Corp | Răspuns |
@@ -328,7 +333,19 @@ Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stic
 | `POST /admin/cheie/noua` | `{"confirmare": "CHEIE NOUA"}` | `{"parola", "date_deblocate", "deblocat_prin"}`; 400 fără confirmare; 423 fără date deschise |
 | `POST /admin/stick/scrie` | `{"folder": "<unul din stickuri[].folder>"}` | `{"ok", "folder", "legat_de_serie"}`; 404 stick nemontat; 409 fără serie USB; 423 fără date deschise |
 
-### Administrație: santinela (admin, **doar pe ecranul casei**; telefon → 403)
+### Administrație de la distanță: cheia de acces (telefon / laptop)
+De pe telefon sau laptop (prin Tailscale), Administrația se deschide **doar cu cheia de acces generată pe ecranul casei**, nu cu stick-ul. Cheia se păstrează doar ca amprentă Argon2 (ca parola de recuperare). Sesiunea de la distanță expiră singură după **15 minute**, iar interfața deconectează adminul când expiră sau când iese din pagină.
+
+| Rută | Cine | Corp | Răspuns |
+|---|---|---|---|
+| `POST /admin/distanta/cheie` | admin, ecranul casei | - | `{"cheie"}` (se afișează o singură dată); închide sesiunile de la distanță deschise |
+| `POST /admin/distanta/sterge` | admin, ecranul casei | - | `{"ok"}`; cheia nu mai merge, sesiunile se închid |
+| `POST /admin/distanta/intra` | admin, telefon | `{"cheie": "..."}` | 200 `{"ok", "expira_in": 900}`; 401 `{"detail", "incercari_ramase"}`; 429 după 5 greșeli; 409 nu există cheie |
+| `POST /admin/distanta/iesi` | admin | - | `{"ok"}`; închide sesiunea tokenului |
+
+Cu sesiunea deschisă, telefonul poate folosi `GET /admin/securitate` (conține și `distanta: {"are_cheie", "expira_in"}`), santinela (`/admin/paza*`), `POST /admin/blocheaza` și `POST /setari/mod`. Recuperarea, redeschiderea, cheia nouă a casei și scrierea pe stick rămân **doar pe ecranul casei**.
+
+### Administrație: santinela (admin, pe ecranul casei sau cu cheia de acces; altfel telefon → 403)
 Tentativele de atac (`backend/app/santinela.py`): fiecare cerere HTTP/WebSocket (căi de scanare, `../`, injecții, refuzuri în serie, date personale sau ștergeri cerute fără drept, adrese publice) și, pe Pi, conexiunile TCP (`/proc/net/tcp`), SSH-ul eșuat și ufw (`journalctl`). Doar în memorie, fără query-ul cererilor. Prin `tailscale serve` adresa e cea din `X-Forwarded-For`.
 
 | Rută | Corp | Răspuns |
@@ -384,7 +401,9 @@ Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-
 |---|---|
 | `senzori` | `date` conține doar senzorii montați. `economie: 1` = senzorii camerei sunt opriți intenționat (baterie sau Pi căzut): **nu** e defect, n-o face gri. `alarma: 1` = alarma locală sună în camera asta |
 | `stare_camera` | colorezi camera pe plan după `culoare` (`verde`/`galben`/`rosu`/`gri`) |
-| `persoana` | `camera: null` = afară sau necunoscut |
+| `persoana` | `camera: null` = afară sau necunoscut. Opțional `acces_redus: bool` (persoană cu dizabilități): ecranul casei trece singur pe modul de asistență când toți cei prezenți au `acces_redus` |
+| `trecere` | **(simulator; propus pentru backend)** `{"tip":"trecere","id","nume","din","spre","fata":true,"senzor":true,"acces_redus"}`: camera cu recunoaștere facială și senzorul de la o ușă (și cele dintre camere) au văzut persoana trecând din `din` în `spre` (cameră sau `"afara"`). Interfața o tratează ca pe un `persoana` cu `camera = spre` și ține ultimele 20 de treceri |
+| `remindere` | lista de remindere s-a schimbat: recitește `GET /remindere` |
 | `alerta` | `nivel`: `info`/`atentie`/`urgenta`. `vizual: true` = clipește ecranul (pentru deficiențe de auz) |
 | `alerta_confirmata`, `alerta_rezolvata` | scoți alerta de pe ecran |
 | `sistem` | `mod`: `normal`, `standby` (pe baterie), `critic`. `baterie: null` = necunoscut. `alarma`: `"gaz"`, `"co"`, `"flacara"` sau `""`. `autonom: 1` = Arduino nu mai primește semnal de la Pi. `sursa_pi`: `retea` / `baterie` / `null` (releul nu e montat) |

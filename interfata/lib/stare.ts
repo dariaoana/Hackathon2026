@@ -32,6 +32,7 @@ export function stareInitiala(): StareCasa {
     alerte: [],
     istoric: [],
     persoane: {},
+    treceri: [],
     sistem: { curent: true, baterie: -1, mod: 'normal', relee: '-----', lumini: '-----', alarma: '' },
     conectat: false,
     sursa: 'simulator',
@@ -72,7 +73,7 @@ function citire(s: StareCasa, m: Mesaj, acum: number): StareCasa {
   // istoric pentru grafic: un punct la 30 s
   const ultim = v.istoric[v.istoric.length - 1];
   if (!ultim || acum - ultim.t >= ISTORIC_PAS_MS) {
-    n.istoric = [...v.istoric.filter((p) => acum - p.t < ISTORIC_MS), { t: acum, temp: n.t, gaz: n.gaz }];
+    n.istoric = [...v.istoric.filter((p) => acum - p.t < ISTORIC_MS), { t: acum, temp: n.t, h: n.h, gaz: n.gaz, co: n.co, aer: n.aer }];
   }
   let sistem = s.sistem;
   if (m.curent === 0 || m.curent === 1) sistem = { ...sistem, curent: m.curent === 1 };
@@ -179,11 +180,22 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
         const { [id]: _, ...rest } = s.persoane;
         return { ...s, persoane: rest };
       }
-      const persoane = { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum } };
+      const redus = typeof m.acces_redus === 'boolean' ? m.acces_redus : vechi?.redus;
+      const persoane = { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum, redus } };
       // recunoscut la usa cat timp fereastra camerei e deschisa
       const sonerie = m.tip === 'identificare' && s.sonerie && !s.sonerie.identificat
         ? { ...s.sonerie, identificat: String(m.nume ?? ''), necunoscut: false } : s.sonerie;
       return { ...s, persoane, sonerie };
+    }
+    case 'trecere': {
+      // camera de la usa a recunoscut fata, senzorul usii a vazut deschiderea: persoana trece din `din` in `spre`
+      const id = Number(m.id);
+      const loc = (x: unknown) => (x === 'afara' ? 'afara' as const : esteCamera(x) ? x : null);
+      const din = loc(m.din), spre = loc(m.spre);
+      if (!Number.isFinite(id) || !din || !spre) return s;
+      const dupa = reducer(s, { tip: 'mesaj', acum, m: { tip: 'persoana', id, nume: m.nume, camera: spre, acces_redus: m.acces_redus } });
+      const t = { la: acum, id, nume: String(m.nume ?? dupa.persoane[id]?.nume ?? `Persoana ${id}`), din, spre, fata: m.fata !== false, senzor: m.senzor !== false };
+      return { ...dupa, treceri: [t, ...s.treceri].slice(0, 20) };
     }
     case 'sonerie':
     case 'prezenta_usa': {

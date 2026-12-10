@@ -11,6 +11,7 @@ import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { useTema } from '@/lib/tema';
 import Logo from './Logo';
+import CodPrezentare from './CodPrezentare';
 import { Ecran } from './Ecran';
 import { btnPrimar, btnSecundar } from './ui';
 import type { Sesiune } from '@/lib/tipuri';
@@ -82,7 +83,7 @@ const ICON_SETARI = <I d={<><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx
 const ICON_ACCESIBILITATE = <I d={<><circle cx="12" cy="12" r="10.2" /><circle cx="12" cy="6.8" r="1.2" fill="currentColor" /><path d="M7 9.8l5 1 5-1M12 10.8v3.4m0 0-2.4 4.4M12 14.2l2.4 4.4" /></>} />;
 
 export function Antet() {
-  const { stare, sesiune, blocheaza, planB, deschide, panaTest } = useCasa();
+  const { stare, sesiune, blocheaza, planB, deschide, panaTest, simplu } = useCasa();
   const apasare = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lunga = useRef(false);
   useEffect(() => () => clearTimeout(apasare.current), []);
@@ -120,6 +121,9 @@ export function Antet() {
           <Logo className="h-9 w-9" />
           <span className="titlu ascunde-marit hidden text-[18px] font-bold tracking-[-0.03em] sm:inline">Veghe</span>
         </button>
+        {/* langa logo: codul QR spre prezentarea proiectului (atingere = se mareste); in modul
+            simplu / de asistenta nu: acolo bara arata doar ce e important */}
+        {!simplu && <CodPrezentare />}
 
         <div className="ml-auto flex min-w-0 items-center justify-end gap-1 sm:gap-2">
           <span className="pixel ascunde-marit hidden items-center gap-1.5 bg-fond/70 px-2.5 py-1 text-[11px] text-estompat ring-1 ring-scris/10 md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>

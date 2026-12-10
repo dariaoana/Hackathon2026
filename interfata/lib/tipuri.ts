@@ -19,7 +19,8 @@ export type Culoare = 'verde' | 'galben' | 'rosu' | 'gri';
 export type Nivel = 'info' | 'atentie' | 'urgenta';
 export type Rol = 'vizitator' | 'locatar' | 'admin';
 
-export interface Punct { t: number; temp?: number; gaz?: number }
+/** Un punct din graficul ultimei ore al camerei (cate unul la 30 s), cu toti senzorii pe care ii are. */
+export interface Punct { t: number; temp?: number; h?: number; gaz?: number; co?: number; aer?: number }
 
 export interface StareCamera {
   id: CameraId;
@@ -55,7 +56,12 @@ export interface Alerta {
   rezolvata?: number;       // secunde; doar in istoric
 }
 
-export interface Persoana { id: number; nume: string; camera: CameraId | null; din: number }
+/** redus: persoana are acces redus (dizabilitate, backend: acces_redus); conteaza pentru modul de asistenta automat. */
+export interface Persoana { id: number; nume: string; camera: CameraId | null; din: number; redus?: boolean }
+
+/** O trecere printr-o usa, vazuta de camera de la usa (fata) si de senzorul usii (mesajul {"tip":"trecere"}).
+ *  din / spre: o camera sau 'afara' (usa de la intrare). */
+export interface Trecere { la: number; id: number; nume: string; din: CameraId | 'afara'; spre: CameraId | 'afara'; fata: boolean; senzor: boolean }
 
 export interface Sistem {
   curent: boolean;
@@ -84,6 +90,7 @@ export interface StareCasa {
   alerte: Alerta[];
   istoric: Alerta[];        // alertele rezolvate (ultimele 50), doar in memorie
   persoane: Record<number, Persoana>;
+  treceri: Trecere[];       // ultimele treceri prin usi (cine a intrat / iesit din ce camera), doar in memorie
   sistem: Sistem;
   conectat: boolean;
   sursa: 'live' | 'simulator';

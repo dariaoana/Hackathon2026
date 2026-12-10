@@ -83,6 +83,7 @@ MESAJE_TELEFON = {
     "alerta": None, "alerta_rezolvata": None, "alerta_confirmata": None,
     "raport_curent": None, "restart_pi": None,
     "radio": None,                                         # postul ales, comun cu ecranul casei
+    "remindere": None,                                     # doar „s-au schimbat” (fără conținut): lista se cere cu PIN
     "mesaj_chat": None, "chat_istoric": None,              # chat-ul cu persoana de acasă (telefonul are token)
     "persoana": ("tip", "id", "nume", "camera"),          # fără avatar (poza)
     "cartela": ("tip", "rezultat"),                        # ușa s-a deschis / nu; nu cine
