@@ -1,11 +1,11 @@
-"""PIN-uri: hash Argon2 pentru verificare + amprentă HMAC pentru căutare rapidă.
+"""PIN-uri: hash Argon2 pentru verificare + amprenta HMAC pentru cautare rapida.
 
-De ce două:
-- Argon2 e lent intenționat (anti forță brută), deci nu putem verifica un PIN
+De ce doua:
+- Argon2 e lent intentionat (anti forta bruta), deci nu putem verifica un PIN
   contra tuturor locatarilor la fiecare login pe un Raspberry Pi.
-- Amprenta HMAC (cu o cheie secretă din .env) găsește instant rândul potrivit
-  și garantează că PIN-urile sunt unice; apoi Argon2 confirmă.
-Fără cheia secretă, amprenta nu poate fi folosită pentru a ghici PIN-ul.
+- Amprenta HMAC (cu o cheie secreta din .env) gaseste instant randul potrivit
+  si garanteaza ca PIN-urile sunt unice; apoi Argon2 confirma.
+Fara cheia secreta, amprenta nu poate fi folosita pentru a ghici PIN-ul.
 """
 from __future__ import annotations
 
@@ -15,16 +15,16 @@ import hmac
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
-_hasher = PasswordHasher()  # parametrii impliciți recomandați (Argon2id)
+_hasher = PasswordHasher()  # parametrii impliciti recomandati (Argon2id)
 
 
-LUNGIME_PIN = 6   # 1 000 000 de combinații: cu blocarea după 5 greșeli, forța brută nu are șanse
+LUNGIME_PIN = 6   # 1 000 000 de combinatii: cu blocarea dupa 5 greseli, forta bruta nu are sanse
 
 
 def valideaza_pin(pin: str) -> str:
     pin = str(pin).strip()
     if not (pin.isascii() and pin.isdigit()) or len(pin) != LUNGIME_PIN:
-        raise ValueError(f"PIN-ul trebuie să aibă exact {LUNGIME_PIN} cifre")
+        raise ValueError(f"PIN-ul trebuie sa aiba exact {LUNGIME_PIN} cifre")
     return pin
 
 

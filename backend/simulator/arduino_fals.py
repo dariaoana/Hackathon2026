@@ -1,19 +1,19 @@
-"""Arduino fals: vorbește exact ca firmware-ul real (docs/protocol_arduino_pi.md), dar pe TCP.
+"""Arduino fals: vorbeste exact ca firmware-ul real (docs/protocol_arduino_pi.md), dar pe TCP.
 
-Backend-ul se conectează cu pyserial la  socket://localhost:7000  exact cum s-ar
-conecta la  /dev/ttyUSB0 , deci același cod merge și cu placa reală.
+Backend-ul se conecteaza cu pyserial la  socket://localhost:7000  exact cum s-ar
+conecta la  /dev/ttyUSB0 , deci acelasi cod merge si cu placa reala.
 
 Pornire (din folderul backend/, cu .venv activat):
     python -m simulator.arduino_fals --scenariu demo
     python -m simulator.arduino_fals --scenariu gaz --corupt 0.05 --pierde 0.02
 
-Ce face, ca placa reală:
-    - la fiecare conexiune „se resetează”: seq de la 0, mesajul "pornire", apoi "config";
-    - la fiecare interval: un mesaj pentru fiecare cameră + "sistem";
-    - pe baterie trimite doar gaz, co, flacara, t, h; fără HEARTBEAT 15 s trece în mod autonom;
-    - soneria, alarmele și pana de curent se trimit imediat;
-    - răspunde la comenzi cu "ack" (sursa "pi"); LOG:CITESTE -> linii "log" + "log_sfarsit".
-Diferență intenționată: aici toate camerele au toți senzorii (pe placa reală, doar ce e montat).
+Ce face, ca placa reala:
+    - la fiecare conexiune „se reseteaza”: seq de la 0, mesajul "pornire", apoi "config";
+    - la fiecare interval: un mesaj pentru fiecare camera + "sistem";
+    - pe baterie trimite doar gaz, co, flacara, t, h; fara HEARTBEAT 15 s trece in mod autonom;
+    - soneria, alarmele si pana de curent se trimit imediat;
+    - raspunde la comenzi cu "ack" (sursa "pi"); LOG:CITESTE -> linii "log" + "log_sfarsit".
+Diferenta intentionata: aici toate camerele au toti senzorii (pe placa reala, doar ce e montat).
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from simulator.casa import CAMERE, PRAG_GAZ, SCENARII, Casa
 
 log = logging.getLogger("arduino_fals")
 
-PAUZA_AUTONOM_S = 15  # fără HEARTBEAT atât timp -> mod autonom
+PAUZA_AUTONOM_S = 15  # fara HEARTBEAT atat timp -> mod autonom
 NUME_EV_JURNAL = {
     "CURENT_OFF": "cadere_curent",
     "CURENT_ON": "revenire_curent",
@@ -56,7 +56,7 @@ class ArduinoFals:
         cartela: str | None = None,
     ):
         self.casa = casa
-        self.pauza_pornire = pauza_pornire  # placa reală are nevoie de ~1,5 s după reset (bootloader)
+        self.pauza_pornire = pauza_pornire  # placa reala are nevoie de ~1,5 s dupa reset (bootloader)
         self.interval = interval
         self.p_corupt = p_corupt
         self.p_pierdut = p_pierdut
@@ -65,7 +65,7 @@ class ArduinoFals:
         self.seq = -1
         self.ultimul_heartbeat = time.monotonic()
         self.heartbeaturi = 0
-        self.cartela = cartela  # UID-ul cartelei pe care „Ion” o apropie când sună la ușă
+        self.cartela = cartela  # UID-ul cartelei pe care „Ion” o apropie cand suna la usa
 
     @property
     def autonom(self) -> bool:
@@ -78,7 +78,7 @@ class ArduinoFals:
         if not self.casa.curent:
             pastrate = ("camera", "gaz", "co", "flacara", "t", "h", "curent")
             citire = {k: v for k, v in citire.items() if k in pastrate}
-            if self.casa.baterie < 20:  # mod critic: nici temperatură
+            if self.casa.baterie < 20:  # mod critic: nici temperatura
                 citire.pop("t", None)
                 citire.pop("h", None)
         elif self.autonom:
@@ -103,7 +103,7 @@ class ArduinoFals:
             "pi": int(not self.autonom), "esp": 1, "autonom": int(self.autonom),
             "alarma": "gaz" if casa.alarma_gaz else "", "apa": 0, "apa_blocata": 0, "erori": "",
             "incalzire": 0, "calib_invalida": 0, "prag_gaz": PRAG_GAZ, "relee": relee,
-            "lumini": "-----",  # casa simulată nu are lumini pe camere: le ține backend-ul
+            "lumini": "-----",  # casa simulata nu are lumini pe camere: le tine backend-ul
             "sursa_pi": "retea" if casa.curent or not casa.sursa_activa else "baterie",
             "sursa_activa": int(casa.sursa_activa),
             "watchdog_pi": int(casa.watchdog_pi), "restart_pi": 0, "rfid": 1,
@@ -130,19 +130,19 @@ class ArduinoFals:
     # ------------------------------------------------------------ trimitere
 
     def _codifica(self, mesaj: dict) -> bytes | None:
-        """Adaugă seq și CRC. Poate „pierde” sau „strica” mesajul, pentru teste."""
+        """Adauga seq si CRC. Poate „pierde” sau „strica” mesajul, pentru teste."""
         self.seq = (self.seq + 1) % 65536  # uint16 pe Arduino: revine la 0
         if self.seq > 1 and self._rng.random() < self.p_pierdut:
-            log.info("[test] mesajul seq=%d a fost pierdut intenționat", self.seq)
+            log.info("[test] mesajul seq=%d a fost pierdut intentionat", self.seq)
             return None
         linie = formeaza_linie({"seq": self.seq, **mesaj})
         if self.seq > 1 and self._rng.random() < self.p_corupt:
             linie = self._strica(linie)
-            log.info("[test] mesajul seq=%d a fost corupt intenționat", self.seq)
+            log.info("[test] mesajul seq=%d a fost corupt intentionat", self.seq)
         return (linie + "\r\n").encode("ascii", errors="replace")
 
     def _strica(self, linie: str) -> str:
-        """Schimbă o cifră din JSON, ca un bit stricat pe cablu."""
+        """Schimba o cifra din JSON, ca un bit stricat pe cablu."""
         cifre = [i for i, c in enumerate(linie.rsplit("*", 1)[0]) if c.isdigit()]
         i = self._rng.choice(cifre)
         noua = str((int(linie[i]) + 1) % 10)
@@ -188,8 +188,8 @@ class ArduinoFals:
 
     async def client_nou(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         adresa = writer.get_extra_info("peername")
-        log.info("Pi conectat: %s (Arduino se resetează)", adresa)
-        # Deschiderea portului resetează placa (DTR): seq de la 0, "pornire", "config"
+        log.info("Pi conectat: %s (Arduino se reseteaza)", adresa)
+        # Deschiderea portului reseteaza placa (DTR): seq de la 0, "pornire", "config"
         await asyncio.sleep(self.pauza_pornire)
         self.seq = -1
         self.ultimul_heartbeat = time.monotonic()
@@ -200,7 +200,7 @@ class ArduinoFals:
         try:
             while linie := await reader.readline():
                 text = linie.decode("ascii", errors="replace").strip()
-                if "*" in text:  # CRC-ul e opțional pentru Pi
+                if "*" in text:  # CRC-ul e optional pentru Pi
                     text = text.rsplit("*", 1)[0]
                 if text:
                     await self.executa(text.upper())
@@ -228,7 +228,7 @@ class ArduinoFals:
         raspuns = self.casa.comanda(text)
         if text.startswith(("RELEU:2", "LUMINA")) and self.autonom and raspuns and raspuns["ok"]:
             raspuns = {**raspuns, "ok": 0, "motiv": "autonom"}
-        log.info("COMANDĂ %-20s -> %s", text, raspuns)
+        log.info("COMANDA %-20s -> %s", text, raspuns)
         if raspuns is not None:
             await self.trimite(raspuns)
 
@@ -254,20 +254,20 @@ async def _main(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Arduino fals pentru testarea backend-ului fără placă")
+    p = argparse.ArgumentParser(description="Arduino fals pentru testarea backend-ului fara placa")
     p.add_argument("--scenariu", choices=list(SCENARII), default="demo")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=7000)
-    p.add_argument("--interval", type=float, default=2.0, help="secunde între citiri")
-    p.add_argument("--corupt", type=float, default=0.0, help="probabilitatea ca un mesaj să aibă CRC greșit")
-    p.add_argument("--pierde", type=float, default=0.0, help="probabilitatea ca un mesaj să se piardă (seq sărit)")
-    p.add_argument("--seed", type=int, default=None, help="pentru rulări reproductibile")
+    p.add_argument("--interval", type=float, default=2.0, help="secunde intre citiri")
+    p.add_argument("--corupt", type=float, default=0.0, help="probabilitatea ca un mesaj sa aiba CRC gresit")
+    p.add_argument("--pierde", type=float, default=0.0, help="probabilitatea ca un mesaj sa se piarda (seq sarit)")
+    p.add_argument("--seed", type=int, default=None, help="pentru rulari reproductibile")
     p.add_argument("--cartela", default=None, metavar="UID",
                    help="UID-ul unei cartele RFID (hex, ex. 04A1B2C3) apropiate de cititor la fiecare sonerie")
     args = p.parse_args()
 
     if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8")  # diacritice corecte în consola Windows
+        sys.stderr.reconfigure(encoding="utf-8")  # diacritice corecte in consola Windows
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     try:
         asyncio.run(_main(args))

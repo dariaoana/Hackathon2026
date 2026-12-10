@@ -1,16 +1,16 @@
 """Santinela: detectarea tentativelor de atac asupra casei (un mic IDS, ca un Wireshark care
-știe ce caută). Vede două lucruri:
+stie ce cauta). Vede doua lucruri:
 
-1. Fiecare cerere HTTP/WebSocket care ajunge la backend (middleware-ul din main.py): căi de scanare
-   (/.env, /wp-admin, ../), injecții (SQL, script, ${jndi:}), parole/token-uri greșite în serie
-   (forță brută), cereri refuzate la date personale (furt de date) sau la ștergeri și comenzi de
-   administrare (distrugere), adrese publice care n-ar trebui să ajungă aici.
-2. Pe Linux, fără root: conexiunile TCP din /proc/net/tcp{,6} (adrese noi, scanări de porturi =
-   multe SYN_RECV de la aceeași adresă), autentificările SSH eșuate și pachetele blocate de ufw
-   (journalctl; utilizatorul serviciului e în grupul adm).
+1. Fiecare cerere HTTP/WebSocket care ajunge la backend (middleware-ul din main.py): cai de scanare
+   (/.env, /wp-admin, ../), injectii (SQL, script, ${jndi:}), parole/token-uri gresite in serie
+   (forta bruta), cereri refuzate la date personale (furt de date) sau la stergeri si comenzi de
+   administrare (distrugere), adrese publice care n-ar trebui sa ajunga aici.
+2. Pe Linux, fara root: conexiunile TCP din /proc/net/tcp{,6} (adrese noi, scanari de porturi =
+   multe SYN_RECV de la aceeasi adresa), autentificarile SSH esuate si pachetele blocate de ufw
+   (journalctl; utilizatorul serviciului e in grupul adm).
 
-Totul stă în memorie (ultimele MAX_EVENIMENTE), nu pe disc: căile se păstrează fără query
-(token-urile nu ajung aici), iar datele medicale nu trec niciodată prin santinelă.
+Totul sta in memorie (ultimele MAX_EVENIMENTE), nu pe disc: caile se pastreaza fara query
+(token-urile nu ajung aici), iar datele medicale nu trec niciodata prin santinela.
 """
 from __future__ import annotations
 
@@ -29,42 +29,42 @@ from urllib.parse import unquote_plus
 log = logging.getLogger(__name__)
 
 MAX_EVENIMENTE = 400
-DEDUP_S = 120               # același tip de la aceeași adresă: se numără, nu se repetă
-FEREASTRA_S = 300           # forță brută: refuzuri numărate pe 5 minute
+DEDUP_S = 120               # acelasi tip de la aceeasi adresa: se numara, nu se repeta
+FEREASTRA_S = 300           # forta bruta: refuzuri numarate pe 5 minute
 PRAG_FORTA_BRUTA = 5
-PRAG_SCANARE_PORTURI = 6    # SYN_RECV simultane de la aceeași adresă
-PRAG_RAFALA = 120           # cereri pe minut de la aceeași adresă (nu ecranul)
-INTERVAL_TCP_S = 4           # /proc/net/tcp: ieftin, se citește des (captura „live”)
+PRAG_SCANARE_PORTURI = 6    # SYN_RECV simultane de la aceeasi adresa
+PRAG_RAFALA = 120           # cereri pe minut de la aceeasi adresa (nu ecranul)
+INTERVAL_TCP_S = 4           # /proc/net/tcp: ieftin, se citeste des (captura „live”)
 INTERVAL_JURNAL_S = 15      # journalctl (SSH, ufw): un proces nou la fiecare citire
-MAX_PACHETE = 800           # captura: ultimele cereri / conexiuni, ca în Wireshark
+MAX_PACHETE = 800           # captura: ultimele cereri / conexiuni, ca in Wireshark
 
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 TAILSCALE6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
-# rețeaua de acasă (RFC 1918 + IPv6 ULA); is_private ar include și blocurile de documentație
+# reteaua de acasa (RFC 1918 + IPv6 ULA); is_private ar include si blocurile de documentatie
 LAN = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
 
-# scop: ce urmărește atacatorul (cum le grupează pagina de administrare)
+# scop: ce urmareste atacatorul (cum le grupeaza pagina de administrare)
 SCOPURI = ("spargere", "furt_date", "distrugere", "recunoastere")
 
 TIPURI = {
     # tip: (scop, gravitate, text)
-    "scanare_cai":       ("recunoastere", "atentie", "Caută fișiere și pagini cunoscute (scanare automată)"),
-    "traversare":        ("furt_date",    "critic",  "Încearcă să iasă din folderul aplicației (../)"),
-    "injectie":          ("spargere",     "critic",  "Cod strecurat în cerere (injecție)"),
-    "forta_bruta":       ("spargere",     "critic",  "PIN-uri sau token-uri greșite în serie"),
-    "token_invalid":     ("spargere",     "atentie", "Token lipsă sau fals"),
-    "furt_date":         ("furt_date",    "critic",  "Cere date personale fără drept"),
-    "distrugere":        ("distrugere",   "critic",  "Încearcă să șteargă sau să schimbe setări fără drept"),
+    "scanare_cai":       ("recunoastere", "atentie", "Cauta fisiere si pagini cunoscute (scanare automata)"),
+    "traversare":        ("furt_date",    "critic",  "Incearca sa iasa din folderul aplicatiei (../)"),
+    "injectie":          ("spargere",     "critic",  "Cod strecurat in cerere (injectie)"),
+    "forta_bruta":       ("spargere",     "critic",  "PIN-uri sau token-uri gresite in serie"),
+    "token_invalid":     ("spargere",     "atentie", "Token lipsa sau fals"),
+    "furt_date":         ("furt_date",    "critic",  "Cere date personale fara drept"),
+    "distrugere":        ("distrugere",   "critic",  "Incearca sa stearga sau sa schimbe setari fara drept"),
     "admin_din_afara":   ("spargere",     "critic",  "Cere pagina de administrare din afara casei"),
-    "ip_public":         ("recunoastere", "atentie", "Adresă publică (din internet) la backend"),
-    "rafala":            ("distrugere",   "atentie", "Prea multe cereri într-un minut (încercare de blocare)"),
-    "limita_depasita":   ("distrugere",   "atentie", "A depășit limita de cereri"),
-    "ws_refuzat":        ("spargere",     "atentie", "Conexiune live (WebSocket) fără autentificare"),
-    "cheie_interna":     ("spargere",     "critic",  "Încearcă rutele interne (camera, viziunea)"),
-    "conexiune_noua":    ("recunoastere", "info",    "Adresă nouă conectată la Raspberry Pi"),
+    "ip_public":         ("recunoastere", "atentie", "Adresa publica (din internet) la backend"),
+    "rafala":            ("distrugere",   "atentie", "Prea multe cereri intr-un minut (incercare de blocare)"),
+    "limita_depasita":   ("distrugere",   "atentie", "A depasit limita de cereri"),
+    "ws_refuzat":        ("spargere",     "atentie", "Conexiune live (WebSocket) fara autentificare"),
+    "cheie_interna":     ("spargere",     "critic",  "Incearca rutele interne (camera, viziunea)"),
+    "conexiune_noua":    ("recunoastere", "info",    "Adresa noua conectata la Raspberry Pi"),
     "conexiune_publica": ("spargere",     "critic",  "Conexiune din internet direct la Raspberry Pi"),
-    "scanare_porturi":   ("recunoastere", "critic",  "Scanare de porturi (multe conexiuni pe jumătate deschise)"),
-    "ssh_esuat":         ("spargere",     "critic",  "Autentificare SSH eșuată"),
+    "scanare_porturi":   ("recunoastere", "critic",  "Scanare de porturi (multe conexiuni pe jumatate deschise)"),
+    "ssh_esuat":         ("spargere",     "critic",  "Autentificare SSH esuata"),
     "firewall":          ("recunoastere", "atentie", "Pachete blocate de firewall"),
 }
 GRAVITATI = ("info", "atentie", "critic")
@@ -81,7 +81,7 @@ INJECTIE = re.compile(
     r"%00|\x00|/bin/(ba)?sh)",
     re.I)
 
-# rutele cu date personale (docs/api.md): un refuz aici = încercare de a le lua
+# rutele cu date personale (docs/api.md): un refuz aici = incercare de a le lua
 CAI_DATE = ("/persoane", "/locatari", "/istoric", "/jurnal", "/remindere", "/fete", "/video", "/medical",
             "/profil", "/admin/stick", "/admin/cheie", "/export")
 AGENTI_UNELTE = re.compile(r"(sqlmap|nikto|nmap|masscan|zgrab|gobuster|dirbuster|wfuzz|ffuf|nuclei|hydra|"
@@ -89,7 +89,7 @@ AGENTI_UNELTE = re.compile(r"(sqlmap|nikto|nmap|masscan|zgrab|gobuster|dirbuster
 
 
 def clasifica(ip: str) -> str:
-    """local (Pi-ul însuși) / tailscale (telefoanele casei) / lan (rețeaua de acasă) / public / necunoscut."""
+    """local (Pi-ul insusi) / tailscale (telefoanele casei) / lan (reteaua de acasa) / public / necunoscut."""
     try:
         a = ipaddress.ip_address(ip.split("%")[0])
     except ValueError:
@@ -139,7 +139,7 @@ class Santinela:
     def __init__(self, sistem: bool | None = None, proc_net: Path = Path("/proc/net")):
         self.evenimente: deque[Eveniment] = deque(maxlen=MAX_EVENIMENTE)
         self.ip_uri: dict[str, StatIP] = {}
-        self.cunoscute: set[str] = set()     # adrese TCP văzute deja (conexiune_noua doar prima dată)
+        self.cunoscute: set[str] = set()     # adrese TCP vazute deja (conexiune_noua doar prima data)
         self.pornit = time.time()
         self.sistem = sys.platform.startswith("linux") if sistem is None else sistem
         self.proc_net = proc_net
@@ -150,7 +150,7 @@ class Santinela:
         self.la_eveniment = None             # callback(dict) pentru evenimentele critice (ex. WebSocket)
         self.trafic: deque[dict] = deque(maxlen=MAX_PACHETE)
         self._nr = 0
-        self._semnale = 0                    # câte semnale s-au dat (ca să știm ce pachet a declanșat unul)
+        self._semnale = 0                    # cate semnale s-au dat (ca sa stim ce pachet a declansat unul)
         self._tcp_vazute: set[tuple] = set()
         self._dev: tuple[float, dict] | None = None
 
@@ -158,7 +158,7 @@ class Santinela:
 
     def pachet(self, sursa: str, destinatie: str, protocol: str, info: str, lungime: int = 0,
                culoare: str = "normal", motiv: list[str] | None = None, acum: float | None = None) -> dict:
-        """Un rând în captură. culoare: normal / ok / refuz / suspect / eroare (ca regulile de culori din Wireshark)."""
+        """Un rand in captura. culoare: normal / ok / refuz / suspect / eroare (ca regulile de culori din Wireshark)."""
         self._nr += 1
         p = {"nr": self._nr, "timp": round(time.time() if acum is None else acum, 3), "sursa": sursa,
              "clasa": clasifica(sursa), "destinatie": destinatie, "protocol": protocol, "lungime": int(lungime or 0),
@@ -171,7 +171,7 @@ class Santinela:
         return {"pachete": noi, "ultimul": self._nr, "interfete": self.interfete()}
 
     def interfete(self) -> list[dict]:
-        """Traficul pe plăcile de rețea (/proc/net/dev): octeți pe secundă de la citirea precedentă."""
+        """Traficul pe placile de retea (/proc/net/dev): octeti pe secunda de la citirea precedenta."""
         try:
             text = (self.proc_net / "dev").read_text()
         except OSError:
@@ -200,7 +200,7 @@ class Santinela:
     def _stat(self, ip: str, acum: float) -> StatIP:
         s = self.ip_uri.get(ip)
         if s is None:
-            if len(self.ip_uri) > 2000:      # nu lăsăm un atac să umple memoria
+            if len(self.ip_uri) > 2000:      # nu lasam un atac sa umple memoria
                 vechi = min(self.ip_uri, key=lambda k: self.ip_uri[k].ultima)
                 self.ip_uri.pop(vechi)
             s = self.ip_uri[ip] = StatIP(clasa=clasifica(ip), prima=acum, ultima=acum)
@@ -235,19 +235,19 @@ class Santinela:
                 try:
                     self.la_eveniment(ev.ca_dict())
                 except Exception:
-                    log.exception("Santinela: notificarea a eșuat")
+                    log.exception("Santinela: notificarea a esuat")
         return ev
 
     # ------------------------------------------------------------ cereri HTTP
 
     def cerere(self, ip: str, metoda: str, cale: str, query: str, status: int, agent: str = "",
                ecran: bool = False, acum: float | None = None, lungime: int = 0) -> None:
-        """Apelată pentru fiecare cerere, după răspuns. `ecran`: display-ul casei (nu se numără la rafale)."""
+        """Apelata pentru fiecare cerere, dupa raspuns. `ecran`: display-ul casei (nu se numara la rafale)."""
         acum = time.time() if acum is None else acum
         inainte = self._semnale
         self._analizeaza(ip, metoda, cale, query, status, agent, ecran, acum)
         if ecran and cale.startswith("/admin/paza"):
-            return   # pagina care se uită la captură nu se pune singură în captură
+            return   # pagina care se uita la captura nu se pune singura in captura
         motiv = []
         if self._semnale > inainte:
             motiv = sorted({e.tip for e in self.evenimente if e.ip == ip and e.ultima == acum})
@@ -269,7 +269,7 @@ class Santinela:
         if INJECTIE.search(_decodat(tot)):
             self.semnaleaza("injectie", ip, cale, acum)   # doar calea: query-ul poate avea token-uri
         if agent and AGENTI_UNELTE.search(agent) and not ecran:
-            self.semnaleaza("scanare_cai", ip, f"unealtă: {agent[:40]}", acum)
+            self.semnaleaza("scanare_cai", ip, f"unealta: {agent[:40]}", acum)
         if s.clasa == "public":
             self.semnaleaza("ip_public", ip, f"{metoda} {cale}", acum)
 
@@ -283,7 +283,7 @@ class Santinela:
         if status == 429:
             self.semnaleaza("limita_depasita", ip, cale, acum)
         if status == 423 and cale_mica.startswith("/auth"):
-            self.semnaleaza("forta_bruta", ip, "PIN blocat după prea multe încercări", acum)
+            self.semnaleaza("forta_bruta", ip, "PIN blocat dupa prea multe incercari", acum)
         if status in (401, 403):
             s.refuzuri += 1
             s.refuzuri_recente.append(acum)
@@ -300,17 +300,17 @@ class Santinela:
             elif status == 401 and not cale_mica.startswith("/auth"):
                 self.semnaleaza("token_invalid", ip, cale, acum)
             if len(s.refuzuri_recente) >= PRAG_FORTA_BRUTA:
-                self.semnaleaza("forta_bruta", ip, f"{len(s.refuzuri_recente)} refuzuri în 5 min", acum)
+                self.semnaleaza("forta_bruta", ip, f"{len(s.refuzuri_recente)} refuzuri in 5 min", acum)
 
     def ws_refuzat(self, ip: str) -> None:
         self.semnaleaza("ws_refuzat", ip, "/ws")
-        self.pachet(ip, "Pi:8000", "WS", "/ws  →  refuzat (fără token)", 0, "suspect", ["ws_refuzat"])
+        self.pachet(ip, "Pi:8000", "WS", "/ws  →  refuzat (fara token)", 0, "suspect", ["ws_refuzat"])
 
     def ws_acceptat(self, ip: str, rol: str) -> None:
         self.pachet(ip, "Pi:8000", "WS", f"/ws  →  conectat ({rol})", 0, "ok")
 
     def demonstratie(self) -> None:
-        """Atac simulat pentru prezentare: adrese din blocurile de documentație (RFC 5737), marcate [demo]."""
+        """Atac simulat pentru prezentare: adrese din blocurile de documentatie (RFC 5737), marcate [demo]."""
         acum = time.time()
         pasi = [
             ("scanare_porturi", "203.0.113.66", "porturi 21,22,23,80,443,3000,8000"),
@@ -320,7 +320,7 @@ class Santinela:
             ("scanare_cai", "198.51.100.23", "/wp-admin/"),
             ("traversare", "198.51.100.23", "/../../etc/passwd"),
             ("injectie", "198.51.100.23", "/locatari"),
-            ("forta_bruta", "192.168.1.77", "8 PIN-uri greșite în 5 min"),
+            ("forta_bruta", "192.168.1.77", "8 PIN-uri gresite in 5 min"),
             ("furt_date", "192.168.1.77", "GET /persoane"),
             ("distrugere", "192.168.1.77", "DELETE /locatari/2"),
             ("admin_din_afara", "100.101.7.40", "POST /admin/cheie/noua"),
@@ -355,12 +355,12 @@ class Santinela:
             except asyncio.CancelledError:
                 raise
             except Exception:
-                log.exception("Santinela: verificarea sistemului a eșuat")
+                log.exception("Santinela: verificarea sistemului a esuat")
             await asyncio.sleep(INTERVAL_TCP_S)
 
     def verifica_tcp(self, acum: float | None = None) -> None:
-        """Conexiunile de intrare (pe un port pe care ascultă Pi-ul) de la adrese noi sau publice,
-        plus scanările de porturi (multe SYN_RECV de la aceeași adresă)."""
+        """Conexiunile de intrare (pe un port pe care asculta Pi-ul) de la adrese noi sau publice,
+        plus scanarile de porturi (multe SYN_RECV de la aceeasi adresa)."""
         acum = time.time() if acum is None else acum
         randuri = []
         for nume in ("tcp", "tcp6"):
@@ -388,15 +388,15 @@ class Santinela:
         acum_vazute: set[tuple] = set()
         for port, ip, stare in intrari:
             if port not in ascultare or not ip:
-                continue   # conexiune pornită de Pi (ieșire), nu de intrare
+                continue   # conexiune pornita de Pi (iesire), nu de intrare
             clasa = clasifica(ip)
             if clasa == "local":
                 continue
             cheie = (ip, port, stare)
             acum_vazute.add(cheie)
             if cheie not in self._tcp_vazute:
-                info = (f"SYN → :{port}  conexiune pe jumătate deschisă" if stare == "03"
-                        else f"→ :{port}  conexiune stabilită")
+                info = (f"SYN → :{port}  conexiune pe jumatate deschisa" if stare == "03"
+                        else f"→ :{port}  conexiune stabilita")
                 self.pachet(ip, f"Pi:{port}", PROTOCOALE.get(port, "TCP"), info, 0,
                             "suspect" if clasa == "public" or stare == "03" else "normal", acum=acum)
             if stare == "03":
@@ -432,12 +432,12 @@ class Santinela:
             m = SSH_ESUAT.search(linie)
             if m:
                 self.semnaleaza("ssh_esuat", m.group("ip"), f"utilizator {_ssh_user(m)[:24]}")
-                self.pachet(m.group("ip"), "Pi:22", "SSH", f"autentificare eșuată: {_ssh_user(m)[:24]}", 0,
+                self.pachet(m.group("ip"), "Pi:22", "SSH", f"autentificare esuata: {_ssh_user(m)[:24]}", 0,
                             "suspect", ["ssh_esuat"])
                 continue
             ok = SSH_OK.search(linie)
             if ok:
-                self.pachet(ok.group("ip"), "Pi:22", "SSH", f"autentificare reușită: {ok.group('user')[:24]} ({ok.group('metoda')})",
+                self.pachet(ok.group("ip"), "Pi:22", "SSH", f"autentificare reusita: {ok.group('user')[:24]} ({ok.group('metoda')})",
                             0, "ok")
 
     def analizeaza_firewall(self, text: str) -> None:
@@ -505,7 +505,7 @@ def _decodat(s: str) -> str:
 
 
 def _adresa(hexa: str, familie: str) -> tuple[str, int]:
-    """'0100007F:1F40' -> ('127.0.0.1', 8000). Adresele din /proc sunt în ordinea octeților gazdei."""
+    """'0100007F:1F40' -> ('127.0.0.1', 8000). Adresele din /proc sunt in ordinea octetilor gazdei."""
     try:
         ip_hex, port_hex = hexa.split(":")
         port = int(port_hex, 16)
@@ -528,6 +528,6 @@ async def _ruleaza(*cmd: str) -> str | None:
         out, _ = await asyncio.wait_for(p.communicate(), timeout=10)
     except (OSError, asyncio.TimeoutError):
         return None
-    if p.returncode not in (0, 1):   # 1 = nimic găsit cu -g
+    if p.returncode not in (0, 1):   # 1 = nimic gasit cu -g
         return None
     return out.decode("utf-8", "replace")

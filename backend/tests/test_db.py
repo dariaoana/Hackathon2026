@@ -59,7 +59,7 @@ def test_cheie_gresita_nu_decripteaza(db, tmp_path):
     alta_privata, _ = genereaza_pereche()
     with pytest.raises(Exception):
         chei.seif(deblocat=False).deblocheaza(alta_privata)
-    # fără stick: baza furată (fișierul + cheia publică) nu se poate citi
+    # fara stick: baza furata (fisierul + cheia publica) nu se poate citi
     furata = BazaDate(tmp_path / "casa.db", chei.seif(deblocat=False), secret_pin="secret-test")
     with pytest.raises(DateBlocate):
         furata.locatar(1, cu_date_sensibile=True)
@@ -101,7 +101,7 @@ def test_stergerea_locatarului_sterge_tot_si_anonimizeaza(db):
     lid = adauga_ion(db)
     db.salveaza_fata(lid, [0.1, 0.2])
     db.salveaza_alerta({"id": 7, "nivel": "urgenta", "camera": "baie", "locatar_id": lid,
-                        "mesaj": "Ion nu s-a mai mișcat în baie"})
+                        "mesaj": "Ion nu s-a mai miscat in baie"})
     assert db.sterge_locatar(lid)
     assert db.locatar(lid) is None and db.toate_fetele() == []
     alerta = db.alerta(7)
@@ -110,7 +110,7 @@ def test_stergerea_locatarului_sterge_tot_si_anonimizeaza(db):
     assert not db.sterge_locatar(lid)
 
 
-# ---------------------------------------------------------------- fețe
+# ---------------------------------------------------------------- fete
 
 def test_fete(db):
     lid = adauga_ion(db)
@@ -159,7 +159,7 @@ def test_alerte_din_motor(db):
     assert db.confirma_alerta(404, "Maria") is None
 
 
-# ---------------------------------------------------------------- 2.12 jurnal cu lanț de hash-uri
+# ---------------------------------------------------------------- 2.12 jurnal cu lant de hash-uri
 
 def test_jurnal_lant_intact(db):
     for i in range(5):
@@ -191,10 +191,10 @@ def test_pana_de_curent(db):
     pana = db.termina_pana({"intrari": [{"s": 0, "ev": "CURENT_OFF"}], "incidente": 0}, timp=160.0)
     assert pana["inceput"] == 100.0 and pana["sfarsit"] == 160.0
     assert pana["jurnal_arduino"]["incidente"] == 0
-    assert db.termina_pana(None) is None  # nicio pană deschisă
+    assert db.termina_pana(None) is None  # nicio pana deschisa
 
 
-# ---------------------------------------------------------------- injecție SQL
+# ---------------------------------------------------------------- injectie SQL
 
 def test_injectie_sql_e_doar_text(db):
     adauga_ion(db)
@@ -252,7 +252,7 @@ def test_schimba_pin(db):
         db.schimba_pin(ion, "1111")        # 4 cifre: nu mai e voie
     with pytest.raises(EroareDate):
         db.schimba_pin(999, "777777")
-    db.schimba_pin(maria, "222222")        # același PIN, același cont: merge
+    db.schimba_pin(maria, "222222")        # acelasi PIN, acelasi cont: merge
 
 
 def test_modelul_rutinei_se_salveaza_criptat_si_doar_cu_datele_deblocate(tmp_path):
@@ -261,12 +261,12 @@ def test_modelul_rutinei_se_salveaza_criptat_si_doar_cu_datele_deblocate(tmp_pat
 
     db = BazaDate(tmp_path / "casa.db", chei.seif(deblocat=False), secret_pin="test")
     model = {"rutina": {"p_casa": [0.9] * 24, "observatii": [21] * 24}, "adaptiv": {"5|baie|zi": [400.0, 380.5]}}
-    db.salveaza_model_rutina(model)               # scris fără stick (cheia publică)
+    db.salveaza_model_rutina(model)               # scris fara stick (cheia publica)
     assert db.model_rutina() is None              # citit doar cu stick-ul
     db.seif.deblocheaza(chei.PRIVATA)
     assert db.model_rutina() == model
     db.inchide()
-    brut = b"".join(f.read_bytes() for f in tmp_path.glob("casa.db*"))   # WAL-ul dispare la închidere
+    brut = b"".join(f.read_bytes() for f in tmp_path.glob("casa.db*"))   # WAL-ul dispare la inchidere
     assert brut and b"380.5" not in brut
 
 
@@ -285,8 +285,8 @@ def test_ultimul_admin_nu_poate_fi_retrogradat(tmp_path):
 
 
 def test_citirile_din_fire_diferite_nu_se_incurca():
-    """O singură conexiune pentru toate firele: fiecare cerere își primește rândurile ei
-    (înainte, rolul contului ieșea uneori None -> 401 fals când veneau două cereri deodată)."""
+    """O singura conexiune pentru toate firele: fiecare cerere isi primeste randurile ei
+    (inainte, rolul contului iesea uneori None -> 401 fals cand veneau doua cereri deodata)."""
     import threading
     from tests import chei
     from app.db import BazaDate
@@ -322,7 +322,7 @@ def test_pinul_e_pastrat_criptat_iar_bazele_vechi_primesc_coloana(tmp_path):
     db.inchide()
     assert b"135790" not in b"".join(f.read_bytes() for f in tmp_path.glob("casa.db*"))
 
-    # bază de dinainte: fără coloană -> se adaugă; PIN-ul vechi (doar hash) nu se poate arăta
+    # baza de dinainte: fara coloana -> se adauga; PIN-ul vechi (doar hash) nu se poate arata
     con = sqlite3.connect(cale)
     con.execute("ALTER TABLE locatari DROP COLUMN pin_criptat")
     con.commit()

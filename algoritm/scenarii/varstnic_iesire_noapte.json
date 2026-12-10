@@ -1,5 +1,5 @@
 {
-  "nume": "Vârstnic: ieșire din casă la 23:30 -> atenție",
+  "nume": "Varstnic: iesire din casa la 23:30 -> atentie",
   "ora_start": "2026-12-10T23:30:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 1, "nume": "Ion", "categorii": ["varstnic"]}],

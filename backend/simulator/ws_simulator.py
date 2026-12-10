@@ -1,14 +1,14 @@
-"""Simulator WebSocket pentru colegi (Ana - interfața, Ștefan - algoritmul, Sebi - soneria).
+"""Simulator WebSocket pentru colegi (Ana - interfata, Stefan - algoritmul, Sebi - soneria).
 
-Trimite exact mesajele pe care le va trimite backend-ul real pe /ws, în formatul
-fixat la Pasul 0, ca fiecare să poată lucra fără Arduino și fără backend.
+Trimite exact mesajele pe care le va trimite backend-ul real pe /ws, in formatul
+fixat la Pasul 0, ca fiecare sa poata lucra fara Arduino si fara backend.
 
 Pornire (din folderul backend/, cu .venv activat):
     python -m simulator.ws_simulator --scenariu demo
 
 Apoi:
-    ws://localhost:8001/ws      <- conexiunea WebSocket (parametrul ?token=... e acceptat și ignorat)
-    http://localhost:8001/      <- pagină de test care afișează mesajele live
+    ws://localhost:8001/ws      <- conexiunea WebSocket (parametrul ?token=... e acceptat si ignorat)
+    http://localhost:8001/      <- pagina de test care afiseaza mesajele live
 
 Mesaje:
     {"tip":"senzori","camera":"baie","date":{...}}
@@ -17,8 +17,8 @@ Mesaje:
     {"tip":"sistem","curent":0,"baterie":78,"mod":"standby"}
     {"tip":"sonerie","stream":"/video/usa","identificat":"Ion"}
 
-ATENȚIE: regulile de alertă de aici sunt simple, doar pentru simulare.
-Regulile reale vin din motorul lui Ștefan.
+ATENTIE: regulile de alerta de aici sunt simple, doar pentru simulare.
+Regulile reale vin din motorul lui Stefan.
 """
 from __future__ import annotations
 
@@ -38,11 +38,11 @@ from simulator.casa import CAMERE, SCENARII, Casa
 log = logging.getLogger("ws_simulator")
 
 PERSOANA = {"id": 1, "nume": "Ion"}
-INACTIVITATE_S = 30  # secunde fără mișcare (în afara patului) -> alertă de cădere
+INACTIVITATE_S = 30  # secunde fara miscare (in afara patului) -> alerta de cadere
 
 
 class Simulare:
-    """Transformă starea casei în mesajele backend -> interfață."""
+    """Transforma starea casei in mesajele backend -> interfata."""
 
     def __init__(self, casa: Casa):
         self.casa = casa
@@ -51,7 +51,7 @@ class Simulare:
         self._alerta_cadere_trimisa = False
 
     def instantaneu(self) -> list[dict]:
-        """Starea curentă, trimisă imediat cuiva care tocmai s-a conectat."""
+        """Starea curenta, trimisa imediat cuiva care tocmai s-a conectat."""
         return [self._sistem(), self._persoana()] + [self._senzori(c) for c in CAMERE]
 
     def pas(self, dt: float) -> list[dict]:
@@ -77,16 +77,16 @@ class Simulare:
         if nume == "SONERIE":
             return [{"tip": "sonerie", "stream": "/video/usa", "identificat": PERSOANA["nume"]}]
         if nume == "ALARMA_GAZ":
-            return [_alerta("urgenta", "bucatarie", "Scurgere de gaz! Alarma și ventilatorul au pornit.")]
+            return [_alerta("urgenta", "bucatarie", "Scurgere de gaz! Alarma si ventilatorul au pornit.")]
         if nume == "ALARMA_GAZ_OPRITA":
             return [_alerta("info", "bucatarie", "Nivelul gazului a revenit la normal.")]
         if nume == "CURENT_OFF":
-            return [_alerta("atentie", None, "Pană de curent: sistemul funcționează pe baterie.")]
+            return [_alerta("atentie", None, "Pana de curent: sistemul functioneaza pe baterie.")]
         if nume == "CURENT_ON":
             jurnal = self.casa.raport_jurnal()
             minute = round((jurnal["ultima_pauza_s"] or 0) / 60, 1)
-            incidente = "fără incidente" if not jurnal["incidente_pauza"] else f"{jurnal['incidente_pauza']} incidente"
-            return [_alerta("info", None, f"Curentul a revenit. În timpul pauzei de curent: {minute} minute, {incidente}.")]
+            incidente = "fara incidente" if not jurnal["incidente_pauza"] else f"{jurnal['incidente_pauza']} incidente"
+            return [_alerta("info", None, f"Curentul a revenit. In timpul pauzei de curent: {minute} minute, {incidente}.")]
         return []
 
     def _regula_inactivitate(self) -> list[dict]:
@@ -102,7 +102,7 @@ class Simulare:
             self._alerta_cadere_trimisa = True
             return [_alerta(
                 "urgenta", stare.persoana,
-                f"{PERSOANA['nume']} nu s-a mai mișcat de {INACTIVITATE_S} s în {stare.persoana}. Posibilă cădere!",
+                f"{PERSOANA['nume']} nu s-a mai miscat de {INACTIVITATE_S} s in {stare.persoana}. Posibila cadere!",
             )]
         return []
 
@@ -172,7 +172,7 @@ def creeaza_app(scenariu: str = "demo", interval: float = 2.0, seed: int | None 
         clienti.add(ws)
         try:
             while True:
-                await ws.receive_text()  # ignorăm ce trimite clientul
+                await ws.receive_text()  # ignoram ce trimite clientul
         except WebSocketDisconnect:
             pass
         finally:
@@ -196,7 +196,7 @@ _PAGINA_TEST = """<!DOCTYPE html>
  #log{font:12px ui-monospace,monospace;background:#fff;padding:.5rem;height:50vh;overflow:auto;border-radius:8px}
  .alerta{color:#b00;font-weight:bold}
 </style></head><body>
-<h2>Simulator WebSocket <small id="conex">(se conectează...)</small></h2>
+<h2>Simulator WebSocket <small id="conex">(se conecteaza...)</small></h2>
 <div id="sistem"></div>
 <div id="stare"></div>
 <h3>Mesaje</h3><div id="log"></div>
@@ -225,9 +225,9 @@ ws.onmessage=e=>{
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Simulator WebSocket pentru interfață și algoritm")
+    p = argparse.ArgumentParser(description="Simulator WebSocket pentru interfata si algoritm")
     p.add_argument("--scenariu", choices=list(SCENARII), default="demo")
-    p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 ca să fie accesibil colegilor din rețea")
+    p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 ca sa fie accesibil colegilor din retea")
     p.add_argument("--port", type=int, default=8001)
     p.add_argument("--interval", type=float, default=2.0)
     p.add_argument("--seed", type=int, default=None)
@@ -236,9 +236,9 @@ def main() -> None:
     import uvicorn
 
     if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8")  # diacritice corecte în consola Windows
+        sys.stderr.reconfigure(encoding="utf-8")  # diacritice corecte in consola Windows
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    log.info("Simulator pornit: ws://%s:%d/ws  |  pagină de test: http://%s:%d/",
+    log.info("Simulator pornit: ws://%s:%d/ws  |  pagina de test: http://%s:%d/",
              args.host, args.port, args.host, args.port)
     uvicorn.run(creeaza_app(args.scenariu, args.interval, args.seed), host=args.host, port=args.port, log_level="warning")
 

@@ -1,4 +1,4 @@
-# --- Secrete și date personale (NU ajung niciodată pe GitHub) ---
+# --- Secrete si date personale (NU ajung niciodata pe GitHub) ---
 .env
 *.env
 !.env.example

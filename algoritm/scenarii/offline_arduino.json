@@ -1,5 +1,5 @@
 {
-  "nume": "Arduino nu mai trimite date 10 s -> SENZORI OFFLINE (urgență, toate camerele gri)",
+  "nume": "Arduino nu mai trimite date 10 s -> SENZORI OFFLINE (urgenta, toate camerele gri)",
   "ora_start": "2026-12-10T13:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 1, "nume": "Ion", "categorii": []}],

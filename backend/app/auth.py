@@ -1,8 +1,8 @@
-"""Autentificare și roluri (2.9, 2.10).
+"""Autentificare si roluri (2.9, 2.10).
 
-- Token JWT (HS256) cu câmpurile: sub (id-ul sau "afisaj"), nume, rol, exp.
-  Locatari: 15 minute. Display-ul din casă (rol "afisaj"): 24 de ore.
-- Blocare după 5 PIN-uri greșite de la aceeași sursă (423), separat de
+- Token JWT (HS256) cu campurile: sub (id-ul sau "afisaj"), nume, rol, exp.
+  Locatari: 15 minute. Display-ul din casa (rol "afisaj"): 24 de ore.
+- Blocare dupa 5 PIN-uri gresite de la aceeasi sursa (423), separat de
   limitarea de 5 cereri pe minut (slowapi, 429).
 - Roluri: afisaj < vizitator < locatar < admin.
 """
@@ -28,14 +28,14 @@ class Utilizator:
     id: int | None  # None pentru display
     nume: str
     rol: str
-    expira: float | None = None  # momentul expirării token-ului
+    expira: float | None = None  # momentul expirarii token-ului
 
     def are_rol(self, minim: str) -> bool:
         return NIVEL_ROL.get(self.rol, -1) >= NIVEL_ROL[minim]
 
     @property
     def eticheta(self) -> str:
-        """Cum apare în jurnalul de acces."""
+        """Cum apare in jurnalul de acces."""
         return self.nume if self.id is None else f"{self.nume} (#{self.id})"
 
 
@@ -58,7 +58,7 @@ class ServiciuToken:
         return jwt.encode(payload, self._secret, algorithm=ALGORITM), durata
 
     def verifica(self, token: str | None) -> Utilizator | None:
-        """Token valid -> Utilizator; orice altceva (lipsă, expirat, alg=none, altă cheie) -> None."""
+        """Token valid -> Utilizator; orice altceva (lipsa, expirat, alg=none, alta cheie) -> None."""
         if not token:
             return None
         try:
@@ -70,8 +70,8 @@ class ServiciuToken:
         if rol not in NIVEL_ROL or not sub:
             return None
         # sub = id-ul locatarului sau "afisaj" (doar cu rolul afisaj). Orice alt token semnat cu
-        # același secret (ex. cel al punții pentru video, sub "ecran", rol "admin") NU e un cont:
-        # altfel un token scăpat într-un log ar fi admin pe backend.
+        # acelasi secret (ex. cel al puntii pentru video, sub "ecran", rol "admin") NU e un cont:
+        # altfel un token scapat intr-un log ar fi admin pe backend.
         if sub == "afisaj":
             if rol != "afisaj":
                 return None
@@ -84,7 +84,7 @@ class ServiciuToken:
 
 
 class Blocare:
-    """Numără PIN-urile greșite pe sursă și blochează după `max_incercari`."""
+    """Numara PIN-urile gresite pe sursa si blocheaza dupa `max_incercari`."""
 
     def __init__(self, max_incercari: int, durata_blocare_s: float):
         self.max_incercari = max_incercari
@@ -94,7 +94,7 @@ class Blocare:
         self._lacat = threading.Lock()
 
     def ramas_blocat(self, sursa: str) -> int:
-        """Secunde până la deblocare (0 = nu e blocat)."""
+        """Secunde pana la deblocare (0 = nu e blocat)."""
         with self._lacat:
             pana = self._blocat_pana.get(sursa, 0)
             ramas = pana - time.time()
@@ -104,7 +104,7 @@ class Blocare:
             return max(0, int(ramas + 0.999))
 
     def esec(self, sursa: str) -> int:
-        """Înregistrează un eșec; întoarce câte încercări au mai rămas."""
+        """Inregistreaza un esec; intoarce cate incercari au mai ramas."""
         with self._lacat:
             n = self._esecuri.get(sursa, 0) + 1
             self._esecuri[sursa] = n
@@ -133,9 +133,9 @@ def token_din_cerere(request: Request) -> str | None:
     return request.query_params.get("token")
 
 
-def neautorizat(mesaj: str = "Autentificare necesară") -> HTTPException:
+def neautorizat(mesaj: str = "Autentificare necesara") -> HTTPException:
     return HTTPException(status_code=401, detail=mesaj, headers={"WWW-Authenticate": "Bearer"})
 
 
-def interzis(mesaj: str = "Nu ai drepturi pentru această acțiune") -> HTTPException:
+def interzis(mesaj: str = "Nu ai drepturi pentru aceasta actiune") -> HTTPException:
     return HTTPException(status_code=403, detail=mesaj)

@@ -39,7 +39,7 @@ class SpotifyFals:
             return httpx.Response(200, json={
                 "is_playing": True, "progress_ms": 1000,
                 "device": {"name": "Telefonul Mariei", "volume_percent": self.volum, "supports_volume": True},
-                "item": {"name": "Ciocârlia", "duration_ms": 200000, "artists": [{"name": "Taraf"}],
+                "item": {"name": "Ciocarlia", "duration_ms": 200000, "artists": [{"name": "Taraf"}],
                          "album": {"name": "Album", "images": [{"url": "https://i.scdn.co/mare", "width": 640},
                                                               {"url": "https://i.scdn.co/medie", "width": 300},
                                                               {"url": "https://i.scdn.co/mica", "width": 64}]}}})
@@ -74,7 +74,7 @@ def conecteaza(m: Mediu, fals: SpotifyFals) -> None:
         fals.provocare = q["code_challenge"][0]
         r = tel.get("/api/spotify/callback", params={"state": cod, "code": "cod-spotify"})
         assert r.status_code == 200 and "Gata" in r.text
-        # codul QR e de unică folosință
+        # codul QR e de unica folosinta
         assert tel.get("/api/spotify/callback", params={"state": cod, "code": "cod-spotify"}).status_code == 400
 
 
@@ -85,9 +85,9 @@ def test_conectare_prin_qr_si_controlul_muzicii():
     assert m.db.spotify_token() == "R1"
     assert b"R1" not in m.db._con.execute("SELECT date FROM spotify").fetchone()[0]   # criptat
 
-    with m.client(LOCAL) as c:   # ecranul casei: fără PIN
+    with m.client(LOCAL) as c:   # ecranul casei: fara PIN
         s = c.get("/api/spotify/stare").json()
-        assert s["conectat"] and s["redare"]["titlu"] == "Ciocârlia" and s["redare"]["artist"] == "Taraf"
+        assert s["conectat"] and s["redare"]["titlu"] == "Ciocarlia" and s["redare"]["artist"] == "Taraf"
         assert s["redare"]["coperta"] == "https://i.scdn.co/medie" and s["redare"]["volum"] == 40
         for actiune in ("pauza", "play", "urmatoarea", "anterioara"):
             assert c.post("/api/spotify/comanda", json={"actiune": actiune}).status_code == 200
@@ -122,7 +122,7 @@ def test_fara_premium_mesaj_clar_si_fara_configurare():
         r = c.post("/api/spotify/comanda", json={"actiune": "urmatoarea"})
         assert r.status_code == 403 and "Premium" in r.json()["detail"]
 
-    gol = Mediu()   # fără SPOTIFY_CLIENT_ID
+    gol = Mediu()   # fara SPOTIFY_CLIENT_ID
     with gol.client(LOCAL) as c:
         assert c.get("/api/spotify/stare").json()["configurat"] is False
         assert c.post("/api/spotify/conectare", headers=gol.antet(c, "111111")).status_code == 503

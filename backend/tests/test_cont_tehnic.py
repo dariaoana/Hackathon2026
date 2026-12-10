@@ -1,4 +1,4 @@
-"""Cartela „de casă”: deschide ușa, dar contul tehnic nu apare în listă, pe plan sau în reguli."""
+"""Cartela „de casa”: deschide usa, dar contul tehnic nu apare in lista, pe plan sau in reguli."""
 import pytest
 
 from app.db import CONT_TEHNIC

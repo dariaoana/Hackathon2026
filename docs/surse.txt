@@ -1,160 +1,160 @@
 ====================================================================
   JUSTIFICAREA PRAGURILOR (pasul 3.3) - Persoana 3
-  Valorile sunt în algoritm/profiluri.py și algoritm/config.py
+  Valorile sunt in algoritm/profiluri.py si algoritm/config.py
 ====================================================================
 
-IMPORTANT (îl spunem juriului): pragurile sunt ALESE PRUDENT pe baza
+IMPORTANT (il spunem juriului): pragurile sunt ALESE PRUDENT pe baza
 ghidurilor de mai jos, dar sistemul NU este un dispozitiv medical.
-Timpii de inactivitate sunt valori demonstrative, configurabile per persoană.
-Verificați linkurile/edițiile înainte de pitch.
+Timpii de inactivitate sunt valori demonstrative, configurabile per persoana.
+Verificati linkurile/editiile inainte de pitch.
 
 --------------------------------------------------------------------
 1. TEMPERATURA
 --------------------------------------------------------------------
-Bază 18-30°C | Vârstnic 20-27°C | Cardiac max 27°C
+Baza 18-30°C | Varstnic 20-27°C | Cardiac max 27°C
 
 - WHO Housing and Health Guidelines (2018), recomandarea 3.1:
-  temperatura interioară minimă de 18°C în sezonul rece, posibil mai
-  mare pentru grupurile vulnerabile (vârstnici, bolnavi cronici).
-  -> limita de jos 18°C (bază) și 20°C (vârstnic).
-- WHO Regional Office for Europe, "Heat-Health Action Plans" (2008) și
+  temperatura interioara minima de 18°C in sezonul rece, posibil mai
+  mare pentru grupurile vulnerabile (varstnici, bolnavi cronici).
+  -> limita de jos 18°C (baza) si 20°C (varstnic).
+- WHO Regional Office for Europe, "Heat-Health Action Plans" (2008) si
   "Public health advice on preventing health effects of heat" (2011):
-  vârstnicii și persoanele cu boli cardiovasculare sunt cei mai expuși
-  la căldură (termoreglare afectată, medicație). Se recomandă ca
-  temperatura din locuință să fie menținută cât mai scăzută în timpul
-  zilei, cu atenție specială la valori de peste 24-26°C noaptea.
-  -> limita de sus 27°C pentru vârstnici și cardiaci, 30°C în rest.
+  varstnicii si persoanele cu boli cardiovasculare sunt cei mai expusi
+  la caldura (termoreglare afectata, medicatie). Se recomanda ca
+  temperatura din locuinta sa fie mentinuta cat mai scazuta in timpul
+  zilei, cu atentie speciala la valori de peste 24-26°C noaptea.
+  -> limita de sus 27°C pentru varstnici si cardiaci, 30°C in rest.
 
 --------------------------------------------------------------------
 2. UMIDITATEA
 --------------------------------------------------------------------
-Bază 30-70% | Astm 40-60%
+Baza 30-70% | Astm 40-60%
 
 - Sterling E.M., Arundel A., Sterling T.D. (1985), "Criteria for human
   exposure to humidity in occupied buildings", ASHRAE Transactions 91.
 - Arundel A.V. et al. (1986), "Indirect health effects of relative
   humidity in indoor environments", Environmental Health Perspectives
-  65:351-361: intervalul 40-60% minimizează simultan virusurile,
-  bacteriile, acarienii și mucegaiul (factori declanșatori ai
+  65:351-361: intervalul 40-60% minimizeaza simultan virusurile,
+  bacteriile, acarienii si mucegaiul (factori declansatori ai
   astmului).
 - US EPA, "A Brief Guide to Mold, Moisture and Your Home": umiditatea
-  interioară sub 60% (ideal 30-50%) previne mucegaiul.
+  interioara sub 60% (ideal 30-50%) previne mucegaiul.
 
 --------------------------------------------------------------------
 3. GAZ, FUM, CO, CALITATEA AERULUI
 --------------------------------------------------------------------
-Prag = valoarea în aer curat + 150 (ADC) | Astm: marja cu 30% mai mică
-Gaz, CO și flacără alertează IMEDIAT (fără așteptarea a 3 citiri).
+Prag = valoarea in aer curat + 150 (ADC) | Astm: marja cu 30% mai mica
+Gaz, CO si flacara alerteaza IMEDIAT (fara asteptarea a 3 citiri).
 
 - WHO Guidelines for Indoor Air Quality: Selected Pollutants (2010),
   capitolul despre monoxidul de carbon: 100 mg/m3 (15 min), 35 mg/m3
-  (1 h), 10 mg/m3 (8 h), 7 mg/m3 (24 h). CO-ul este incolor și inodor,
+  (1 h), 10 mg/m3 (8 h), 7 mg/m3 (24 h). CO-ul este incolor si inodor,
   deci doar senzorul poate avertiza.
-- Fișele tehnice Hanwei MQ-2, MQ-7, MQ-135: senzorii dau un semnal
-  relativ, dependent de temperatură, umiditate și încălzire. De aceea
-  calibrăm față de aerul curat (pasul 1.5) în loc de ppm absoluți.
-- Produsele certificate de referință: EN 50291 (alarme de CO pentru
-  locuințe), EN 50194-1 (detectoare de gaze combustibile pentru
-  locuințe). Le menționăm ca țintă pentru versiunea reală.
-- Astmul: Global Initiative for Asthma (GINA), raportul anual: poluanții
-  din interior și fumul sunt factori declanșatori. Justifică pragul mai
-  mic și pornirea automată a ventilatorului.
+- Fisele tehnice Hanwei MQ-2, MQ-7, MQ-135: senzorii dau un semnal
+  relativ, dependent de temperatura, umiditate si incalzire. De aceea
+  calibram fata de aerul curat (pasul 1.5) in loc de ppm absoluti.
+- Produsele certificate de referinta: EN 50291 (alarme de CO pentru
+  locuinte), EN 50194-1 (detectoare de gaze combustibile pentru
+  locuinte). Le mentionam ca tinta pentru versiunea reala.
+- Astmul: Global Initiative for Asthma (GINA), raportul anual: poluantii
+  din interior si fumul sunt factori declansatori. Justifica pragul mai
+  mic si pornirea automata a ventilatorului.
 
 --------------------------------------------------------------------
-4. CĂDEREA ȘI INACTIVITATEA
+4. CADEREA SI INACTIVITATEA
 --------------------------------------------------------------------
-Mobilitate redusă: 15 min în baie fără mișcare -> URGENȚĂ
-Cardiac: 20 min în baie, 30 min în rest (ziua)
-Vârstnic: 60 min fără mișcare ziua -> ATENȚIE
+Mobilitate redusa: 15 min in baie fara miscare -> URGENTA
+Cardiac: 20 min in baie, 30 min in rest (ziua)
+Varstnic: 60 min fara miscare ziua -> ATENTIE
 
 - Fleming J., Brayne C. (2008), "Inability to get up after falling,
   subsequent time on floor, and summoning help: prospective cohort
-  study in people over 90", BMJ 337:a2227: dintre cei care au căzut,
-  mulți nu s-au putut ridica singuri, iar statul pe podea peste o oră
-  („long lie”) s-a asociat cu leziuni grave și internare.
-  -> 60 de minute este limita maximă acceptabilă. Pentru baie folosim
-  mult mai puțin.
+  study in people over 90", BMJ 337:a2227: dintre cei care au cazut,
+  multi nu s-au putut ridica singuri, iar statul pe podea peste o ora
+  („long lie”) s-a asociat cu leziuni grave si internare.
+  -> 60 de minute este limita maxima acceptabila. Pentru baie folosim
+  mult mai putin.
 - CDC, MMWR (2011), "Nonfatal bathroom injuries among persons aged
-  >=15 years - United States, 2008": cele mai multe accidentări în
-  baie sunt căderi, iar frecvența crește cu vârsta.
-- WHO Global Report on Falls Prevention in Older Age (2007): căderile
-  sunt principala cauză de accidentare la vârstnici.
+  >=15 years - United States, 2008": cele mai multe accidentari in
+  baie sunt caderi, iar frecventa creste cu varsta.
+- WHO Global Report on Falls Prevention in Older Age (2007): caderile
+  sunt principala cauza de accidentare la varstnici.
 
 --------------------------------------------------------------------
 5. PERSOANE IMOBILIZATE LA PAT
 --------------------------------------------------------------------
-Pat gol noaptea (22-07) peste 1 min -> URGENȚĂ
-În pat fără nicio mișcare peste 2 ore ziua -> verificare
+Pat gol noaptea (22-07) peste 1 min -> URGENTA
+In pat fara nicio miscare peste 2 ore ziua -> verificare
 
 - EPUAP/NPIAP/PPPIA, "Prevention and Treatment of Pressure
-  Ulcers/Injuries: Clinical Practice Guideline" (2019): repoziționarea
+  Ulcers/Injuries: Clinical Practice Guideline" (2019): repozitionarea
   persoanelor imobilizate la intervale individualizate. Practica
-  clinică uzuală este o dată la 2 ore.
-  -> alertă de „verificare / repoziționare” după 2 ore.
-- O persoană imobilizată care NU e în pat noaptea înseamnă aproape
-  sigur o cădere sau o ieșire nesupravegheată, deci urgență.
+  clinica uzuala este o data la 2 ore.
+  -> alerta de „verificare / repozitionare” dupa 2 ore.
+- O persoana imobilizata care NU e in pat noaptea inseamna aproape
+  sigur o cadere sau o iesire nesupravegheata, deci urgenta.
 
 --------------------------------------------------------------------
-6. DEMENȚĂ
+6. DEMENTA
 --------------------------------------------------------------------
-Ieșire noaptea (23-06) -> URGENȚĂ | Ușa deschisă peste 2 min -> alertă
+Iesire noaptea (23-06) -> URGENTA | Usa deschisa peste 2 min -> alerta
 
-- Alzheimer's Association, "Wandering": 6 din 10 persoane cu demență
-  vor „rătăci” cel puțin o dată, adesea în mod repetat, iar riscul de
-  rănire crește mult dacă nu sunt găsite repede.
+- Alzheimer's Association, "Wandering": 6 din 10 persoane cu dementa
+  vor „rataci” cel putin o data, adesea in mod repetat, iar riscul de
+  ranire creste mult daca nu sunt gasite repede.
 
 --------------------------------------------------------------------
 7. COPII
 --------------------------------------------------------------------
-Singur în bucătărie peste 1 min -> atenție | Ușa se deschide fără adult -> alertă
+Singur in bucatarie peste 1 min -> atentie | Usa se deschide fara adult -> alerta
 
 - WHO/UNICEF, "World Report on Child Injury Prevention" (2008):
-  arsurile (multe produse în bucătărie) și otrăvirile sunt printre
-  principalele cauze de accidentare a copiilor acasă. Recomandarea
-  principală este supravegherea.
+  arsurile (multe produse in bucatarie) si otravirile sunt printre
+  principalele cauze de accidentare a copiilor acasa. Recomandarea
+  principala este supravegherea.
 
 --------------------------------------------------------------------
-8. DEFICIENȚE DE AUZ
+8. DEFICIENTE DE AUZ
 --------------------------------------------------------------------
-Alerte vizuale: luminile clipesc + ecran care clipește
+Alerte vizuale: luminile clipesc + ecran care clipeste
 
 - NFPA 72, National Fire Alarm and Signaling Code: cere dispozitive de
-  notificare vizuală (stroboscop) pentru persoanele cu deficiențe de
+  notificare vizuala (stroboscop) pentru persoanele cu deficiente de
   auz.
 
 --------------------------------------------------------------------
-9. SCORUL DE RISC ȘI ESCALADAREA
+9. SCORUL DE RISC SI ESCALADAREA
 --------------------------------------------------------------------
 - Modelul „puncte x pondere -> nivel” este inspirat de scorurile de
   avertizare timpurie din spitale (NEWS2, Royal College of Physicians,
-  2017): parametri simpli, punctați și însumați, cu praguri de
+  2017): parametri simpli, punctati si insumati, cu praguri de
   escaladare clare.
-- Escaladarea la 2 minute: pentru o cădere sau o intoxicație, fiecare
-  minut contează (vezi long lie, punctul 4). 2 minute lasă persoanei
-  timp să apese „Sunt OK” dacă e o alarmă falsă.
-- 3 citiri consecutive (6 secunde) elimină vârfurile izolate de
-  zgomot ale senzorilor, fără să întârzie semnificativ alertele.
+- Escaladarea la 2 minute: pentru o cadere sau o intoxicatie, fiecare
+  minut conteaza (vezi long lie, punctul 4). 2 minute lasa persoanei
+  timp sa apese „Sunt OK” daca e o alarma falsa.
+- 3 citiri consecutive (6 secunde) elimina varfurile izolate de
+  zgomot ale senzorilor, fara sa intarzie semnificativ alertele.
 
 --------------------------------------------------------------------
-10. PROTECȚIA DATELOR
+10. PROTECTIA DATELOR
 --------------------------------------------------------------------
-- Regulamentul (UE) 2016/679 (GDPR): art. 9 (datele de sănătate și
-  biometrice sunt categorii speciale), art. 17 (dreptul la ștergere,
-  sterge_locatar()), art. 25 (protecția datelor încă din faza de
-  proiectare). Motorul primește DOAR categoriile, nu diagnosticul, iar
-  notificarea de pe telefon nu conține nume sau date medicale.
+- Regulamentul (UE) 2016/679 (GDPR): art. 9 (datele de sanatate si
+  biometrice sunt categorii speciale), art. 17 (dreptul la stergere,
+  sterge_locatar()), art. 25 (protectia datelor inca din faza de
+  proiectare). Motorul primeste DOAR categoriile, nu diagnosticul, iar
+  notificarea de pe telefon nu contine nume sau date medicale.
 
 --------------------------------------------------------------------
 11. CATEGORII NOI: ORB, SCAUN CU ROTILE, AMPUTAT, HIPERTENSIUNE
 --------------------------------------------------------------------
 Pragurile sunt alese prudent, prin analogie cu regulile existente
-(baie: 15 min mobilitate redusă, 20 min cardiac). SURSELE MEDICALE SUNT
-DE COMPLETAT înainte de prezentare; până atunci se spune onest că sunt
+(baie: 15 min mobilitate redusa, 20 min cardiac). SURSELE MEDICALE SUNT
+DE COMPLETAT inainte de prezentare; pana atunci se spune onest ca sunt
 praguri de pornire, ajustabile.
 
-- Orb: fumul/flacăra nu se văd -> prag de gaz cu 20% mai mic, ușa
-  deschisă semnalată după 5 min.
+- Orb: fumul/flacara nu se vad -> prag de gaz cu 20% mai mic, usa
+  deschisa semnalata dupa 5 min.
 - Scaun cu rotile / amputat: transferurile (pat, baie) sunt momentele de
-  risc -> inactivitate în baie 10 min.
-- Hipertensiune: amețeală și leșin, mai ales la căldură -> baie 8 min,
-  temperatura maximă 27 °C.
+  risc -> inactivitate in baie 10 min.
+- Hipertensiune: ameteala si lesin, mai ales la caldura -> baie 8 min,
+  temperatura maxima 27 °C.

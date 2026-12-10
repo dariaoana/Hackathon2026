@@ -1,22 +1,22 @@
-"""Praguri adaptive de inactivitate, învățate pentru fiecare persoană (3.14 extins).
+"""Praguri adaptive de inactivitate, invatate pentru fiecare persoana (3.14 extins).
 
-Ideea: pragul din profil (ex. 15 min în baie pentru mobilitate redusă) e o valoare
-de pornire pentru „o persoană oarecare”. Cineva care stă de obicei 4 minute în
-baie ar trebui alertat mai repede; cineva care stă de obicei 12 minute nu
-trebuie alertat fals. Motorul învață deci, pentru fiecare persoană:
-  - "baie": cât stă de obicei în baie (de la intrare până la ieșire);
-  - "zi":   cât durează de obicei pauzele fără mișcare dintr-o cameră, în timpul zilei.
-Fiecare tip e ținut separat pe perioade (zi / noapte), cu revenire la toate
-datele dacă perioada are prea puține observații.
+Ideea: pragul din profil (ex. 15 min in baie pentru mobilitate redusa) e o valoare
+de pornire pentru „o persoana oarecare”. Cineva care sta de obicei 4 minute in
+baie ar trebui alertat mai repede; cineva care sta de obicei 12 minute nu
+trebuie alertat fals. Motorul invata deci, pentru fiecare persoana:
+  - "baie": cat sta de obicei in baie (de la intrare pana la iesire);
+  - "zi":   cat dureaza de obicei pauzele fara miscare dintr-o camera, in timpul zilei.
+Fiecare tip e tinut separat pe perioade (zi / noapte), cu revenire la toate
+datele daca perioada are prea putine observatii.
 
-Pragul adaptiv = cuantila 95% a duratelor obișnuite x factor (1.5), dar:
-  - nu e folosit înainte de `min_esantioane` observații;
-  - rămâne între `min_frac` x și `max_frac` x pragul din profil (siguranța nu poate
-    fi „învățată” până la dispariție, iar profilul rămâne reperul medical);
-  - episoadele care au declanșat o alertă NECONFIRMATĂ nu se învață (altfel o
-    cădere reală ar deveni „normală”).
+Pragul adaptiv = cuantila 95% a duratelor obisnuite x factor (1.5), dar:
+  - nu e folosit inainte de `min_esantioane` observatii;
+  - ramane intre `min_frac` x si `max_frac` x pragul din profil (siguranta nu poate
+    fi „invatata” pana la disparitie, iar profilul ramane reperul medical);
+  - episoadele care au declansat o alerta NECONFIRMATA nu se invata (altfel o
+    cadere reala ar deveni „normala”).
 
-Doar biblioteca standard, fără I/O. Starea se salvează/încarcă prin exporta()/importa().
+Doar biblioteca standard, fara I/O. Starea se salveaza/incarca prin exporta()/importa().
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ PERIOADE = ("zi", "noapte")
 
 
 def cuantila(valori: List[float], q: float) -> float:
-    """Cuantila q (0-1) cu interpolare liniară. `valori` nu trebuie să fie goală."""
+    """Cuantila q (0-1) cu interpolare liniara. `valori` nu trebuie sa fie goala."""
     s = sorted(valori)
     if len(s) == 1:
         return s[0]
@@ -48,10 +48,10 @@ class PraguriAdaptive:
         self.factor = factor
         self.min_frac = min_frac
         self.max_frac = max_frac
-        # (pid, tip, perioada) -> ultimele durate, în secunde "reale"
+        # (pid, tip, perioada) -> ultimele durate, in secunde "reale"
         self._date: Dict[Tuple[int, str, str], Deque[float]] = {}
 
-    # ------------------------------------------------------------ învățare
+    # ------------------------------------------------------------ invatare
     def inregistreaza(self, pid: int, tip: str, perioada: str, durata_s: float) -> None:
         if tip not in TIPURI or perioada not in PERIOADE:
             return
@@ -71,14 +71,14 @@ class PraguriAdaptive:
 
     # ------------------------------------------------------------ interogare
     def obisnuit_s(self, pid: int, tip: str, perioada: str) -> Optional[float]:
-        """Cât durează de obicei (cuantila 95%), sau None dacă încă nu știm."""
+        """Cat dureaza de obicei (cuantila 95%), sau None daca inca nu stim."""
         e = self._esantioane(int(pid), tip, perioada)
         return None if e is None else cuantila(e, self.cuantila)
 
     def limita(self, pid: int, tip: str, perioada: str,
                baza_s: Optional[float]) -> Optional[float]:
         """Pragul de folosit (secunde reale). `baza_s` = pragul din profil;
-        None (regulă dezactivată în profil) rămâne None."""
+        None (regula dezactivata in profil) ramane None."""
         if not baza_s:
             return baza_s
         obisnuit = self.obisnuit_s(pid, tip, perioada)
@@ -88,12 +88,12 @@ class PraguriAdaptive:
         return max(self.min_frac * baza_s, min(self.max_frac * baza_s, brut))
 
     def sterge(self, pid: int) -> None:
-        """Dreptul de a fi uitat: șterge tot ce s-a învățat despre persoană."""
+        """Dreptul de a fi uitat: sterge tot ce s-a invatat despre persoana."""
         for k in [k for k in self._date if k[0] == int(pid)]:
             del self._date[k]
 
     def descrie(self, pid: int) -> dict:
-        """Pentru interfață / juriu: ce a învățat sistemul despre persoană."""
+        """Pentru interfata / juriu: ce a invatat sistemul despre persoana."""
         rez = {}
         for tip in TIPURI:
             for per in PERIOADE:
@@ -106,7 +106,7 @@ class PraguriAdaptive:
                     }
         return rez
 
-    # ------------------------------------------------------------ persistență
+    # ------------------------------------------------------------ persistenta
     def exporta(self) -> dict:
         return {f"{p}|{t}|{per}": list(d) for (p, t, per), d in self._date.items()}
 

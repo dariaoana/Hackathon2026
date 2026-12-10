@@ -1,6 +1,6 @@
-"""Inteligența casei: profiluri de risc + motorul de reguli (Persoana 3).
+"""Inteligenta casei: profiluri de risc + motorul de reguli (Persoana 3).
 
-Utilizare minimă (Persoana 2, în backend):
+Utilizare minima (Persoana 2, in backend):
     from algoritm import MotorReguli, Config
     motor = MotorReguli(Config(), locatari=[{"id": 3, "nume": "Ion", "categorii": ["varstnic"]}])
     for mesaj in motor.analizeaza(citire_de_la_arduino):

@@ -1,4 +1,4 @@
-"""Santinela: detectarea tentativelor de atac (app/santinela.py) și pagina /admin/paza."""
+"""Santinela: detectarea tentativelor de atac (app/santinela.py) si pagina /admin/paza."""
 from app.santinela import Santinela, _adresa, clasifica
 from tests.test_api import LOCAL, PROXY, Mediu
 
@@ -66,14 +66,14 @@ def test_conexiuni_tcp_noi_publice_si_scanare_porturi(tmp_path):
     rand = lambda loc, dep, st: f"   0: {loc} {dep} {st} 0 0 0\n"
     def hexip(ip):
         return "".join(f"{int(o):02X}" for o in reversed(ip.split(".")))
-    linii = [rand("00000000:0016", "00000000:0000", "0A")]           # ssh ascultă pe 22
+    linii = [rand("00000000:0016", "00000000:0000", "0A")]           # ssh asculta pe 22
     linii.append(rand(f"{hexip('192.168.1.5')}:0016", f"{hexip('192.168.1.40')}:C350", "01"))
     linii.append(rand(f"{hexip('192.168.1.5')}:0016", f"{hexip('8.8.4.4')}:C351", "01"))
     for p in range(6):                                                 # SYN_RECV pe 6 porturi
         port = 0x16 if p == 0 else 0x1F40 + p
         linii.append(rand(f"00000000:{port:04X}", "00000000:0000", "0A"))
         linii.append(rand(f"{hexip('192.168.1.5')}:{port:04X}", f"{hexip('192.168.1.66')}:{0xC000 + p:04X}", "03"))
-    linii.append(rand(f"{hexip('192.168.1.5')}:D000", f"{hexip('1.1.1.1')}:01BB", "01"))  # ieșire: ignorată
+    linii.append(rand(f"{hexip('192.168.1.5')}:D000", f"{hexip('1.1.1.1')}:01BB", "01"))  # iesire: ignorata
     (tmp_path / "tcp").write_text(antet + "".join(linii))
     s = Santinela(sistem=False, proc_net=tmp_path)
     s.verifica_tcp()
@@ -81,7 +81,7 @@ def test_conexiuni_tcp_noi_publice_si_scanare_porturi(tmp_path):
     assert {"conexiune_noua", "conexiune_publica", "scanare_porturi"} <= t
     assert all(e.ip != "1.1.1.1" for e in s.evenimente)
     n = len(s.evenimente)
-    s.verifica_tcp()                    # aceleași conexiuni: conexiune_noua nu se repetă
+    s.verifica_tcp()                    # aceleasi conexiuni: conexiune_noua nu se repeta
     assert len(s.evenimente) == n and all(e.numar == 1 for e in s.evenimente if e.tip == "conexiune_noua")
 
 
@@ -102,10 +102,10 @@ def test_pagina_paza_doar_admin_pe_ecran_si_vede_atacul():
         ion = m.antet(c, "111111")
         assert c.get("/api/admin/paza", headers=ion).status_code == 403
         assert c.get("/api/admin/paza", headers={**maria, **PROXY}).status_code == 403
-        c.get("/.env", headers=PROXY)                         # un telefon din tailnet scanează
+        c.get("/.env", headers=PROXY)                         # un telefon din tailnet scaneaza
         r = c.get("/api/admin/paza", headers=maria).json()
         ev = {(e["tip"], e["ip"]) for e in r["evenimente"]}
-        assert ("scanare_cai", "100.64.0.7") in ev            # adresa reală, nu 127.0.0.1 al proxy-ului
+        assert ("scanare_cai", "100.64.0.7") in ev            # adresa reala, nu 127.0.0.1 al proxy-ului
         assert ("admin_din_afara", "100.64.0.7") in ev        # cererea de mai sus, prin proxy
         assert c.post("/api/admin/paza/demo", headers=maria).status_code == 200
         r = c.get("/api/admin/paza", headers=maria).json()
@@ -119,7 +119,7 @@ def test_captura_cu_culori_si_motiv():
     s.cerere("100.64.0.7", "GET", "/stare", "", 200, lungime=512)
     s.cerere("100.64.0.7", "GET", "/persoane", "", 403)
     s.cerere("203.0.113.5", "GET", "/.env", "", 404)
-    s.cerere("127.0.0.1", "GET", "/admin/paza/trafic", "dupa=3", 200, ecran=True)   # pagina care privește: nu intră
+    s.cerere("127.0.0.1", "GET", "/admin/paza/trafic", "dupa=3", 200, ecran=True)   # pagina care priveste: nu intra
     s.ws_refuzat("203.0.113.5")
     p = s.captura()["pachete"]
     assert [x["culoare"] for x in p] == ["ok", "suspect", "suspect", "suspect"]
@@ -136,7 +136,7 @@ def test_captura_tcp_ssh_si_interfete(tmp_path):
                                   "  wlan0: 1000 10 0 0 0 0 0 0 2000 20 0 0 0 0 0 0\n")
     s = Santinela(sistem=False, proc_net=tmp_path)
     s.verifica_tcp()
-    s.verifica_tcp()                                     # aceeași conexiune: un singur pachet
+    s.verifica_tcp()                                     # aceeasi conexiune: un singur pachet
     s.analizeaza_ssh("Accepted publickey for fourtrace from 100.64.0.7 port 1 ssh2\n")
     p = s.captura()
     assert [(x["protocol"], x["sursa"], x["culoare"]) for x in p["pachete"]] == [

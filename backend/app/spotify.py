@@ -1,13 +1,13 @@
-"""Spotify (secțiunea Divertisment din Acasă): ce se ascultă, play/pauză, piesa următoare, volum.
+"""Spotify (sectiunea Divertisment din Acasa): ce se asculta, play/pauza, piesa urmatoare, volum.
 
-Conectarea: ecranul casei arată un cod QR (5 minute, de unică folosință). Telefonul îl scanează,
-deschide /api/spotify/start pe adresa HTTPS a casei (Tailscale) și e trimis la Spotify; după login,
-Spotify întoarce la /api/spotify/callback. Login cu PKCE: în .env stă doar SPOTIFY_CLIENT_ID, fără
-secretul aplicației. Tokenul de reîmprospătare se păstrează CRIPTAT în baza de date (ca reminderele):
-cu datele blocate, divertismentul nu merge. Tokenul de acces (1 oră) stă doar în memorie.
+Conectarea: ecranul casei arata un cod QR (5 minute, de unica folosinta). Telefonul il scaneaza,
+deschide /api/spotify/start pe adresa HTTPS a casei (Tailscale) si e trimis la Spotify; dupa login,
+Spotify intoarce la /api/spotify/callback. Login cu PKCE: in .env sta doar SPOTIFY_CLIENT_ID, fara
+secretul aplicatiei. Tokenul de reimprospatare se pastreaza CRIPTAT in baza de date (ca reminderele):
+cu datele blocate, divertismentul nu merge. Tokenul de acces (1 ora) sta doar in memorie.
 
-Controlul redării (Spotify Web API) cere cont Spotify Premium și o aplicație Spotify pornită
-(telefon, laptop, boxă): sistemul o comandă de la distanță, nu redă el sunetul.
+Controlul redarii (Spotify Web API) cere cont Spotify Premium si o aplicatie Spotify pornita
+(telefon, laptop, boxa): sistemul o comanda de la distanta, nu reda el sunetul.
 """
 from __future__ import annotations
 
@@ -50,8 +50,8 @@ class Spotify:
         self._ceas = ceas
         self._http = httpx.Client(timeout=8, transport=transport)
         self._lacat = threading.Lock()
-        self._cereri: dict[str, tuple[str, float]] = {}   # cod QR -> (verificator PKCE, expiră la)
-        self._acces: tuple[str, float] | None = None      # (token de acces, expiră la)
+        self._cereri: dict[str, tuple[str, float]] = {}   # cod QR -> (verificator PKCE, expira la)
+        self._acces: tuple[str, float] | None = None      # (token de acces, expira la)
 
     # ------------------------------------------------------------ conectare
 
@@ -65,7 +65,7 @@ class Spotify:
 
     @property
     def adresa_start(self) -> str:
-        """https://<casa>/api/spotify/start (lângă callback, pe aceeași adresă HTTPS)."""
+        """https://<casa>/api/spotify/start (langa callback, pe aceeasi adresa HTTPS)."""
         return self.redirect_uri.rsplit("/", 1)[0] + "/start"
 
     def cod_nou(self) -> str:
@@ -91,7 +91,7 @@ class Spotify:
         with self._lacat:
             cerere = self._cereri.pop(cod, None)
         if cerere is None or cerere[1] < self._ceas():
-            raise EroareSpotify("Codul QR a expirat. Generați altul de pe ecranul casei.", 400)
+            raise EroareSpotify("Codul QR a expirat. Generati altul de pe ecranul casei.", 400)
         d = self._cere_token({"grant_type": "authorization_code", "code": code,
                               "redirect_uri": self.redirect_uri, "code_verifier": cerere[0]})
         if not d.get("refresh_token"):
@@ -109,11 +109,11 @@ class Spotify:
         try:
             r = self._http.post(TOKEN, data={**corp, "client_id": self.client_id})
         except httpx.HTTPError:
-            raise EroareSpotify("Spotify nu răspunde (internet?)", 503) from None
+            raise EroareSpotify("Spotify nu raspunde (internet?)", 503) from None
         if r.status_code != 200:
             if r.status_code == 400 and corp["grant_type"] == "refresh_token":
                 self.db.sterge_spotify()   # acces retras din contul Spotify: trebuie reconectat
-                raise EroareSpotify("Accesul la Spotify a fost retras. Conectați din nou.", 409)
+                raise EroareSpotify("Accesul la Spotify a fost retras. Conectati din nou.", 409)
             raise EroareSpotify(f"Spotify a refuzat conectarea ({r.status_code})", 502)
         d = r.json()
         self._acces = (d["access_token"], self._ceas() + int(d.get("expires_in", 3600)) - 60)
@@ -135,9 +135,9 @@ class Spotify:
             try:
                 r = self._http.request(metoda, API + cale, headers={"Authorization": f"Bearer {self._token()}"}, **kw)
             except httpx.HTTPError:
-                raise EroareSpotify("Spotify nu răspunde (internet?)", 503) from None
+                raise EroareSpotify("Spotify nu raspunde (internet?)", 503) from None
             if r.status_code == 401 and incercare == 0:
-                self._acces = None   # token expirat mai devreme: încă o dată, cu unul nou
+                self._acces = None   # token expirat mai devreme: inca o data, cu unul nou
                 continue
             return r
         return r
@@ -155,7 +155,7 @@ class Spotify:
         album = piesa.get("album") or piesa.get("show") or {}
         imagini = album.get("images") or piesa.get("images") or []
         dispozitiv = d.get("device") or {}
-        mari = [i for i in imagini if (i.get("width") or 300) >= 200]   # cea mai mică de cel puțin 200 px
+        mari = [i for i in imagini if (i.get("width") or 300) >= 200]   # cea mai mica de cel putin 200 px
         coperta = (min(mari, key=lambda i: i.get("width") or 300) if mari else (imagini[0] if imagini else {})).get("url")
         return {
             "activ": True,
@@ -174,7 +174,7 @@ class Spotify:
     def comanda(self, actiune: str, valoare: int | None = None) -> None:
         if actiune == "volum":
             if valoare is None:
-                raise EroareSpotify("Lipsește volumul", 422)
+                raise EroareSpotify("Lipseste volumul", 422)
             r = self._api("PUT", "/me/player/volume", params={"volume_percent": max(0, min(100, int(valoare)))})
         else:
             metoda, cale = {"play": ("PUT", "/me/player/play"), "pauza": ("PUT", "/me/player/pause"),
@@ -191,5 +191,5 @@ class Spotify:
         if r.status_code == 403 or motiv == "PREMIUM_REQUIRED":
             raise EroareSpotify("Controlul de aici cere cont Spotify Premium", 403)
         if r.status_code == 404 or motiv == "NO_ACTIVE_DEVICE":
-            raise EroareSpotify("Porniți muzica în aplicația Spotify (niciun dispozitiv activ)", 409)
+            raise EroareSpotify("Porniti muzica in aplicatia Spotify (niciun dispozitiv activ)", 409)
         raise EroareSpotify(f"Spotify: eroare {r.status_code}", 502)

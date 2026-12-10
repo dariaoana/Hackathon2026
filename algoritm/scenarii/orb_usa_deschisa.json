@@ -1,5 +1,5 @@
 {
-  "nume": "Orb: ușa de la intrare deschisă peste 5 min -> alertă (timp real)",
+  "nume": "Orb: usa de la intrare deschisa peste 5 min -> alerta (timp real)",
   "ora_start": "2026-12-10T15:00:00",
   "config": {
     "mod_demo": false
