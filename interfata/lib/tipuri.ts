@@ -131,6 +131,7 @@ export interface Locatar {
   afectiuni?: string;       // date medicale: doar pentru persoana insasi si admin
   contact?: string;
   fata: boolean;
+  pin?: string;             // doar la adaugare (6 cifre); backend-ul pastreaza doar hash-ul
 }
 
 // ------------------------------------------------------------ jurnalul de acces

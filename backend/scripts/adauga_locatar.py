@@ -1,8 +1,8 @@
 """Adaugă un locatar direct în baza de date (de ex. primul admin, care nu se poate crea din API).
 
-    python scripts/adauga_locatar.py --nume Maria --rol admin --pin 2222
-    python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 1111 --categorii varstnic --varsta 78
-    python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 1111 --cartela 04A1B2C3
+    python scripts/adauga_locatar.py --nume Maria --rol admin --pin 222222
+    python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 111111 --categorii varstnic --varsta 78
+    python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 111111 --cartela 04A1B2C3
     python scripts/adauga_locatar.py --demo      # Ion (locatar, vârstnic, cartela 04A1B2C3) + Maria (admin)
 
 Cu --demo, `python -m simulator.arduino_fals --cartela 04A1B2C3` deschide ușa la sonerie.
@@ -19,10 +19,10 @@ from app.seif import Seif  # noqa: E402
 
 CARTELA_DEMO = "04A1B2C3"
 DEMO = [
-    dict(nume="Ion", cartela=CARTELA_DEMO, rol="locatar", pin="1111", categorii=["varstnic"], varsta=78,
+    dict(nume="Ion", cartela=CARTELA_DEMO, rol="locatar", pin="111111", categorii=["varstnic"], varsta=78,
          date_medicale={"afectiuni": ["hipertensiune"], "medicatie": ["enalapril"]},
          contact_urgenta={"nume": "Maria", "telefon": "+40 700 000 000"}),
-    dict(nume="Maria", rol="admin", pin="2222"),
+    dict(nume="Maria", rol="admin", pin="222222"),
 ]
 
 
