@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { useTema } from '@/lib/tema';
-import Logo from './Logo';
+import Logo, { NumeLogo } from './Logo';
 import CodPrezentare from './CodPrezentare';
 import { Ecran } from './Ecran';
 import { btnPrimar, btnSecundar } from './ui';
@@ -116,10 +116,10 @@ export function Antet() {
         <button
           type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onClick={atingere}
           className="flex min-h-11 shrink-0 items-center gap-2 rounded-full pl-0.5 pr-1 select-none active:scale-95"
-          aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Veghe (apasare lunga: demo)'}
+          aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Dome (apasare lunga: demo)'}
         >
           <Logo className="h-9 w-9" />
-          <span className="titlu ascunde-marit hidden text-[18px] font-bold tracking-[-0.03em] sm:inline">Veghe</span>
+          <NumeLogo className="ascunde-marit hidden text-[17px] sm:inline-flex" />
         </button>
         {/* langa logo: codul QR spre prezentarea proiectului (atingere = se mareste); in modul
             simplu / de asistenta nu: acolo bara arata doar ce e important */}

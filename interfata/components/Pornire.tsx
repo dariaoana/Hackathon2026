@@ -3,7 +3,7 @@
 // Ecranul de pornire: apare o data pe fereastra (la pornirea Raspberry Pi-ului), nu la fiecare
 // reincarcare a paginii. In tema aplicatiei: acelasi fundal ca paginile (grila, dungile diagonale),
 // asa ca la sfarsit se stinge lin direct in interfata.
-// Animatia, in stil pixel: pixelii casei din logo apar pe rand, in jurul lui pornesc "undele de veghe"
+// Animatia, in stil pixel: pixelii casei si ai domului din logo apar pe rand, in jurul lui pornesc "undele de veghe"
 // (rame patrate, mov si turcoaz) si o lumina care respira; bara de jos e din segmente care se aprind
 // cu pasii reali. Doar transform/opacity pe elemente HTML: le face placa video, nu procesorul Pi-ului.
 // Pasii de jos sunt cei reali (conectarea, primele date de la senzori, camera de la usa). Se inchide
@@ -11,7 +11,7 @@
 // cel mult ASTEPT_SENZORI_MS), sau dupa MAX_MS daca nu se conecteaza.
 import { useEffect, useState } from 'react';
 import { peEcranulCasei, useCasa } from '@/lib/casa';
-import Logo from './Logo';
+import Logo, { MOTO, NumeLogo } from './Logo';
 import { EVENIMENT_PORNIRE } from './Repaus';
 
 const MIN_MS = 3200;
@@ -96,7 +96,7 @@ export default function Pornire() {
     <div
       className="ecran-pornire fundal-veghe fixed inset-0 z-[60] grid place-items-center overflow-hidden text-scris"
       style={{ opacity: iese ? 0 : 1, transition: 'opacity .7s ease' }}
-      aria-busy="true" aria-label="Se incarca Veghe"
+      aria-busy="true" aria-label="Se incarca Dome"
     >
 
       <div className="relative flex flex-col items-center px-6 text-center"
@@ -113,9 +113,9 @@ export default function Pornire() {
           <Logo animat className="relative h-24 w-24 [@media(max-height:540px)]:h-20 [@media(max-height:540px)]:w-20" />
         </div>
 
-        <h1 className="titlu-mare mt-4" style={{ animation: 'ridica .7s .8s cubic-bezier(.2,.8,.2,1) both' }}>Veghe</h1>
-        <p className="mt-1.5 text-base text-estompat" style={{ animation: 'ridica .7s 1s cubic-bezier(.2,.8,.2,1) both' }}>
-          Grija pentru cei dragi, in fiecare camera
+        <h1 className="mt-4" style={{ animation: 'ridica .7s .8s cubic-bezier(.2,.8,.2,1) both' }}><NumeLogo className="text-[42px] [@media(max-height:540px)]:text-[34px]" /></h1>
+        <p className="mt-2 text-base text-estompat" style={{ animation: 'ridica .7s 1s cubic-bezier(.2,.8,.2,1) both' }}>
+          {MOTO}
         </p>
 
         <div className="mt-7 w-72 max-w-[80vw] [@media(max-height:540px)]:mt-5" style={{ animation: 'aparitie .5s 1.2s both' }}>

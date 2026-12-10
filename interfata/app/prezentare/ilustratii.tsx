@@ -8,11 +8,19 @@ export function CasaErou() {
   // acoperisul in trepte (pixeli): fiecare treapta e un dreptunghi
   const trepte = Array.from({ length: 7 }, (_, i) => ({ x: 120 + i * 12, y: 118 - i * 12, w: 160 - i * 24 }));
   return (
-    <svg viewBox="0 0 420 340" className="h-auto w-full" role="img" aria-label="Casa Veghe: senzori in fiecare camera, datele protejate, legatura cu telefonul">
+    <svg viewBox="0 0 420 340" className="h-auto w-full" role="img" aria-label="Casa Dome: senzori in fiecare camera, datele protejate, legatura cu telefonul">
       {/* stelute / pixeli in fundal */}
       {[[30, 40], [380, 30], [350, 110], [60, 150], [400, 200], [20, 250], [300, 20], [180, 14]].map(([x, y], i) => (
         <rect key={i} x={x} y={y} width="5" height="5" className="fill-primar sclipire" style={{ animationDelay: `${i * 0.37}s` }} />
       ))}
+
+      {/* DOMUL: scutul din jurul casei si al oamenilor; telefonul ramane afara, legat prin VPN */}
+      <path d="M36 294 A164 272 0 0 1 364 294 Z" className="fill-secundar dom-respira" opacity=".08" />
+      <path d="M36 294 A164 272 0 0 1 364 294" className="fill-none stroke-secundar dom-contur" strokeWidth="3" strokeDasharray="7 5" />
+      <path d="M36 294 A164 272 0 0 1 364 294" className="fill-none stroke-secundar" strokeOpacity=".25" strokeWidth="10" />
+      {/* raza de scanare care trece peste dom */}
+      <clipPath id="dom-forma"><path d="M36 294 A164 272 0 0 1 364 294 Z" /></clipPath>
+      <g clipPath="url(#dom-forma)"><rect x="36" y="22" width="12" height="272" className="fill-secundar dom-scanare" opacity=".18" /></g>
 
       {/* undele senzorului de pe acoperis */}
       {[0, 1, 2].map((i) => (
