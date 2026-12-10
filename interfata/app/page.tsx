@@ -40,10 +40,10 @@ export default function Acasa() {
 
   return (
     <div className="aparitie space-y-3 sm:space-y-4">
-      {/* HERO (ca deschiderea Paymark): starea casei intr-un titlu mare. Pe display-ul de 7" (800x480)
-          nu incape: acolo planul are prioritate, iar starea e in panoul din dreapta. */}
-      <section className="cascada coloana-marit grid grid-cols-1 gap-3 lg:grid-cols-[1.25fr_1fr] [@media(max-height:540px)]:hidden">
-        <Card className="relative flex flex-col justify-between gap-5 overflow-hidden p-5 sm:p-7">
+      {/* HERO (ca deschiderea Paymark): starea casei intr-un titlu mare si cifrele. Pe display-ul de 7"
+          (800x480) e varianta compacta, pe doua coloane; planul casei vine imediat dedesubt. */}
+      <section className="cascada coloana-marit grid grid-cols-1 gap-3 lg:grid-cols-[1.25fr_1fr] [@media(max-height:540px)]:grid-cols-[1.1fr_1fr] [@media(max-height:540px)]:gap-2.5">
+        <Card className="relative flex flex-col justify-between gap-5 overflow-hidden p-5 sm:p-7 [@media(max-height:540px)]:gap-3 [@media(max-height:540px)]:p-4">
           {/* lumina colorata in colt (gradient static, ieftin) */}
           <span aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full opacity-60"
             style={{ background: `radial-gradient(circle, color-mix(in srgb, var(${urgente ? '--c-accent' : '--c-primar'}) 35%, transparent), transparent 65%)` }} />
@@ -51,8 +51,8 @@ export default function Acasa() {
             <Eticheta ton={urgente ? 'accent' : 'primar'}>
               {new Date(acum).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' }).normalize('NFD').replace(/[̀-ͯ]/g, '')}
             </Eticheta>
-            <h1 className={`titlu-mare mt-4 max-w-[15ch] ${ton}`}>{titlu}</h1>
-            <p className="mt-3 max-w-prose text-sm text-estompat sm:text-base">{subtitlu}</p>
+            <h1 className={`titlu-mare mt-4 max-w-[15ch] [@media(max-height:540px)]:mt-2.5 [@media(max-height:540px)]:text-[1.9rem] ${ton}`}>{titlu}</h1>
+            <p className="mt-3 max-w-prose text-sm text-estompat sm:text-base [@media(max-height:540px)]:mt-1.5 [@media(max-height:540px)]:text-xs">{subtitlu}</p>
           </div>
           <div className="relative flex flex-wrap gap-2">
             {stare.alerte.length > 0
@@ -64,7 +64,7 @@ export default function Acasa() {
           </div>
         </Card>
 
-        <div className="coloana-telefon-marit grid grid-cols-2 gap-3">
+        <div className="coloana-telefon-marit grid grid-cols-2 gap-3 [@media(max-height:540px)]:gap-2.5">
           <StatCard index={0} label="Temperatura" valoare={valori && tMedie !== undefined ? tMedie : '–'} zecimale={1} unitate="°C" detaliu={valori ? 'medie interior' : 'deblocati ca sa vedeti'} />
           <StatCard index={1} label="Umiditate" valoare={valori && hMedie !== undefined ? Math.round(hMedie) : '–'} unitate="%" detaliu={stare.sistem.curent ? 'medie interior' : 'oprit pe baterie'} />
           <StatCard index={2} label="Gaz / CO" ton={gazAlerta ? 'alerta' : 'ok'} valoare={gazAlerta ? 'Alerta' : 'Normal'} detaliu={releuPornit(stare.sistem.relee, RELEU.ventilator) ? 'ventilator pornit' : 'senzori bucatarie, dormitor'} />
@@ -73,7 +73,7 @@ export default function Acasa() {
       </section>
 
       {/* banda cu camerele, care defileaza (sirul de logo-uri din Paymark) */}
-      <Defilare durata={45} className="-mx-1 py-1 [@media(max-height:540px)]:hidden">
+      <Defilare durata={45} className="-mx-1 py-1">
         {CAMERE.map((id) => {
           const c = stare.camere[id];
           const cul = culoareCamera(c, acum);

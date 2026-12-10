@@ -2,10 +2,9 @@
 
 import Link from 'next/link';
 import { useCasa } from '@/lib/casa';
-import { culoareCamera } from '@/lib/stare';
 import { urmatorul } from '@/lib/remindere';
 import { TITLU } from '@/lib/instructiuni';
-import { CAMERE, NUME_CAMERA, type Alerta, type CameraId } from '@/lib/tipuri';
+import { NUME_CAMERA, type Alerta, type CameraId } from '@/lib/tipuri';
 import { Card, Pill } from './ui';
 
 export function CardAlerta({ a, onClick }: { a: Alerta; onClick?: () => void }) {
@@ -28,27 +27,11 @@ const Eticheta = ({ children }: { children: string }) => (
 export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) => void }) {
   const { stare, acum, remindere, sesiune } = useCasa();
   const alerte = [...stare.alerte].sort((a, b) => (a.nivel === b.nivel ? b.timp - a.timp : a.nivel === 'urgenta' ? -1 : 1));
-  const urgente = alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
-  const gri = CAMERE.filter((c) => culoareCamera(stare.camere[c], acum) === 'gri');
   const persoane = Object.values(stare.persoane);
   const urm = urmatorul(remindere, acum);
 
-  const [titlu, ton] = urgente
-    ? ['Alerta activa', 'text-accent']
-    : alerte.length ? ['Atentie', 'text-atentie-scris']
-      : gri.length ? ['Senzori fara date', 'text-estompat']
-        : ['Totul e in regula', 'text-primar'];
-
   return (
     <Card className="flex flex-col gap-4 p-4 xl:gap-5 xl:p-5">
-      <div className="[@media(min-height:541px)]:hidden">
-        <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris" suppressHydrationWarning>
-          {new Date(acum).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Bucharest' }).normalize('NFD').replace(/[̀-ͯ]/g, '')}
-        </span>
-        <h2 className={`mt-1 text-xl font-medium tracking-[-0.03em] ${ton}`}>{titlu}</h2>
-        {gri.length > 0 && <p className="mt-1 text-xs text-estompat">Fara date: {gri.map((c) => NUME_CAMERA[c].toLowerCase()).join(', ')}</p>}
-      </div>
-
       {urm && (
         <section>
           <Eticheta>Urmatorul reminder</Eticheta>
