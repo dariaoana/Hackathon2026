@@ -9,6 +9,8 @@ import { peEcranulCasei, useCasa } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { useTema } from '@/lib/tema';
 import Logo from './Logo';
+import { Ecran } from './Ecran';
+import { btnPrimar, btnSecundar } from './ui';
 
 const I = ({ d }: { d: ReactNode }) => (
   <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
@@ -78,6 +80,16 @@ export function Antet() {
   };
   const urgenta = stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
 
+  // deconectarea cere confirmare (o atingere din greseala pe ecran nu inchide sesiunea)
+  const [confirma, setConfirma] = useState(false);
+  useEffect(() => { if (!sesiune) setConfirma(false); }, [sesiune]);
+  useEffect(() => {
+    if (!confirma) return;
+    const tasta = (e: KeyboardEvent) => e.key === 'Escape' && setConfirma(false);
+    window.addEventListener('keydown', tasta);
+    return () => window.removeEventListener('keydown', tasta);
+  }, [confirma]);
+
   return (
     <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4">
       {/* bara de sus: o pastila "de sticla" care pluteste (ca navigatia Paymark) */}
@@ -111,7 +123,7 @@ export function Antet() {
             {ICON_SETARI}
           </button>
           {sesiune ? (
-            <button type="button" onClick={blocheaza} className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-panou pl-1.5 pr-1.5 text-sm font-semibold text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] active:scale-95 sm:pr-3.5" title={`${sesiune.nume} (${sesiune.rol})`} aria-label="Blocheaza">
+            <button type="button" onClick={() => setConfirma(true)} className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-panou pl-1.5 pr-1.5 text-sm font-semibold text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] active:scale-95 sm:pr-3.5" title={`${sesiune.nume} (${sesiune.rol})`} aria-label="Blocheaza">
               <span className="grid h-8 w-8 place-items-center rounded-full bg-secundar text-xs font-bold text-pe-primar">{sesiune.nume.slice(0, 1)}</span>
               <span className="hidden sm:inline">Blocheaza</span>
             </button>
@@ -122,6 +134,28 @@ export function Antet() {
           )}
         </div>
       </div>
+
+      {confirma && sesiune && (
+        <Ecran eticheta="Confirmati deconectarea" className="bg-black/60">
+          <div className="ridica w-full max-w-sm rounded-[1.75rem] bg-panou p-6 text-center shadow-[var(--umbra-card)]">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-secundar text-lg font-bold text-pe-primar">
+              {sesiune.nume.slice(0, 1)}
+            </span>
+            <h2 className="mt-3 text-2xl font-medium tracking-tight">Va deconectati?</h2>
+            <p className="mt-2 text-estompat">
+              {sesiune.nume}, ecranul se blocheaza. Pentru valori si comenzi va trebui sa introduceti din nou PIN-ul.
+            </p>
+            <div className="mt-5 grid gap-2">
+              <button type="button" autoFocus className={btnPrimar} onClick={() => { setConfirma(false); blocheaza(); }}>
+                Da, ma deconectez
+              </button>
+              <button type="button" className={btnSecundar} onClick={() => setConfirma(false)}>
+                Nu, raman conectat
+              </button>
+            </div>
+          </div>
+        </Ecran>
+      )}
 
       {!stare.conectat && (stare.sursa === 'live' && !sesiune && !peEcranulCasei() ? (
         <div role="status" className="aparitie mx-auto mt-2 max-w-7xl rounded-full bg-primar/15 px-4 py-1.5 text-center text-xs font-medium text-primar">
