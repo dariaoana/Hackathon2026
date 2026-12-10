@@ -53,6 +53,7 @@ export interface Alerta {
   confirmata: boolean;
   vizual: boolean;
   canale: string[];
+  locatarId?: number | null; // pentru cine e alerta (la cererea de ajutor: cine a cerut-o)
   rezolvata?: number;       // secunde; doar in istoric
 }
 

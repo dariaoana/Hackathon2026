@@ -3,6 +3,7 @@
 import { useCasa } from '@/lib/casa';
 import { TITLU, instructiuni } from '@/lib/instructiuni';
 import { NUME_CAMERA } from '@/lib/tipuri';
+import { eAjutorDeschis, poateConfirmaAjutor } from '@/lib/stare';
 import { CardAlerta } from '@/components/PanouLateral';
 import { Acordeon, Card, Pill, Titlu, btnPrimar } from '@/components/ui';
 
@@ -28,7 +29,9 @@ export default function Alerte() {
             </Acordeon>
             <div className="flex items-center justify-between px-1 text-xs text-estompat">
               <span>{a.camera ? NUME_CAMERA[a.camera] : 'Casa'} · {ora(a.timp)}</span>
-              {!a.confirmata && <button type="button" className={`${btnPrimar} min-h-11`} onClick={() => confirma(a.id)}>Sunt bine</button>}
+              {!a.confirmata && (eAjutorDeschis(a) && !poateConfirmaAjutor(sesiune, a)
+                ? <span className="text-right font-semibold text-accent">Confirma un alt locatar, cu PIN-ul lui</span>
+                : <button type="button" className={`${btnPrimar} min-h-11`} onClick={() => confirma(a.id)}>{eAjutorDeschis(a) ? 'E in siguranta' : 'Sunt bine'}</button>)}
             </div>
           </Card>
         ))}

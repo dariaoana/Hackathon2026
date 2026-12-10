@@ -1,6 +1,6 @@
 // Reducer-ul starii casei: transforma fiecare mesaj de pe WebSocket in starea afisata.
 import { mesajChat } from './chat';
-import { CAMERE, type Alerta, type CameraId, type Culoare, type StareCamera, type StareCasa, type Viziune } from './tipuri';
+import { CAMERE, type Alerta, type CameraId, type Culoare, type Sesiune, type StareCamera, type StareCasa, type Viziune } from './tipuri';
 
 export const FARA_DATE_MS = 10_000;     // o camera fara date 10 s devine gri
 const ISTORIC_MS = 60 * 60_000;         // graficul: ultima ora
@@ -91,7 +91,19 @@ function alerta(m: Mesaj): Alerta {
     confirmata: Boolean(m.confirmata),
     vizual: Boolean(m.vizual) || (Array.isArray(m.canale) && m.canale.includes('lumini_clipesc')),
     canale: Array.isArray(m.canale) ? (m.canale as string[]) : [],
+    locatarId: m.locatar_id == null || !Number.isFinite(Number(m.locatar_id)) ? null : Number(m.locatar_id),
   };
+}
+
+/** Cererea de ajutor neconfirmata: ecranul ramane blocat pana o confirma alt locatar. */
+export const eAjutorDeschis = (a: Alerta) => a.regula === 'ajutor' && !a.confirmata;
+
+/** Aceeasi regula ca backend-ul (poate_confirma_ajutor): adminul sau un locatar fara acces redus,
+ *  cu contul lui, si nu chiar persoana care a cerut ajutorul. */
+export function poateConfirmaAjutor(s: Sesiune | null | undefined, a: Alerta): boolean {
+  if (!s || s.id === undefined) return false;
+  if (!(s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus))) return false;
+  return a.locatarId == null || a.locatarId !== s.id;
 }
 
 export function reducer(s: StareCasa, a: Actiune): StareCasa {
