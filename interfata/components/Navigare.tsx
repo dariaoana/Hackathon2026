@@ -11,6 +11,7 @@ import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { useTema } from '@/lib/tema';
 import Logo, { NumeLogo } from './Logo';
+import CodPrezentare from './CodPrezentare';
 import { Ecran } from './Ecran';
 import { btnPrimar, btnSecundar } from './ui';
 import type { Sesiune } from '@/lib/tipuri';
@@ -89,17 +90,14 @@ function Despre() {
   );
 }
 
-/** SOS pe telefon: nu in bara de sus (acolo e pentru ecranul casei), ci un buton rosu deasupra dock-ului,
- *  pe orice pagina, in dreapta jos (la indemana degetului mare). */
-export function SosTelefon() {
-  const { stare, deschide } = useCasa();
-  const [mobil, setMobil] = useState(false);
-  useEffect(() => setMobil(!peEcranulCasei()), []);
-  if (!mobil) return null;
+/** SOS: buton rosu deasupra dock-ului, in dreapta jos, pe orice pagina (pe telefon si pe ecranul casei),
+ *  la indemana degetului. In modul simplu dock-ul e mai inalt, deci butonul sta mai sus. */
+export function SosFlotant() {
+  const { stare, deschide, simplu } = useCasa();
   const urgenta = stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
   return (
     <button type="button" onClick={() => deschide('sos')} aria-label="SOS: cere ajutor"
-      className={`sub-repaus titlu fixed bottom-[5.75rem] right-3 z-30 grid h-14 w-14 place-items-center bg-accent text-base font-bold tracking-[0.1em] text-pe-primar shadow-[0_4px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000),0_10px_24px_-8px_var(--c-accent)] transition-transform active:translate-y-px active:shadow-none sm:bottom-[6.5rem] sm:right-5 ${urgenta ? 'animate-pulse' : ''}`}>
+      className={`sub-repaus titlu fixed right-3 z-30 grid h-14 w-14 place-items-center ${simplu ? 'bottom-[7.5rem] sm:bottom-[8rem]' : 'bottom-[5.75rem] sm:bottom-[6.5rem] [@media(max-height:540px)]:bottom-[5.25rem]'} bg-accent text-base font-bold tracking-[0.1em] text-pe-primar shadow-[0_4px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000),0_10px_24px_-8px_var(--c-accent)] transition-transform active:translate-y-px active:shadow-none sm:right-5 ${urgenta ? 'animate-pulse' : ''}`}>
       SOS
     </button>
   );
@@ -111,7 +109,7 @@ const ICON_SETARI = <I d={<><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx
 const ICON_ACCESIBILITATE = <I d={<><circle cx="12" cy="12" r="10.2" /><circle cx="12" cy="6.8" r="1.2" fill="currentColor" /><path d="M7 9.8l5 1 5-1M12 10.8v3.4m0 0-2.4 4.4M12 14.2l2.4 4.4" /></>} />;
 
 export function Antet() {
-  const { stare, sesiune, blocheaza, planB, deschide, panaTest } = useCasa();
+  const { stare, sesiune, blocheaza, planB, deschide, panaTest, simplu } = useCasa();
   const apasare = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lunga = useRef(false);
   useEffect(() => () => clearTimeout(apasare.current), []);
@@ -125,7 +123,6 @@ export function Antet() {
     if (lunga.current) { lunga.current = false; return; }
     if (LOGO_IESE_IN_OS) void fetch('/__iesi', { method: 'POST' }).catch(() => {});
   };
-  const urgenta = stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
 
   // deconectarea cere confirmare (o atingere din greseala pe ecran nu inchide sesiunea)
   const [confirma, setConfirma] = useState(false);
@@ -163,18 +160,14 @@ export function Antet() {
 
         <div className="ml-auto flex min-w-0 items-center justify-end gap-2 sm:gap-2.5">
           <Despre />
+          {/* codul QR spre prezentare: doar pe ecranul casei (de pe telefon n-ai ce scana); nu in modul simplu */}
+          {!mobil && !simplu && <CodPrezentare />}
           <span className="pixel ascunde-marit hidden items-center gap-1.5 bg-fond/70 px-2.5 py-1 text-[11px] text-estompat ring-1 ring-scris/10 md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
             <i className={`h-2 w-2 ${!stare.conectat ? 'bg-accent' : stare.sistem.curent ? 'bg-ok' : 'bg-atentie'}`} />
             {stare.sistem.curent ? 'RETEA' : `BATERIE${stare.sistem.baterie >= 0 ? ` ${stare.sistem.baterie}%` : ''}`}
           </span>
           <Ceas />
-          {/* SOS in bara de sus doar pe ecranul casei; pe telefon e butonul rosu de deasupra dock-ului */}
-          {!mobil && <button
-            type="button" onClick={() => deschide('sos')}
-            className={`titlu min-h-11 shrink-0 bg-accent px-4 text-sm font-bold tracking-[0.12em] text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000)] transition-transform active:translate-y-px active:shadow-none ${urgenta ? 'animate-pulse' : ''}`}
-          >
-            SOS
-          </button>}
+          {/* SOS: butonul rosu de deasupra dock-ului (SosFlotant), pe telefon si pe ecranul casei */}
           <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 bg-[#1d4ed8] px-2 text-sm font-bold text-white ring-2 ring-white transition-transform active:scale-95">
             {ICON_ACCESIBILITATE}
             <span className="ascunde-marit hidden lg:inline">Accesibilitate</span>

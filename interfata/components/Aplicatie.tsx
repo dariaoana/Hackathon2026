@@ -4,12 +4,12 @@
 // animatie de slide, dock-ul de jos si ferestrele peste ecran (urgenta, sonerie, SOS...).
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CasaProvider, peEcranulCasei, useCasa } from '@/lib/casa';
+import { CasaProvider, useCasa } from '@/lib/casa';
 import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { sonerieMare } from '@/lib/stare';
 import { TemaProvider } from '@/lib/tema';
-import { Antet, Dock, SosTelefon, indexPagina, paginiPentru } from './Navigare';
+import { Antet, Dock, SosFlotant, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import ComutareStandby from './Standby';
@@ -56,9 +56,6 @@ function Schelet({ children }: { children: ReactNode }) {
   // ecranul Pi-ului (?kiosk, tinut minte si dupa reincarcare): scroll cu degetul, fara bare
   const [kiosk, setKiosk] = useState(false);
   useEffect(() => setKiosk(esteKiosk()), []);
-  // pe telefon butonul SOS sta deasupra dock-ului: continutul se termina mai sus, ca sa nu-l acopere
-  const [telefon, setTelefon] = useState(false);
-  useEffect(() => setTelefon(!peEcranulCasei()), []);
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
@@ -119,11 +116,11 @@ function Schelet({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <main className={`sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pt-3 sm:px-5 sm:pt-4 ${telefon ? 'pb-44' : 'pb-28'}`}>
+      <main className={`sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pt-3 pb-44 sm:px-5 sm:pt-4`}>
         <div key={cale} className={directie > 0 ? 'intra-dreapta' : 'intra-stanga'}>{children}</div>
       </main>
       <Dock />
-      <SosTelefon />
+      <SosFlotant />
 
       <ToastAtentie />
       <ToastCartela />
