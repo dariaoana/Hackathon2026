@@ -29,7 +29,7 @@ const eLocalhost = (u: string) => /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)([
 export const peEcranulCasei = () =>
   typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
-function adresaApi(): string {
+export function adresaApi(): string {
   return eLocalhost(API_CONFIG) && !peEcranulCasei() ? '/api' : API_CONFIG;
 }
 
@@ -96,6 +96,8 @@ interface Context {
   jurnal: IntrareJurnal[];
   // null = lant intact; numar = prima intrare compromisa; undefined = nu s-a putut verifica
   verificaJurnal: () => Promise<number | null | undefined>;
+  /** Dupa ce datele s-au deblocat (Administratie > parola de recuperare): ia din nou persoanele etc. */
+  reincarcaDate: () => void;
 }
 
 const Ctx = createContext<Context | null>(null);
@@ -287,12 +289,13 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   }, [stare.sistem.curent]);
 
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
+  const [reincarcari, setReincarcari] = useState(0);
   useEffect(() => {
     if (!live || !sesiune?.token) return;
     void cerere('GET', 'remindere', undefined, sesiune.token).then((r) => Array.isArray(r) && setRemindere(r));
     void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
     if (sesiune.rol === 'admin') void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
-  }, [live, sesiune]);
+  }, [live, sesiune, reincarcari]);
 
   // blocare automata dupa 2 minute fara atingere
   useEffect(() => {
@@ -469,6 +472,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       else void cerere('POST', `locatari/${id}/sterge`, {}, sesRef.current?.token);
     },
     jurnal,
+    reincarcaDate: () => setReincarcari((n) => n + 1),
   }), [stare, acum, sesiune, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;

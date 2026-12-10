@@ -216,9 +216,14 @@ class Nucleu:
     async def schimbare_stick(self, schimbare: Schimbare) -> None:
         self.ultima_schimbare_stick = schimbare
         rezultat = {"introdus": "date deblocate", "scos": "date blocate",
-                    "gresit": f"refuzat ({schimbare.motiv})"}[schimbare.eveniment]
-        self.db.adauga_jurnal("cheie fizică", f"STICK {schimbare.eveniment.upper()}", rezultat)
-        if schimbare.eveniment != "gresit":
+                    "gresit": f"refuzat ({schimbare.motiv})",
+                    "recuperare": "date deblocate temporar cu parola de recuperare",
+                    "expirat": "date blocate (deblocarea cu parola a expirat)",
+                    "blocat": "date blocate din Administrație",
+                    "cheie_noua": "cheie nouă pentru casă: stick-urile și parola vechi nu mai merg"}[schimbare.eveniment]
+        actiune = "CHEIE NOUA" if schimbare.eveniment == "cheie_noua" else f"STICK {schimbare.eveniment.upper()}"
+        self.db.adauga_jurnal("cheie fizică", actiune, rezultat)
+        if schimbare.eveniment not in ("gresit", "cheie_noua"):
             # numele și profilurile de risc apar (sau dispar) din motor și de pe ecran;
             # fețele ajung din nou la viziune (sau sunt șterse din memoria ei)
             self.locatari_schimbati()
@@ -229,7 +234,8 @@ class Nucleu:
     def mesaj_securitate(self) -> dict:
         s = self.ultima_schimbare_stick
         return {"tip": "securitate", "date_deblocate": self.db.deblocat,
-                "stick_gresit": bool(s and s.eveniment == "gresit" and not self.db.deblocat)}
+                "stick_gresit": bool(s and s.eveniment == "gresit" and not self.db.deblocat),
+                "deblocat_prin": self.db.seif.deblocat_prin}
 
     async def _retrimite_persoane(self) -> None:
         pozitii = self.motor.pozitii()

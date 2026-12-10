@@ -793,7 +793,8 @@ def test_websocket_pe_telefon_fara_fete_si_video(m):
     with m.client(TELEFON) as c:
         with c.websocket_connect(f"/api/ws?token={m.token(c, '1111')}") as ws:
             assert ws.receive_json()["tip"] == "sistem"
-            assert ws.receive_json() == {"tip": "securitate", "date_deblocate": True, "stick_gresit": False}
+            assert ws.receive_json() == {"tip": "securitate", "date_deblocate": True, "stick_gresit": False,
+                                           "deblocat_prin": "stick"}
             c.portal.call(m.nucleu.eveniment_viziune, {"tip": "identificare", "id": m.ion, "nume": "Ion",
                                                        "viu": True, "camera": "hol", "avatar": "/avatar/1"})
             c.portal.call(m.nucleu.eveniment_viziune, {"tip": "camera_stare", "activa": True})

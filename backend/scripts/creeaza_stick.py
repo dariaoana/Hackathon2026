@@ -13,8 +13,11 @@ Ce face:
 - generează perechea de chei a casei; scrie CHEIE_PUBLICA în backend/.env;
 - pune cheia privată pe stick, criptată cu SECRET_PI și legată de numărul de serie al stick-ului
   (fișierul copiat pe alt stick nu merge);
-- cheia privată NU se scrie nicăieri altundeva. Fără stick (și fără stick-ul de rezervă) datele
-  se pierd: faceți stick-ul de rezervă imediat și țineți-l în alt loc.
+- generează PAROLA DE RECUPERARE și o afișează O SINGURĂ DATĂ: scrieți-o pe hârtie și țineți-o
+  în alt loc decât stick-ul. Cu ea, adminul deschide datele de pe ecranul casei dacă stick-ul
+  se pierde și face o cheie nouă (pagina Administrație);
+- cheia privată NU se scrie nicăieri altundeva (în baza de date stă doar criptată cu parola de
+  recuperare, prin Argon2id). Fără stick și fără parolă datele se pierd.
 
 --rezerva: cere stick-ul principal introdus (citește cheia de pe el) și scrie aceeași cheie pe
 al doilea stick, legată de seria lui.
@@ -30,9 +33,10 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
+from app.db import publica_salvata, scrie_cheia_casei  # noqa: E402
 from app.seif import (  # noqa: E402
     NUME_FISIER_STICK, EroareStick, Seif, citeste_fisier_stick, continut_fisier_stick, genereaza_pereche,
-    serie_stick,
+    genereaza_parola_recuperare, invelire_recuperare, serie_stick,
 )
 
 ENV = BACKEND_DIR / ".env"
@@ -57,6 +61,11 @@ def scrie_in_env(cheie: str, valoare: str) -> None:
     else:
         linii.append(f"{cheie}={valoare}")
     ENV.write_text("\n".join(linii) + "\n", encoding="utf-8")
+
+
+def cale_db(env: dict[str, str]) -> Path:
+    cale = Path(env.get("DB_PATH") or "data/casa.db")
+    return cale if cale.is_absolute() else BACKEND_DIR / cale
 
 
 def scrie_pe_stick(folder: Path, continut: str) -> Path:
@@ -116,7 +125,8 @@ def main() -> int:
         if privata is None:
             print("Stick-ul principal nu e introdus sau nu e al acestei case.")
             return 1
-        Seif(env["CHEIE_PUBLICA"]).deblocheaza(privata)  # verificare: e cheia casei?
+        # verificare: e cheia ACTUALĂ a casei? (după o „cheie nouă” din Administrație, cea din baza de date)
+        Seif(publica_salvata(cale_db(env)) or env["CHEIE_PUBLICA"]).deblocheaza(privata)
         tinta = scrie_pe_stick(folder, continut_fisier_stick(privata, secret_pi, serie))
         print(f"Stick de rezervă gata: {tinta}" + (f" (serie {serie})" if serie else ""))
         return 0
@@ -126,12 +136,23 @@ def main() -> int:
         print("O cheie nouă face datele existente imposibil de citit. Doar dacă știi ce faci: --forteaza")
         return 1
 
+    if not env.get("JWT_SECRET"):
+        print("Lipsește JWT_SECRET din backend/.env. Rulează întâi: python scripts/genereaza_chei.py")
+        return 1
+
     privata, publica = genereaza_pereche()
+    parola = genereaza_parola_recuperare()
     tinta = scrie_pe_stick(folder, continut_fisier_stick(privata, secret_pi, serie))
     scrie_in_env("CHEIE_PUBLICA", publica)
+    scrie_cheia_casei(cale_db(env), env["JWT_SECRET"], publica, invelire_recuperare(privata, parola))
     del privata
     print(f"Cheia fizică e gata: {tinta}" + (f" (legată de stick-ul cu seria {serie})" if serie else ""))
     print("CHEIE_PUBLICA scrisă în backend/.env.")
+    print()
+    print("  PAROLA DE RECUPERARE:   " + parola)
+    print()
+    print("Scrie-o pe hârtie ACUM și ține-o în alt loc decât stick-ul. Nu se mai afișează niciodată.")
+    print("Dacă stick-ul se pierde: Administrație (pe ecranul casei, cont de admin) > parola > cheie nouă.")
     print("ACUM: fă stick-ul de rezervă (--rezerva) și ține-l în alt loc. Fără stick datele se pierd.")
     return 0
 

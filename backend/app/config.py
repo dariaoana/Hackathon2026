@@ -61,6 +61,7 @@ class Setari:
     cors_origini: tuple[str, ...]
     telegram_bot_token: str
     telegram_chat_id: str
+    stick_fara_serie: bool = False
 
 
 def _cale(valoare: str) -> Path:
@@ -93,6 +94,8 @@ def incarca_setari() -> Setari:
         ),
         # Doar pentru datele criptate înainte de stick: se migrează singure la pornire, apoi se poate șterge
         fernet_key=os.getenv("FERNET_KEY", "").strip(),
+        # Doar pe laptop (teste): Administrație > „Scrie cheia pe stick” într-un folder fără serie USB
+        stick_fara_serie=os.getenv("STICK_FARA_SERIE", "0").strip() == "1",
         jwt_secret=_obligatoriu("JWT_SECRET"),
         # secret comun cu viziunea (antetul X-Cheie-Interna); gol = rutele /intern/* refuzate
         cheie_interna=(os.getenv("CHEIE_INTERNA") or os.getenv("INTERN_TOKEN") or "").strip(),
