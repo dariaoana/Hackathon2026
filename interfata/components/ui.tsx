@@ -19,7 +19,7 @@ export const camp =
 
 export function Card({ children, className = '', style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
-    <div style={style} className={`rounded-[1.75rem] border border-scris/[.07] bg-panou/80 shadow-[var(--umbra-card)] ${className}`}>
+    <div style={style} className={`rounded-[1.75rem] border border-scris/[.07] bg-panou/65 shadow-[var(--umbra-card)] ${className}`}>
       {children}
     </div>
   );
