@@ -87,6 +87,8 @@ export function Antet() {
   const apasare = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lunga = useRef(false);
   useEffect(() => () => clearTimeout(apasare.current), []);
+  const [mobil, setMobil] = useState(false);
+  useEffect(() => setMobil(!peEcranulCasei()), []);
 
   // PLANUL B: apasare lunga (3 s) pe logo -> scenariul de demo cu date simulate
   const start = () => { lunga.current = false; apasare.current = setTimeout(() => { lunga.current = true; planB(); }, 3000); };
@@ -121,6 +123,15 @@ export function Antet() {
           <Logo className="h-9 w-9" />
           <span className="ascunde-marit hidden sm:inline-flex"><NumeLogo className="text-[17px]" /></span>
         </button>
+        {/* pe telefon / laptop (nu pe ecranul casei): o eticheta mica, ca sa stii ca esti pe interfata mobila */}
+        {mobil && (
+          <span className="pixel flex shrink-0 items-center gap-1 bg-secundar/15 px-1.5 py-1 text-[10px] leading-none text-secundar ring-1 ring-secundar/40" title="Interfata de pe telefon">
+            <svg viewBox="0 0 8 12" className="h-3 w-2" fill="currentColor" shapeRendering="crispEdges" aria-hidden>
+              <path d="M1 0h6v1H1zM0 1h1v10H0zM7 1h1v10H7zM1 11h6v1H1zM3 9h2v1H3zM2 1h4v1H2z" />
+            </svg>
+            MOBIL
+          </span>
+        )}
         {/* langa logo: codul QR spre prezentarea proiectului (atingere = se mareste); in modul
             simplu / de asistenta nu: acolo bara arata doar ce e important */}
         {!simplu && <CodPrezentare />}
