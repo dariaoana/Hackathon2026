@@ -47,6 +47,7 @@ export class Simulator {
   private gaz = 165;
   private eroare: CameraId | null = null;
   private curent = true;
+  private baterie = 100;               // pe baterie scade cu 2% la fiecare citire (demo: domul se micsoreaza)
   private relee = ['0', '0', '1', '1']; // ceruta: ventilator, lumini, Pi, valva
   private lumini: Record<CameraId, boolean> = { hol: false, living: false, bucatarie: false, baie: false, dormitor: false };
   private pas = 0;
@@ -71,7 +72,7 @@ export class Simulator {
 
   private trimiteSistem() {
     this.emite({
-      tip: 'sistem', curent: this.curent ? 1 : 0, baterie: this.curent ? -1 : 78,
+      tip: 'sistem', curent: this.curent ? 1 : 0, baterie: this.curent ? -1 : this.baterie,
       mod: this.curent ? 'normal' : 'standby',
       // ca pe Arduino: pe baterie luminile si electrovalva sunt oprite (starea REALA a releelor)
       relee: this.relee.map((r, i) => (!this.curent && (i === 1 || i === 3) ? '0' : r)).join('') + (this.curent ? '0' : '1'),
@@ -82,6 +83,7 @@ export class Simulator {
 
   private citiri() {
     this.pas++;
+    if (!this.curent) this.baterie = Math.max(5, this.baterie - 2);
     // Ion se plimba prin casa la ~30 s (daca nu e "cazut"), Maria la ~44 s (daca e acasa)
     if (!this.nemiscat && this.curent && this.pas % 15 === 0) {
       const alte = CAMERE.filter((c) => c !== this.camera && c !== 'hol');
@@ -236,13 +238,14 @@ export class Simulator {
         break;
       case 'curent': {
         this.curent = false;
+        this.baterie = 96;
         // ca pe Arduino: luminile se sting si raman stinse la revenire
         for (const c of CAMERE) this.lumini[c] = false;
         this.relee[1] = '0';
         const start = Date.now();
         this.ridica('pana_curent', 'atentie', null, 'Pana de curent – sistemul merge pe baterie (mod standby).', 35);
         this.trimiteSistem();
-        this.dupa(15000, () => {
+        this.dupa(40000, () => {   // ~40 s pe baterie: se vede cum scade domul
           this.curent = true;
           this.rezolva('pana_curent', null);
           this.trimiteSistem();

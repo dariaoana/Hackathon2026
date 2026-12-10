@@ -2,7 +2,8 @@
 
 // PANA DE CURENT. Arduino doar semnaleaza ("curent": 0 si procentul bateriei) si comuta releul pe
 // baterie; senzorii, luminile si Pi-ul merg mai departe ca de obicei. Interfata face restul:
-//  - ecranul devine MINIMAL: doar bateria (procentul mare) si de cat timp lipseste curentul;
+//  - ecranul devine MINIMAL: casa sub domul Dome, care se micsoreaza pe masura ce scade bateria,
+//    valorile senzorilor deasupra, procentul mare si de cat timp lipseste curentul;
 //  - lumina display-ului scade (/__lumina, deploy/server_interfata.py) si revine cand vine curentul;
 //  - o alarma ACTIVA (gaz, foc, CO chiar acum) are prioritate: ecranul minimal se ridica, lumina revine;
 //    o alerta urgenta neconfirmata apare ca banda rosie pe ecranul minimal, cu lumina normala;
@@ -10,6 +11,8 @@
 // Pe telefon (prin Tailscale) se vede acelasi ecran; starea vine si fara PIN, din GET /health.
 import { useEffect, useRef, useState } from 'react';
 import { adresaApi, peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
+import { culoareCamera } from '@/lib/stare';
+import { CAMERE } from '@/lib/tipuri';
 
 const PAUZA_MS = 10 * 60_000;
 const ASTEPTARE_MS = 3_000;      // nu comutam la o clipire a curentului
@@ -65,31 +68,89 @@ function durata(ms: number) {
   return min < 1 ? 'chiar acum' : min < 60 ? `de ${min} min` : `de ${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
-/** Bateria mare: conturul, umplerea (verde / galben / rosu) si varful. */
-function Baterie({ pct }: { pct: number }) {
-  const culoare = pct < 0 ? 'bg-estompat/40' : pct < 20 ? 'bg-accent' : pct < 50 ? 'bg-atentie' : 'bg-ok';
+// Desenul: casa din pixeli pe pamant si domul de deasupra, din blocuri pe un arc. Raza domului
+// urmeaza bateria: plina = un dom larg si inalt; cu cat scade, domul coboara spre acoperis.
+const SOL = 214, CX = 200;
+const R_MIN = 92, R_MAX = 186;     // raza domului la 0% si la 100% (unitati viewBox)
+
+/** Casa sub dom: blocurile domului, umplerea lui care respira, casa cu fereastra aprinsa. */
+function CasaSubDom({ pct }: { pct: number }) {
+  const p = pct < 0 ? 1 : Math.max(0, Math.min(pct, 100)) / 100;
+  const r = R_MIN + (R_MAX - R_MIN) * p;
+  const culoare = pct < 0 ? 'var(--c-estompat)' : pct < 20 ? 'var(--c-accent)' : pct < 50 ? 'var(--c-atentie)' : 'var(--c-secundar)';
+  const blocuri = Math.round((Math.PI * r) / 13);
+  // acoperisul in trepte, de jos in sus
+  const trepte = Array.from({ length: 5 }, (_, i) => ({ x: CX - 54 + i * 10, w: 108 - i * 20, y: 148 - i * 9 }));
   return (
-    <span aria-hidden className="relative block h-[clamp(4.5rem,16vh,7.5rem)] w-[clamp(9rem,32vh,15rem)] rounded-[1.4rem] border-[5px] border-scris/70 p-2
-      after:absolute after:-right-[16px] after:top-1/2 after:h-[38%] after:w-[10px] after:-translate-y-1/2 after:rounded-r-md after:bg-scris/70">
-      <i className={`block h-full rounded-[.8rem] transition-[width] duration-700 ${culoare} ${pct >= 0 && pct < 20 ? 'animate-pulse' : ''}`}
-        style={{ width: `${pct < 0 ? 100 : Math.max(4, Math.min(pct, 100))}%` }} />
-    </span>
+    <svg viewBox="0 0 400 230" className="h-full w-auto max-w-full" aria-hidden>
+      {/* interiorul domului: spatiul aparat */}
+      {/* transparenta pe <g>: animate-pulse schimba opacity pe path si ar face umplerea opaca */}
+      <g opacity=".12"><path d={`M${CX - r} ${SOL} A${r} ${r} 0 0 1 ${CX + r} ${SOL} Z`} style={{ fill: culoare }} className="animate-pulse" /></g>
+      {/* domul: blocuri de pixeli pe arc */}
+      {Array.from({ length: blocuri + 1 }, (_, i) => {
+        const u = Math.PI - (i / blocuri) * Math.PI;
+        return <rect key={i} x={CX + r * Math.cos(u) - 4.5} y={SOL - r * Math.sin(u) - 4.5} width="9" height="9" style={{ fill: culoare, transition: 'x .8s ease, y .8s ease' }} />;
+      })}
+      {/* senzorul din varful domului */}
+      <rect x={CX - 6} y={SOL - r - 6} width="12" height="12" fill="#fff" style={{ transition: 'y .8s ease' }} />
+
+      {/* casa */}
+      {trepte.map((t, i) => <rect key={i} x={t.x} y={t.y} width={t.w} height="9" style={{ fill: 'var(--c-primar)' }} opacity={1 - i * 0.08} />)}
+      <rect x={CX - 46} y="157" width="92" height={SOL - 157} style={{ fill: 'var(--c-panou)', stroke: 'var(--c-scris)' }} strokeOpacity=".3" strokeWidth="2" />
+      <rect x={CX - 34} y="168" width="22" height="18" fill="#ffd76a" opacity=".9" />
+      <rect x={CX + 12} y="168" width="22" height="18" style={{ fill: 'var(--c-fond)' }} />
+      <rect x={CX - 9} y="190" width="18" height={SOL - 190} style={{ fill: 'var(--c-primar)' }} />
+      {/* pamantul */}
+      {Array.from({ length: 24 }, (_, i) => (
+        <rect key={i} x={8 + i * 16} y={SOL + 2} width="13" height="5" style={{ fill: 'var(--c-scris)' }} opacity={i % 3 === 0 ? 0.3 : 0.15} />
+      ))}
+    </svg>
   );
 }
 
-/** Ecranul minimal pe baterie: procentul si durata penei. Nimic altceva. */
+/** Valorile de baza ale casei, deasupra desenului (pe baterie unii senzori sunt opriti: apar doar cei vii). */
+function ValoriStandby() {
+  const { stare } = useCasa();
+  const acum = useAcum();
+  const vii = CAMERE.filter((c) => culoareCamera(stare.camere[c], acum) !== 'gri' || stare.camere[c].economie);
+  const lista = (k: 't' | 'gaz' | 'co' | 'aer') => vii.map((c) => stare.camere[c][k]).filter((n): n is number => n !== undefined);
+  const t = lista('t'), gaz = lista('gaz'), co = lista('co'), aer = lista('aer');
+  const valori = [
+    t.length ? { e: 'TEMP', v: `${(t.reduce((a, b) => a + b, 0) / t.length).toFixed(1)}°`, ok: true } : null,
+    gaz.length ? { e: 'GAZ', v: String(Math.max(...gaz)), ok: Math.max(...gaz) < 300 } : null,
+    co.length ? { e: 'CO', v: String(Math.max(...co)), ok: Math.max(...co) < 250 } : null,
+    aer.length ? { e: 'CO2', v: String(Math.max(...aer)), ok: Math.max(...aer) < 350 } : null,
+  ].filter((x) => x !== null);
+  if (!valori.length) return null;
+  return (
+    <div className="flex flex-wrap justify-center gap-2">
+      {valori.map((x) => (
+        <span key={x.e} className={`flex items-baseline gap-2 border px-3 py-1.5 ${x.ok ? 'border-scris/15' : 'border-accent'}`}>
+          <span className="pixel text-[11px] text-estompat">{x.e}</span>
+          <b className={`cifre text-2xl leading-none ${x.ok ? 'text-scris' : 'text-accent'}`}>{x.v}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** Ecranul minimal pe baterie: valorile senzorilor, casa sub dom (domul scade cu bateria), procentul. */
 function EcranBaterie({ inceput, iesi, urgente }: { inceput: number; iesi: () => void; urgente: number }) {
   const { stare } = useCasa();
   const acum = useAcum();
   const b = stare.conectat ? stare.sistem.baterie : -1;
   return (
     <button type="button" onClick={iesi} aria-label="Pana de curent. Atingeti pentru interfata completa"
-      className="aparitie fixed inset-0 z-[35] flex cursor-pointer flex-col items-center justify-center gap-5 bg-[#07040f] px-6 text-center text-scris">
-      <Baterie pct={b} />
+      className="aparitie fixed inset-0 z-[35] flex cursor-pointer flex-col items-center justify-center gap-3 bg-[#07040f] px-6 pb-8 pt-12 text-center text-scris">
+      <ValoriStandby />
+      <div className="flex min-h-0 w-full flex-1 justify-center"><CasaSubDom pct={b} /></div>
       {b >= 0
-        ? <span className="cifre text-[clamp(4rem,19vh,8.5rem)] leading-none" aria-label={`Baterie ${b} la suta`}>{b}%</span>
+        ? <span className="flex items-baseline gap-3" aria-label={`Baterie ${b} la suta`}>
+            <span className="pixel text-[13px] text-estompat">BATERIE</span>
+            <span className="cifre text-[clamp(3rem,13vh,6rem)] leading-none">{b}%</span>
+          </span>
         : <span className="text-xl text-estompat">Nivelul bateriei nu se poate masura</span>}
-      <span className="text-lg text-estompat">
+      <span className="text-base text-estompat">
         Pana de curent · casa e pe baterie <span className="whitespace-nowrap">{durata(acum - inceput)}</span>
       </span>
       {urgente > 0 && (
