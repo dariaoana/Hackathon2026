@@ -121,6 +121,8 @@ export interface Reminder {
   discret: boolean;         // pe ecranul blocat apare doar "Aveti un reminder"
   facutLa: number | null;   // ms; pentru "zilnic" se reseteaza in ziua urmatoare
   amanatPana: number | null;
+  durata?: number | null;   // minute (doar cu ora); lipsa = 30 de minute pe calendar
+  alarma?: boolean;         // false = fara alarma (doar in calendar); lipsa = cu alarma (ca reminderele vechi)
 }
 
 // ------------------------------------------------------------ persoane (profiluri)

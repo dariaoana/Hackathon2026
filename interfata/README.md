@@ -95,7 +95,7 @@ Alte adrese (doar pentru dezvoltare): `.env.local` cu `NEXT_PUBLIC_WS_URL` /
 | Pagina | Ce are | Cine o vede |
 |---|---|---|
 | **Acasa** | planul casei, cartonase, panoul lateral (stare, urmatorul reminder, cine e acasa, alerte) | toti; valorile doar dupa deblocare |
-| **Remindere** | telefon: lista + adaugare (to-do, remindere cu ora, "discret", dictare vocala). Ecranul casei: doar citire, un calendar pe luna in centru; atingerea unei zile il muta la stanga, iar in dreapta apar activitatile zilei pe ore (0:00-23:59) | deblocat (ecranul: si in modul simplu) |
+| **Remindere** | telefon: lista + adaugare (titlu, zi, ora, durata, cu sau fara alarma, "discret", dictare vocala). Pe localhost, `?telefon` in adresa arata varianta de telefon. Ecranul casei: doar citire, un calendar pe luna in centru; atingerea unei zile il muta la stanga, iar in dreapta apar activitatile zilei pe ore (0:00-23:59) | deblocat (ecranul: si in modul simplu) |
 | **Alerte** | alertele active cu "Sunt bine" + istoricul sesiunii | toti; istoricul doar deblocat |
 | **Dispozitive** | lumini, ventilator, apa (electrovalva), usa | deblocat (usa: locatar / admin) |
 | **Persoane** | profiluri, categorii, date medicale (doar persoana insasi + admin), adaugare cu acord GDPR, "Sterge datele mele", "Usile casei" (cine a trecut prin ce usa) | locatar / admin |
@@ -114,7 +114,8 @@ se arda becurile; comutatorul arata secundele ramase.
 **Modul de asistenta automat** (doar pe ecranul casei): camerele si senzorii de la usi (si cele dintre
 camere) spun cine e in ce camera. Daca toti cei ramasi acasa au dizabilitati (`acces_redus` sau
 categoriile din `DIZABILITATI`), interfata trece singura pe modul simplu (dock limitat, text mare) si
-arata banda "MOD ASISTENTA". In simulator: Setari > "Maria pleaca (Ion ramane singur)" / "Maria se
+arata banda "MOD ASISTENTA". Ecranul Acasa simplu arata si valorile de baza: temperatura din camera
+persoanei, gaz, CO si aer, cu "Normal" / "Ridicat". In simulator: Setari > "Maria pleaca (Ion ramane singur)" / "Maria se
 intoarce acasa".
 
 **Administratia de pe telefon / laptop** cere cheia de acces generata pe ecranul casei (nu stick-ul);

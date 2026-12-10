@@ -5,7 +5,7 @@
 // reminderele la ora lor. Miscarea e doar transform/opacity (placa video), latimile sunt fixe in procente.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCasa, useAcum } from '@/lib/casa';
-import { facutAzi, zi } from '@/lib/remindere';
+import { cuAlarma, durataMin, facutAzi, interval, zi } from '@/lib/remindere';
 import type { Reminder } from '@/lib/tipuri';
 
 const ZILE = ['Lu', 'Ma', 'Mi', 'Jo', 'Vi', 'Sa', 'Du'];
@@ -33,6 +33,8 @@ function Sageata({ inapoi, onClick, eticheta }: { inapoi?: boolean; onClick: () 
   );
 }
 
+const minute = (ora: string) => { const [h, m] = ora.split(':').map(Number); return h * 60 + m; };
+
 function ZiuaPeOre({ data, lista, onInchide }: { data: string; lista: Reminder[]; onInchide: () => void }) {
   const { sesiune, simplu } = useCasa();
   const acum = useAcum();
@@ -40,9 +42,26 @@ function ZiuaPeOre({ data, lista, onInchide }: { data: string; lista: Reminder[]
   const azi = data === zi(acum);
   const cuOra = lista.filter((r) => r.ora).sort((a, b) => a.ora!.localeCompare(b.ora!));
   const faraOra = lista.filter((r) => !r.ora);
+  // coloanele pentru reminderele care se suprapun in timp: fiecare grup de suprapuneri isi imparte latimea
+  const coloane = useMemo(() => {
+    const rez: { col: number; din: number }[] = [];
+    let grup: number[] = [], sfarsituri: number[] = [], sfGrup = -1;
+    const inchide = () => { const n = sfarsituri.length || 1; grup.forEach((k) => { rez[k].din = n; }); grup = []; sfarsituri = []; };
+    cuOra.forEach((r, i) => {
+      const inc = minute(r.ora!), sf = inc + durataMin(r);
+      if (inc >= sfGrup) { inchide(); sfGrup = -1; }
+      let col = sfarsituri.findIndex((x) => x <= inc);
+      if (col === -1) { col = sfarsituri.length; sfarsituri.push(sf); } else sfarsituri[col] = sf;
+      rez[i] = { col, din: 1 };
+      grup.push(i);
+      sfGrup = Math.max(sfGrup, sf);
+    });
+    inchide();
+    return rez;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lista]);
   const [an, luna, z] = data.split('-').map(Number);
   const titlu = new Date(an, luna - 1, z).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' });
-  const minute = (ora: string) => { const [h, m] = ora.split(':').map(Number); return h * 60 + m; };
   const acumMin = new Date(acum).getHours() * 60 + new Date(acum).getMinutes();
 
   // la deschidere: la ora curenta (azi) sau la primul reminder
@@ -90,15 +109,21 @@ function ZiuaPeOre({ data, lista, onInchide }: { data: string; lista: Reminder[]
           )}
           {cuOra.map((r, i) => {
             const facut = azi && facutAzi(r, acum);
-            // doua remindere la aceeasi ora: al doilea putin mai jos, sa nu se suprapuna
-            const acelasi = cuOra.slice(0, i).filter((x) => Math.abs(minute(x.ora!) - minute(r.ora!)) < 30).length;
+            const alarma = cuAlarma(r);
+            // blocul ocupa durata reminderului; cele care se suprapun stau unul langa altul (pe coloane)
+            const { col, din } = coloane[i];
+            const inaltime = Math.max(26, (durataMin(r) / 60) * ORA_PX - 3);
             return (
-              <div key={r.id} className={`absolute left-16 right-3 flex items-center gap-2 border-l-4 px-3 py-1.5 text-sm ${facut ? 'border-ok bg-ok/10 text-estompat' : 'border-primar bg-primar/12'}`}
-                style={{ top: (minute(r.ora!) / 60) * ORA_PX + 2 + acelasi * 26, minHeight: 24 }}>
-                <span className="cifre text-xs">{r.ora}</span>
-                <span className={`min-w-0 flex-1 truncate ${facut ? 'line-through' : 'font-medium'}`}>{text(r)}</span>
-                <span className="shrink-0 text-xs text-estompat">{r.pentru}</span>
-                {facut && <span className="pixel shrink-0 text-[10px] text-ok">facut</span>}
+              <div key={r.id}
+                className={`absolute flex flex-col overflow-hidden border-l-4 px-2.5 py-1 text-sm ${facut ? 'border-ok bg-ok/10 text-estompat' : alarma ? 'border-primar bg-primar/15' : 'border-secundar bg-secundar/10'}`}
+                style={{ top: (minute(r.ora!) / 60) * ORA_PX + 1, height: inaltime, left: `calc(4rem + (100% - 4.75rem) * ${col / din})`, width: `calc((100% - 4.75rem) / ${din} - 2px)` }}>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="cifre shrink-0 text-xs">{r.ora}</span>
+                  <span className={`min-w-0 flex-1 truncate ${facut ? 'line-through' : 'font-medium'}`}>{text(r)}</span>
+                  {alarma && !facut && <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 shrink-0 text-primar" fill="none" stroke="currentColor" strokeWidth="2.2" aria-label="cu alarma"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>}
+                  {facut && <span className="pixel shrink-0 text-[10px] text-ok">facut</span>}
+                </span>
+                {inaltime > 40 && <span className="truncate text-xs text-estompat">{interval(r)} · {r.pentru}</span>}
               </div>
             );
           })}

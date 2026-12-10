@@ -268,7 +268,7 @@ Forma interfeței, în ordine cronologică: `[{"id", "timp" (ms), "cine", "ce", 
 Forma interfeței: `{"comanda": "RELEU:2:ON"}`. Doar `RELEU:1|2|4:ON|OFF|CLIPESTE`, `USA:DESCHIDE`, `LUMINA:<CAMERA>:ON|OFF`, cu aceleași reguli ca `/comenzi/releu` și `/comenzi/usa`. Orice altă comandă (WATCHDOG, SURSA, LOG...) → 422.
 
 ### `GET /remindere`, `POST /remindere` locatar+
-Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, discret, facutLa, amanatPana}]`), salvată **criptat** (pot fi medicamente). `POST` primește lista întreagă și o înlocuiește (cel mult 500, 200 KB).
+Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, discret, facutLa, amanatPana, durata?, alarma?}]`; `durata` în minute, `alarma: false` = apare doar în calendar, fără ecranul mare), salvată **criptat** (pot fi medicamente). `POST` primește lista întreagă și o înlocuiește (cel mult 500, 200 KB).
 - **Reminderele se creează, se modifică și se șterg doar de pe telefon** (cu PIN). `GET` merge și de pe telefon.
 - **Ecranul casei doar le citește** (calendar pe ore) și le bifează: un `POST` de pe ecran care schimbă altceva decât `facutLa` / `amanatPana` → **403** `{"detail": "Reminderele se adaugă și se șterg de pe telefon…"}`.
 - După fiecare salvare, toate ecranele primesc pe WebSocket `{"tip": "remindere"}` și recitesc lista.
