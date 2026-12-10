@@ -4,7 +4,7 @@
 import { CAMERE, NUME_CAMERA, type CameraId } from './tipuri';
 import type { Mesaj } from './stare';
 
-export type Scenariu = 'sonerie' | 'usa' | 'cartela' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet';
+export type Scenariu = 'sonerie' | 'usa' | 'cartela' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet' | 'profile';
 
 export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'sonerie', nume: 'Sonerie' },
@@ -16,6 +16,7 @@ export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'curent', nume: 'Pana de curent' },
   { id: 'reminder', nume: 'Reminder acum' },
   { id: 'complet', nume: 'Scenariu complet' },
+  { id: 'profile', nume: 'Demo profile (3 persoane)' },
 ];
 
 const ION = { id: 3, nume: 'Ion' };

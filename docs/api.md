@@ -420,3 +420,10 @@ Câmpurile exacte ale mesajelor de la cameră sunt în `docs/protocol_viziune.md
 ## Ce poți folosi deja
 
 `python -m simulator.ws_simulator --scenariu demo` (din `backend/`) trimite mesajele de mai sus. Cu backend-ul complet: `python -m simulator.arduino_fals` + `uvicorn app.main:app` (vezi `backend/simulator/README.md`).
+
+## Demo „profile” și optimizări pentru Pi
+
+Chat-ul (mesajele rapide) e descris mai sus, la „Chat: persoana de acasă ↔ aparținători”.
+
+- Optimizare: `senzori` identic cu precedentul se retrimite cel mult la 5 s; istoricul în baza de date se scrie cel mult la 10 s pe cameră.
+- `POST /demo/scenariu {"nume":"profile"}`: demo de prezentare cu 3 persoane (normal, dizabilitate medie, gravă) care cad în baie; rulează ~80 s pe un motor separat, alertele au id ≥ 9000, nu se scrie în baza de date și nu se trimit comenzi plăcii. `409` dacă rulează deja.

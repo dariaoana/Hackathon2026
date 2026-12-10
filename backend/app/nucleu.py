@@ -13,12 +13,14 @@ Totul se execută în bucla asyncio, deci motorul și baza de date nu sunt atins
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from app.config import BACKEND_DIR, Setari
 from app.db import DIZABILITATI, BazaDate
@@ -67,6 +69,12 @@ SCENARII_FARA_PIR_REAL = frozenset({"cadere", "demo"})
 CAMPURI_FIXE = frozenset({"usa"})
 DURATA_SCENARIU_S = {"gaz": 60.0, "cadere": 75.0, "senzor": 30.0, "demo": 130.0, "normal": 0.0}
 PAZA_STICK_S = 2.0
+DEMO_PROFILE_ID = 9000       # persoanele și alertele demo-ului „profile” (nu se amestecă cu cele reale)
+DEMO_PROFILE_VITEZA = 3.0    # scenariul de 240 s rulează în ~80 s
+# Viteză pe Pi: istoricul (graficul e pe pași de 30 s) se scrie cel mult o dată la 10 s pe cameră, iar
+# o citire identică cu precedenta nu se mai retrimite pe WebSocket mai des de 5 s (inima bate, interfața vede că e vie).
+ISTORIC_PAS_S = 10.0
+RETRIMITE_IDENTIC_S = 5.0
 
 # Telefonul (prin Tailscale) vede starea casei, nu datele: doar mesajele de aici, cu doar aceste câmpuri.
 # Fețele, video-ul, înrolările și recunoașterea rămân pe ecranul din casă.
@@ -129,6 +137,9 @@ class Nucleu:
         self.motor = motor if motor is not None else creeaza_motor(db)
         self.incarca_model()
 
+        self._demo_profile_activ = False
+        self._ultima_scriere: dict[str, float] = {}      # camera -> când s-a scris ultima citire în baza de date
+        self._ultima_trimitere: dict[str, tuple[dict, float]] = {}  # camera -> (date, când) trimise pe WebSocket
         self.clienti_ws: dict = {}  # WebSocket -> ClientWS
         self.ultimele: dict[str, dict] = {}  # camera -> ultimul mesaj (+ "timp")
         self.sistem_arduino: dict = {}  # ultimul mesaj "sistem"
@@ -294,6 +305,40 @@ class Nucleu:
         durata = DURATA_SCENARIU_S[nume]
         self._scenariu_cerut = (nume, time.time() + durata)
         return durata
+
+    async def joaca_demo_profile(self, viteza: float = DEMO_PROFILE_VITEZA) -> bool:
+        """Demo de prezentare: trei persoane (normal, dizabilitate medie, gravă) cad în baie, fiecare cu pragul
+        profilului ei. Rulează pe un motor SEPARAT (persoane și alerte cu id-uri în afara celor reale): către
+        ecrane ajung doar mesajele, nu se scrie nimic în baza de date și nu se trimit comenzi plăcii."""
+        if self._demo_profile_activ:
+            return False
+        from algoritm import ruleaza_scenariu as rs
+
+        cale = Path(rs.DIR_SCENARII) / "demo_complet.json"
+        scenariu = json.loads(cale.read_text(encoding="utf-8"))
+        for l in scenariu["locatari"]:
+            l["id"] += DEMO_PROFILE_ID
+        for p in scenariu["pasi"]:
+            if "persoana" in p:
+                p["persoana"]["id"] += DEMO_PROFILE_ID
+            if "ajutor" in p:
+                p["ajutor"]["locatar_id"] += DEMO_PROFILE_ID
+        bucla = asyncio.get_running_loop()
+        self._demo_profile_activ = True
+
+        def trimite(m: dict) -> None:
+            if m.get("tip") in ("comanda", "escaladare"):
+                return                                    # fără buzzer real, fără contact de urgență
+            m = {k: v for k, v in m.items() if k != "_t"}
+            if m.get("tip", "").startswith("alerta"):
+                m["id"] = m["id"] + DEMO_PROFILE_ID
+            asyncio.run_coroutine_threadsafe(self.difuzeaza(m), bucla)
+
+        try:
+            await asyncio.to_thread(rs.ruleaza, scenariu, live=True, viteza=viteza, callback=trimite)
+        finally:
+            self._demo_profile_activ = False
+        return True
 
     async def _persoana_in_scenariu(self, in_baie: bool) -> None:
         """Demo „cădere”: un locatar (nu cel urmărit de cameră) e dus în baie cât durează scenariul,
@@ -490,7 +535,8 @@ class Nucleu:
                 return
         camera = mesaj["camera"]
         acum = time.time()
-        if not mesaj.get("economie"):
+        if not mesaj.get("economie") and acum - self._ultima_scriere.get(camera, 0.0) >= ISTORIC_PAS_S:
+            self._ultima_scriere[camera] = acum
             self.db.salveaza_citire(mesaj, acum)
         # camere cu mai multe surse: pe jumătate simulate (ex. PIR-ul din hol) sau în care MUTA_CAMERE
         # aduce senzori din mai multe camere ale plăcii -> valorile se completează
@@ -501,8 +547,11 @@ class Nucleu:
             self.ultimele[camera] = {**mesaj, "timp": acum}
         # camerele combinate se trimit întregi (interfața înlocuiește valorile camerei la fiecare mesaj)
         trimis = self.ultimele[camera] if combinata else mesaj
-        await self.difuzeaza({"tip": "senzori", "camera": camera,
-                              "date": {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}})
+        date = {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}
+        precedent = self._ultima_trimitere.get(camera)
+        if precedent is None or precedent[0] != date or acum - precedent[1] >= RETRIMITE_IDENTIC_S:
+            self._ultima_trimitere[camera] = (date, acum)
+            await self.difuzeaza({"tip": "senzori", "camera": camera, "date": date})
         if not simulat:  # viziunea (tracking, soneria) primește doar ce vine de la placă
             self.in_fundal(self.viziune.mesaj_arduino(mesaj))
         if "curent" in mesaj and mesaj["curent"] != self.curent:

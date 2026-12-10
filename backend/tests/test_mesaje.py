@@ -74,3 +74,21 @@ def test_istoricul_vine_la_conectarea_websocket():
                 if x.get("tip") == "chat_istoric":
                     break
             assert x["tip"] == "chat_istoric" and x["mesaje"][0]["id"] == "suna"
+
+
+def test_demo_profile_trimite_alertele_celor_3_persoane_fara_sa_atinga_casa():
+    m = Mediu(deblocat=True)
+    primite: list[dict] = []
+
+    async def aduna(mesaj):
+        primite.append(mesaj)
+
+    m.nucleu.difuzeaza = aduna
+    with m.client(LOCAL) as c:
+        arduino = len(m.cititor.comenzi)
+        c.portal.call(m.nucleu.joaca_demo_profile, 5000.0)
+    alerte = [x for x in primite if x["tip"] == "alerta"]
+    assert [a["regula"] for a in alerte] == ["inactivitate_baie", "inactivitate_baie", "ajutor"]
+    assert all(a["id"] >= 9000 for a in alerte)
+    assert len(m.cititor.comenzi) == arduino               # fără buzzer / relee reale
+    assert m.db.max_id_alerta() < 9000                      # nimic scris în baza de date
