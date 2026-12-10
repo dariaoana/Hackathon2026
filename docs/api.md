@@ -309,6 +309,15 @@ Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stic
 | `POST /admin/cheie/noua` | `{"confirmare": "CHEIE NOUA"}` | `{"parola", "date_deblocate", "deblocat_prin"}`; 400 fără confirmare; 423 fără date deschise |
 | `POST /admin/stick/scrie` | `{"folder": "<unul din stickuri[].folder>"}` | `{"ok", "folder", "legat_de_serie"}`; 404 stick nemontat; 409 fără serie USB; 423 fără date deschise |
 
+### Administrație: santinela (admin, **doar pe ecranul casei**; telefon → 403)
+Tentativele de atac (`backend/app/santinela.py`): fiecare cerere HTTP/WebSocket (căi de scanare, `../`, injecții, refuzuri în serie, date personale sau ștergeri cerute fără drept, adrese publice) și, pe Pi, conexiunile TCP (`/proc/net/tcp`), SSH-ul eșuat și ufw (`journalctl`). Doar în memorie, fără query-ul cererilor. Prin `tailscale serve` adresa e cea din `X-Forwarded-For`.
+
+| Rută | Corp | Răspuns |
+|---|---|---|
+| `GET /admin/paza` | - | `{"nivel": "liniste"\|"atentie"\|"atac", "pornit", "surse": {"http","tcp","ssh","firewall"}, "rezumat": {"ultimele_24h", "pe_scop": {"spargere","furt_date","distrugere","recunoastere"}, "pe_gravitate": {"info","atentie","critic"}, "adrese_vazute"}, "adrese": [{"ip","clasa","cereri","refuzuri","evenimente","gravitate","prima","ultima"}], "evenimente": [{"id","tip","scop","gravitate","text","ip","clasa_ip","detalii","prima","ultima","numar"}]}`. `clasa`: `local`\|`tailscale`\|`lan`\|`public`\|`necunoscut`; timpii în secunde Unix; cel mai nou eveniment primul |
+| `POST /admin/paza/sterge` | - | `{"ok": true}`; golește lista (rămâne în jurnalul de acces) |
+| `POST /admin/paza/demo` | - | `{"ok": true}`; prezentare: un atac simulat, de la adrese de documentație (RFC 5737), cu `[demo]` în `detalii` |
+
 ### Camera (prin backend; viziunea nu e accesibilă din afara Pi-ului)
 
 | Rută | Rol | Ce |

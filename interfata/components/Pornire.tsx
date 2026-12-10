@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import Logo from './Logo';
+import { EVENIMENT_PORNIRE } from './Repaus';
 
 const MIN_MS = 4000;
 const MAX_MS = 8000;
@@ -33,6 +34,8 @@ export default function Pornire() {
     if (!vizibil || iese) return;
     const gata = () => {
       setIese(true);
+      // prima deschidere: sub ecranul de pornire (care se stinge) apare repausul, de glisat in sus
+      window.dispatchEvent(new Event(EVENIMENT_PORNIRE));
       try { sessionStorage.setItem('casa-pornit', '1'); } catch { /* fara stocare */ }
       // scoatem ?pornire din adresa: un refresh ulterior nu mai arata ecranul de pornire
       const u = new URL(window.location.href);
