@@ -399,3 +399,4 @@ Persoana de pe ecranul casei (fără token) și aparținătorul (telefon, token 
 - `POST /mesaje {"id": "ajutor"}`: `422` dacă id-ul nu e în catalogul emitentului. `ajutor` și `doare` (persoană) cheamă escaladarea ca `/ajutor`; `bine` confirmă alertele active.
 - WebSocket, către toți clienții (și telefon): `{"tip":"mesaj_chat","de":"persoana|apartinator","id","text","timp"}`.
 - Optimizare: `senzori` identic cu precedentul se retrimite cel mult la 5 s; istoricul în baza de date se scrie cel mult la 10 s pe cameră.
+- `POST /demo/scenariu {"nume":"profile"}`: demo de prezentare cu 3 persoane (normal, dizabilitate medie, gravă) care cad în baie; rulează ~80 s pe un motor separat, alertele au id ≥ 9000, nu se scrie în baza de date și nu se trimit comenzi plăcii. `409` dacă rulează deja.

@@ -621,6 +621,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                 raise HTTPException(status_code=409, detail="Placa nu poate simula pana de curent")
             jurnal(request, u, "permis", f"DEMO:{cerere.nume}")
             return {"ok": True, "scenariu": cerere.nume}
+        if cerere.nume == "profile":
+            # 3 persoane (normal, medie, gravă) cad în baie; motor separat, nu atinge casa reală
+            if nucleu._demo_profile_activ:
+                raise HTTPException(status_code=409, detail="Demo-ul rulează deja")
+            jurnal(request, u, "permis", "DEMO:profile")
+            nucleu.in_fundal(nucleu.joaca_demo_profile())
+            return {"ok": True, "scenariu": "profile", "durata_s": 240 / 3}
         if not setari.camere_simulate:
             raise HTTPException(status_code=409, detail="Nu există camere simulate (CAMERE_SIMULATE)")
         try:

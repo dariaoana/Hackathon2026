@@ -494,7 +494,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
         primeste({ tip: 'cartela', rezultat: 'permis', nume: 'Ion' });
       } else {
         // camerele simulate de backend joaca scenariul -> alertele vin de la motorul real
-        const nume = ({ gaz: 'gaz', cadere: 'cadere', senzor: 'senzor', complet: 'demo' } as Record<string, string>)[s];
+        const nume = ({ gaz: 'gaz', cadere: 'cadere', senzor: 'senzor', complet: 'demo', profile: 'profile' } as Record<string, string>)[s];
         if (nume) void cerere('POST', 'demo/scenariu', { nume }, peEcranulCasei() ? undefined : sesRef.current?.token);
       }
     },
