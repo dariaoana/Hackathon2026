@@ -63,7 +63,49 @@ html.dark {
 
 html { background: var(--c-fond); }
 /* luminozitatea din Setari (60%-130%); 1 = normal */
-html[style*="--luminozitate"] { filter: brightness(var(--luminozitate)); }
+html[style*="--luminozitate"], html[data-gri], html[data-inversat] {
+  filter: brightness(var(--luminozitate, 1)) grayscale(var(--f-gri, 0)) invert(var(--f-invers, 0));
+}
+
+/* ------------------------------------------------------------------ Accesibilitate (lib/tema.tsx) */
+html[data-gri] { --f-gri: 1; }
+html[data-inversat] { --f-invers: 1; }
+html[data-inversat] :is(img, video) { filter: invert(1); }   /* pozele si camera raman normale */
+
+/* contrast ridicat: alb/negru, fara gradiente, margini vizibile */
+html[data-contrast] {
+  --c-fond: #ffffff; --c-fond-2: #ffffff; --c-panou: #ffffff; --c-scris: #000000; --c-estompat: #1f1f1f;
+  --c-primar: #00473f; --c-pe-primar: #ffffff; --c-ok: #00473f; --c-atentie: #ffd000; --c-atentie-scris: #5c3d00;
+  --c-pe-atentie: #000000; --c-secundar: #7a3b00; --c-accent: #a31500;
+}
+html.dark[data-contrast] {
+  --c-fond: #000000; --c-fond-2: #000000; --c-panou: #000000; --c-scris: #ffffff; --c-estompat: #ececec;
+  --c-primar: #3dffe5; --c-pe-primar: #000000; --c-ok: #3dffe5; --c-atentie: #ffe100; --c-atentie-scris: #ffe100;
+  --c-pe-atentie: #000000; --c-secundar: #ffc27a; --c-accent: #ff7a5c;
+}
+html[data-contrast] body { background: var(--c-fond); }
+html[data-contrast] [class*="border-scris"] { border-color: var(--c-scris); }
+html[data-contrast] .ecran-urgenta { --c-accent: #ff8a66; }   /* textul de pe el e negru */
+
+/* daltonism: perechile de stare se deosebesc si fara culoarea confundata (paleta Okabe-Ito) */
+html[data-daltonism="rg"] { --c-ok: #0072b2; --c-atentie: #f0e442; --c-atentie-scris: #7a6d00; --c-accent: #d55e00; }
+html.dark[data-daltonism="rg"] { --c-ok: #56b4e9; --c-atentie-scris: #f0e442; }
+html[data-daltonism="ag"] { --c-ok: #009e73; --c-atentie: #e59ac4; --c-atentie-scris: #8a3d68; --c-accent: #d00000; }
+html.dark[data-daltonism="ag"] { --c-atentie-scris: #e59ac4; --c-accent: #ff4d4d; }
+
+html[data-font] { --font-geist-sans: var(--font-lizibil); --font-geist-mono: var(--font-lizibil); }
+html[data-font] body { letter-spacing: .015em; word-spacing: .06em; }
+
+html[data-fara-animatii] *, html[data-fara-animatii] *::before, html[data-fara-animatii] *::after {
+  animation: none !important; transition: none !important; scroll-behavior: auto !important;
+}
+
+/* marimea din Accesibilitate (80%-150%); 1 = normal. La inaltimi in vh impartiti la --marime. */
+html[style*="--marime"] { zoom: var(--marime); }
+/* Marit: media query-urile tot latimea reala o vad, asa ca aici strangem manual. */
+html[data-marit] .ascunde-marit { display: none; }
+@media (max-width: 1100px) { html[data-marit] .coloana-marit { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px)  { html[data-marit] .coloana-telefon-marit { grid-template-columns: minmax(0, 1fr); } }
 
 /* Fundal placut, static (fara animatii mari: ieftin pe Raspberry Pi) */
 body {
