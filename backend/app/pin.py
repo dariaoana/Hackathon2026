@@ -18,10 +18,13 @@ from argon2.exceptions import InvalidHashError, VerificationError
 _hasher = PasswordHasher()  # parametrii impliciți recomandați (Argon2id)
 
 
+LUNGIME_PIN = 6   # 1 000 000 de combinații: cu blocarea după 5 greșeli, forța brută nu are șanse
+
+
 def valideaza_pin(pin: str) -> str:
     pin = str(pin).strip()
-    if not pin.isdigit() or not 4 <= len(pin) <= 8:
-        raise ValueError("PIN-ul trebuie să aibă 4-8 cifre")
+    if not (pin.isascii() and pin.isdigit()) or len(pin) != LUNGIME_PIN:
+        raise ValueError(f"PIN-ul trebuie să aibă exact {LUNGIME_PIN} cifre")
     return pin
 
 

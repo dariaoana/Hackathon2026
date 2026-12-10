@@ -18,7 +18,7 @@ SECRETE = (b"Ion", b"diabet", b"metformin", b"varstnic", b"+40700", b"Maria", b"
 
 
 def umple(db: BazaDate) -> int:
-    lid = db.adauga_locatar("Ion", "locatar", pin="1234", categorii=["varstnic"], varsta=78,
+    lid = db.adauga_locatar("Ion", "locatar", pin="123456", categorii=["varstnic"], varsta=78,
                             date_medicale={"afectiuni": ["diabet"], "medicatie": ["metformin"]},
                             contact_urgenta={"nume": "Maria", "telefon": "+40700000000"})
     db.salveaza_fata(lid, [0.125, -0.5])
@@ -70,7 +70,7 @@ def test_fara_stick_casa_scrie_dar_nu_citeste(cale):
     assert db.lista_locatari()[0]["nume"] == f"Locatar #{lid}"
     assert db.lista_locatari()[0]["categorii"] == [] and db.lista_locatari()[0]["date_blocate"]
     assert db.lista_alerte()[0]["mesaj"] == MESAJ_BLOCAT
-    assert db.gaseste_dupa_pin("1234")["id"] == lid       # PIN-ul merge (butoanele merg)
+    assert db.gaseste_dupa_pin("123456")["id"] == lid       # PIN-ul merge (butoanele merg)
     assert db.toate_fetele() == []                        # recunoașterea facială e oprită
     for citire in (lambda: db.locatar(lid, cu_date_sensibile=True), db.jurnal, db.remindere,
                    lambda: db.istoric("bucatarie", 0), db.verifica_jurnal):

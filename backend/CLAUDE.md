@@ -26,7 +26,7 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 .venv\Scripts\activate
 python -m pytest -q                           # testele merg fără .env
 python -m simulator.arduino_fals              # Arduino fals pe socket://localhost:7000
-python scripts/adauga_locatar.py --demo       # Ion (PIN 1111) + Maria admin (PIN 2222)
+python scripts/adauga_locatar.py --demo       # Ion (PIN 111111) + Maria admin (PIN 222222)
 uvicorn app.main:app --reload                 # backend pe :8000; documentație: /docs
 python -m algoritm.teste_securitate_api --url http://127.0.0.1:8000 --cheie-jwt <JWT_SECRET>   # din rădăcină
 ```

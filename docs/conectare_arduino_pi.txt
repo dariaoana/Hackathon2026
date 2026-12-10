@@ -108,7 +108,7 @@ ca sistemul e scalabil - un senzor nou = un rand.
  sqlite3 ~/casa/backend/data/casa.db ".tables"
    -> istoricul senzorilor se salveaza in baza de date de pe Pi
 
- De pe laptop (aceeasi retea): http://<adresa Pi>:8000/docs -> rutele API (PIN demo 2222)
+ De pe laptop (aceeasi retea): http://<adresa Pi>:8000/docs -> rutele API (PIN demo 222222)
 
  Teste fizice, cu tot sistemul pornit:
  [ ] bricheta NEAPRINSA la MQ-2: gazul urca in jurnal, Arduino da alarma locala

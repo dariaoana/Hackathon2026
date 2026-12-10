@@ -23,8 +23,8 @@ npm run preview    # verifica out/ local: http://localhost:3000 (fara backend ap
 
 Simulator: Setari (rotita din bara de sus) -> Test ruleaza scenariile (sonerie, cadere, gaz, senzor
 defect, pana de curent, reminder, scenariul complet). PIN-uri: `123456` Ion (locatar),
-`000000` Maria (admin), `111111` vizitator. PIN-ul are 4-6 cifre: la 6 se verifica singur,
-mai scurt se confirma cu OK (PIN-urile demo din backend au 4 cifre: 1111, 2222).
+`000000` Maria (admin), `111111` vizitator. PIN-ul are exact 6 cifre si se verifica singur la a 6-a
+cifra (demo din backend: 111111 Ion, 222222 Maria).
 
 **Planul B:** apasare lunga (3 s) pe logo, sau `?simulator` in adresa -> simulatorul si
 scenariul complet, chiar daca sistemul real nu merge.

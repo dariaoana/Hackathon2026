@@ -33,7 +33,7 @@ export function EcranUrgenta() {
   // deficiente de auz: fundalul alterneaza portocaliu / crem; textul inchis ramane lizibil pe ambele
   const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata);
   return (
-    <Ecran eticheta="Alerta de urgenta" className={`bg-accent ${clipeste ? 'animate-[clipire_1s_steps(2)_infinite]' : ''}`}>
+    <Ecran eticheta="Alerta de urgenta" className={`ecran-urgenta bg-accent ${clipeste ? 'animate-[clipire_1s_steps(2)_infinite]' : ''}`}>
       <div className="flex w-full max-w-3xl flex-col gap-5 text-pe-atentie">
         <div className="flex items-center justify-between font-mono text-xs uppercase tracking-[0.2em] text-pe-atentie/70">
           <span>Urgenta{a.camera ? ` · ${NUME_CAMERA[a.camera]}` : ''}</span>

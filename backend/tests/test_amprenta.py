@@ -125,7 +125,7 @@ def test_backend_da_token_dupa_amprenta_doar_puntii():
         r = c.post("/intern/auth/amprenta", json={"id": m.ion}, headers=INTERN)
         assert r.status_code == 200 and r.json()["rol"] == "locatar" and r.json()["expira_in"] == 15 * 60
         token = r.json()["token"]
-        jurnal = c.get("/api/jurnal-acces", headers=m.antet(c, "2222")).json()["intrari"]
+        jurnal = c.get("/api/jurnal-acces", headers=m.antet(c, "222222")).json()["intrari"]
         assert any(i["actiune"] == "LOGIN AMPRENTĂ (telefon)" for i in jurnal)
     with m.client(TELEFON) as t:                                   # pe telefon: aceleași reguli ca la PIN
         h = {"Authorization": f"Bearer {token}"}
