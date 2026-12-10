@@ -4,12 +4,12 @@
 // animatie de slide, dock-ul de jos si ferestrele peste ecran (urgenta, sonerie, SOS...).
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CasaProvider, useCasa } from '@/lib/casa';
+import { CasaProvider, peEcranulCasei, useCasa } from '@/lib/casa';
 import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { sonerieMare } from '@/lib/stare';
 import { TemaProvider } from '@/lib/tema';
-import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
+import { Antet, Dock, SosTelefon, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import ComutareStandby from './Standby';
@@ -56,11 +56,17 @@ function Schelet({ children }: { children: ReactNode }) {
   // ecranul Pi-ului (?kiosk, tinut minte si dupa reincarcare): scroll cu degetul, fara bare
   const [kiosk, setKiosk] = useState(false);
   useEffect(() => setKiosk(esteKiosk()), []);
+  // pe telefon butonul SOS sta deasupra dock-ului: continutul se termina mai sus, ca sa nu-l acopere
+  const [telefon, setTelefon] = useState(false);
+  useEffect(() => setTelefon(!peEcranulCasei()), []);
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
   const pagini = paginiPentru(sesiune, simplu);
   const index = indexPagina(cale, pagini);
+  // pagina „Despre” (prezentarea proiectului): fara bara de sus si dock, dar casa ramane conectata,
+  // iar urgentele, soneria si reminderele apar si peste ea
+  const prezentare = cale.replace(/\/$/, '') === '/prezentare';
 
   // modul simplu: text mai mare peste tot, iar paginile scoase din meniu nu se pot deschide nici din adresa
   useEffect(() => {
@@ -68,8 +74,8 @@ function Schelet({ children }: { children: ReactNode }) {
     return () => document.documentElement.classList.remove('mod-simplu');
   }, [simplu]);
   useEffect(() => {
-    if (simplu && index === -1 && cale.replace(/\/$/, '') !== '') router.replace('/');
-  }, [simplu, index, cale, router]);
+    if (simplu && index === -1 && !prezentare && cale.replace(/\/$/, '') !== '') router.replace('/');
+  }, [simplu, index, prezentare, cale, router]);
   const anterior = useRef(index);
   const [directie, setDirectie] = useState<1 | -1>(1);
   useEffect(() => {
@@ -82,7 +88,22 @@ function Schelet({ children }: { children: ReactNode }) {
     if (urm >= 0 && urm < pagini.length) router.push(pagini[urm].href);
   };
   const [schimba] = useState(() => (d: 1 | -1) => schimbaRef.current(d));
-  useGlisare(!fereastra && !sonerieMare(stare.sonerie), schimba);
+  useGlisare(!fereastra && !sonerieMare(stare.sonerie) && !prezentare, schimba);
+
+  if (prezentare) {
+    return (
+      <>
+        {children}
+        <ToastAtentie />
+        <ToastCartela />
+        <ReminderEcran />
+        <SonerieEcran />
+        <EcranUrgenta />
+        {fereastra === 'pin' && <Deblocare />}
+        {fereastra === 'sos' && <Sos />}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen">
@@ -98,10 +119,11 @@ function Schelet({ children }: { children: ReactNode }) {
           </div>
         </div>
       )}
-      <main className="sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pb-28 pt-3 sm:px-5 sm:pt-4">
+      <main className={`sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pt-3 sm:px-5 sm:pt-4 ${telefon ? 'pb-44' : 'pb-28'}`}>
         <div key={cale} className={directie > 0 ? 'intra-dreapta' : 'intra-stanga'}>{children}</div>
       </main>
       <Dock />
+      <SosTelefon />
 
       <ToastAtentie />
       <ToastCartela />
@@ -122,10 +144,6 @@ function Schelet({ children }: { children: ReactNode }) {
 }
 
 export default function Aplicatie({ children }: { children: ReactNode }) {
-  // prezentarea proiectului (codul QR de langa logo) e o pagina de sine statatoare, pentru vizitatori:
-  // fara bara de sus, dock, conexiune la casa sau ferestre de alerta; doar tema
-  const cale = usePathname();
-  if (cale.replace(/\/$/, '') === '/prezentare') return <TemaProvider>{children}</TemaProvider>;
   return (
     <TemaProvider>
       <CasaProvider>
