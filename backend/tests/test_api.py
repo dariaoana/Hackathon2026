@@ -79,10 +79,10 @@ class Mediu:
         self.setari = dataclasses.replace(incarca_setari(), **{"camere_simulate": (), "muta_camere": {}, **setari})
         # deblocat = stick-ul cu cheia e în Pi
         self.db = BazaDate(":memory:", chei.seif(deblocat), secret_pin="test")
-        self.ion = self.db.adauga_locatar("Ion", "locatar", pin="1111", categorii=["varstnic"], varsta=78,
+        self.ion = self.db.adauga_locatar("Ion", "locatar", pin="111111", categorii=["varstnic"], varsta=78,
                                           date_medicale={"afectiuni": ["diabet"]})
-        self.maria = self.db.adauga_locatar("Maria", "admin", pin="2222")
-        self.vizitator = self.db.adauga_locatar("Ana", "vizitator", pin="3333")
+        self.maria = self.db.adauga_locatar("Maria", "admin", pin="222222")
+        self.vizitator = self.db.adauga_locatar("Ana", "vizitator", pin="333333")
         self.cititor = CititorFals()
         self.viziune = ViziuneFalsa()
         self.app = creeaza_app(self.setari, db=self.db, cititor=self.cititor, viziune=self.viziune)
@@ -171,7 +171,7 @@ def test_token_afisaj_doar_de_pe_pi(m, c):
 
 
 def test_login_pin(m, c):
-    r = c.post("/auth/pin", json={"pin": "1111"})
+    r = c.post("/auth/pin", json={"pin": "111111"})
     assert r.status_code == 200
     corp = r.json()
     assert corp["utilizator"] == {"id": m.ion, "nume": "Ion", "rol": "locatar"}
@@ -187,9 +187,9 @@ def test_blocare_dupa_5_greseli_apoi_limitare(m):
 
 
 def test_incercari_ramase_si_reset_dupa_succes(c):
-    assert c.post("/auth/pin", json={"pin": "0000"}).json()["incercari_ramase"] == 4
-    assert c.post("/auth/pin", json={"pin": "1111"}).status_code == 200
-    assert c.post("/auth/pin", json={"pin": "0000"}).json()["incercari_ramase"] == 4
+    assert c.post("/auth/pin", json={"pin": "000000"}).json()["incercari_ramase"] == 4
+    assert c.post("/auth/pin", json={"pin": "111111"}).status_code == 200
+    assert c.post("/auth/pin", json={"pin": "000000"}).json()["incercari_ramase"] == 4
 
 
 def test_blocat_chiar_cu_pin_corect(m):
@@ -197,7 +197,7 @@ def test_blocat_chiar_cu_pin_corect(m):
         for i in range(5):
             c.post("/auth/pin", json={"pin": f"900{i}"})
         m.app.state.limiter.reset()
-        r = c.post("/auth/pin", json={"pin": "1111"})
+        r = c.post("/auth/pin", json={"pin": "111111"})
     assert r.status_code == 423 and r.json()["deblocare_in"] > 0
 
 
@@ -233,9 +233,9 @@ def test_token_expirat(m, c):
 def test_roluri(m, c):
     fara = {}
     afisaj = {"Authorization": f"Bearer {token_afisaj(c)}"}
-    viz = m.antet(c, "3333")
-    ion = m.antet(c, "1111")
-    admin = m.antet(c, "2222")
+    viz = m.antet(c, "333333")
+    ion = m.antet(c, "111111")
+    admin = m.antet(c, "222222")
 
     asteptat = {
         ("GET", "/alerte"): (401, 200, 200, 200, 200),
@@ -252,16 +252,16 @@ def test_roluri(m, c):
 
 
 def test_date_medicale_doar_pentru_el_si_admin(m, c):
-    lista = c.get("/locatari", headers=m.antet(c, "1111")).json()
+    lista = c.get("/locatari", headers=m.antet(c, "111111")).json()
     assert "date_medicale" not in str(lista) and {l["nume"] for l in lista} == {"Ion", "Maria", "Ana"}
-    al_lui = c.get(f"/locatari/{m.ion}", headers=m.antet(c, "1111")).json()
+    al_lui = c.get(f"/locatari/{m.ion}", headers=m.antet(c, "111111")).json()
     assert al_lui["date_medicale"] == {"afectiuni": ["diabet"]}
 
 
 def test_refuzurile_ajung_in_jurnal_cu_lant_valid(m, c):
     c.get("/locatari")  # pasul 5 din demo: necunoscutul e refuzat
-    c.get(f"/locatari/{m.maria}", headers=m.antet(c, "1111"))
-    j = c.get("/jurnal-acces", headers=m.antet(c, "2222")).json()
+    c.get(f"/locatari/{m.maria}", headers=m.antet(c, "111111"))
+    j = c.get("/jurnal-acces", headers=m.antet(c, "222222")).json()
     assert j["lant_valid"]
     rezultate = [(i["utilizator"], i["rezultat"]) for i in j["intrari"]]
     assert any(u.startswith("necunoscut") and r == "refuzat (401)" for u, r in rezultate)
@@ -271,23 +271,23 @@ def test_refuzurile_ajung_in_jurnal_cu_lant_valid(m, c):
 # ---------------------------------------------------------------- locatari și fețe
 
 def test_adauga_si_sterge_locatar(m, c):
-    admin = m.antet(c, "2222")
-    r = c.post("/locatari", headers=admin, json={"nume": "Elena", "rol": "locatar", "pin": "4444",
+    admin = m.antet(c, "222222")
+    r = c.post("/locatari", headers=admin, json={"nume": "Elena", "rol": "locatar", "pin": "444444",
                                                  "categorii": ["imobilizat"], "contact_urgenta": {"tel": "1"}})
     assert r.status_code == 201
     lid = r.json()["id"]
-    assert c.post("/locatari", headers=admin, json={"nume": "X", "rol": "locatar", "pin": "4444"}).status_code == 409
+    assert c.post("/locatari", headers=admin, json={"nume": "X", "rol": "locatar", "pin": "444444"}).status_code == 409
     assert c.post("/locatari", headers=admin, json={"nume": "X", "rol": "rege"}).status_code == 422
-    assert c.post("/auth/pin", json={"pin": "4444"}).status_code == 200
+    assert c.post("/auth/pin", json={"pin": "444444"}).status_code == 200
 
     assert c.delete(f"/locatari/{lid}", headers=admin).status_code == 204
     assert m.viziune.sterse == [lid]
     assert c.delete(f"/locatari/{lid}", headers=admin).status_code == 404
-    assert c.post("/auth/pin", json={"pin": "4444"}).status_code == 401
+    assert c.post("/auth/pin", json={"pin": "444444"}).status_code == 401
 
 
 def test_inrolare_fata(m, c):
-    admin = m.antet(c, "2222")
+    admin = m.antet(c, "222222")
     assert c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": False}).status_code == 400
     m.viziune.inrolare = {"embedding": [0.5] * 128, "poze_folosite": 8}
     r = c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": True})
@@ -315,7 +315,7 @@ def test_injectii_dau_4xx_fara_detalii(m, c):
     for cale in ["/camere/'%20OR%201=1--/istoric", "/camere/baie%3BDROP%20TABLE%20citiri/istoric"]:
         r = c.get(cale, headers=afisaj)
         assert r.status_code == 404 and "sqlite" not in r.text.lower()
-    r = c.post("/alerte/1%20OR%201=1/confirma", headers=m.antet(c, "1111"))
+    r = c.post("/alerte/1%20OR%201=1/confirma", headers=m.antet(c, "111111"))
     assert 400 <= r.status_code < 500 and "Traceback" not in r.text
 
 
@@ -333,7 +333,7 @@ def test_gaz_alerta_ajunge_la_display_baza_si_viziune(m, c):
         assert asteapta(lambda: ("bucatarie", "gaz") in m.viziune.alerte)  # clipul de 10 s
         assert asteapta(lambda: any(x.get("gaz") == 650 for x in m.viziune.mesaje_arduino))
 
-        r = c.post(f"/alerte/{alerta['id']}/confirma", headers=m.antet(c, "3333"))
+        r = c.post(f"/alerte/{alerta['id']}/confirma", headers=m.antet(c, "333333"))
         assert r.status_code == 200 and r.json()["confirmata_de"] == "Ana"
         assert asteapta_ws(ws, lambda x: x["tip"] == "alerta_confirmata")["id"] == alerta["id"]
 
@@ -352,7 +352,7 @@ def test_mesaje_de_control_nu_strica_nimic(m, c):
 
 
 def test_comenzi_cu_ack(m, c):
-    ion = m.antet(c, "1111")
+    ion = m.antet(c, "111111")
     assert c.post("/comenzi/releu", headers=ion, json={"releu": 2, "stare": "CLIPESTE"}).status_code == 200
     assert "RELEU:2:CLIPESTE" in m.cititor.comenzi
     assert c.post("/comenzi/releu", headers=ion, json={"releu": 3, "stare": "OFF"}).status_code == 409
@@ -522,10 +522,10 @@ def test_cititorul_se_blocheaza_dupa_5_cartele_gresite(m, c):
 
 
 def test_inrolare_cartela(m, c):
-    admin = m.antet(c, "2222")
+    admin = m.antet(c, "222222")
     m.nucleu.timeout_inrolare_cartela = 0.3
     assert c.post(f"/locatari/{m.ion}/cartela", headers=admin).status_code == 408
-    assert c.post(f"/locatari/{m.ion}/cartela", headers=m.antet(c, "1111")).status_code == 403
+    assert c.post(f"/locatari/{m.ion}/cartela", headers=m.antet(c, "111111")).status_code == 403
     assert c.post("/locatari/999/cartela", headers=admin).status_code == 404
 
     m.nucleu.timeout_inrolare_cartela = 5
@@ -565,8 +565,8 @@ def test_repornirea_facuta_de_arduino_apare_in_jurnal_si_pe_display(m, c):
 
 
 def test_watchdog_oprit_pentru_mentenanta(m, c):
-    admin = m.antet(c, "2222")
-    assert c.post("/sistem/watchdog", headers=m.antet(c, "1111"), json={"activ": False}).status_code == 403
+    admin = m.antet(c, "222222")
+    assert c.post("/sistem/watchdog", headers=m.antet(c, "111111"), json={"activ": False}).status_code == 403
     assert c.post("/sistem/watchdog", headers=admin, json={"activ": False}).status_code == 200
     assert c.post("/sistem/watchdog", headers=admin, json={"activ": True}).status_code == 200
     assert m.cititor.comenzi[-2:] == ["WATCHDOG:OFF", "WATCHDOG:ON"]
@@ -641,8 +641,8 @@ def test_scenariu_demo_pe_camerele_simulate(monkeypatch):
         assert c.post("/api/demo/scenariu", json={"nume": "inexistent"}).status_code == 422
         assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers={"X-Forwarded-For": "100.64.0.7"}).status_code == 401
     with m.client(TELEFON) as c:                                     # de pe telefon: doar adminul
-        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers=m.antet(c, "1111")).status_code == 403
-        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers=m.antet(c, "2222")).status_code == 200
+        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers=m.antet(c, "111111")).status_code == 403
+        assert c.post("/api/demo/scenariu", json={"nume": "gaz"}, headers=m.antet(c, "222222")).status_code == 200
 
 
 def test_scenariu_cadere_duce_locatarul_in_baie_si_il_aduce_inapoi(monkeypatch):
@@ -662,7 +662,7 @@ def test_scenariu_cadere_duce_locatarul_in_baie_si_il_aduce_inapoi(monkeypatch):
 # ---------------------------------------------------------------- forma interfeței (interfata/, /api/...)
 
 def test_prefixul_api_si_raspunsul_la_pin_pentru_interfata(m, c):
-    r = c.post("/api/auth/pin", json={"pin": "1111"}).json()
+    r = c.post("/api/auth/pin", json={"pin": "111111"}).json()
     assert r["token"] and (r["id"], r["nume"], r["rol"]) == (m.ion, "Ion", "locatar")
     assert c.get("/api/health").json()["status"] == "ok"
 
@@ -683,29 +683,29 @@ def test_display_local_fara_token_doar_pe_ws_si_sos(m):
 
 
 def test_comenzi_text_din_interfata(m, c):
-    ion = m.antet(c, "1111")
+    ion = m.antet(c, "111111")
     assert c.post("/api/comenzi", json={"comanda": "RELEU:2:ON"}, headers=ion).status_code == 200
     assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=ion).status_code == 200
     assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
     assert {"RELEU:2:ON", "USA:DESCHIDE", "LUMINA:BAIE:ON"} <= set(m.cititor.comenzi)
     for nepermis in ("RELEU:3:OFF", "WATCHDOG:OFF", "LOG:STERGE", "LUMINA:GARAJ:ON"):
         assert c.post("/api/comenzi", json={"comanda": nepermis}, headers=ion).status_code in (409, 422), nepermis
-    assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "3333")).status_code == 403
+    assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "333333")).status_code == 403
 
 
 def test_remindere_criptate(m, c):
-    ion = m.antet(c, "1111")
+    ion = m.antet(c, "111111")
     lista = [{"id": "a1", "text": "Pastila de tensiune", "ora": "20:00", "pentru": "Ion"}]
     assert c.get("/api/remindere", headers=ion).json() == []
     assert c.post("/api/remindere", json=lista, headers=ion).status_code == 200
     assert c.get("/api/remindere", headers=ion).json() == lista
     brut = m.db._exec("SELECT date FROM remindere").fetchone()["date"]
     assert b"Pastila" not in brut                              # criptat în baza de date
-    assert c.get("/api/remindere", headers=m.antet(c, "3333")).status_code == 403
+    assert c.get("/api/remindere", headers=m.antet(c, "333333")).status_code == 403
 
 
 def test_locatari_in_forma_interfetei(m, c):
-    admin = m.antet(c, "2222")
+    admin = m.antet(c, "222222")
     r = c.post("/api/locatari", json={"nume": "Elena", "rol": "locatar", "categorii": [], "varsta": 80,
                                       "afectiuni": "astm, diabet", "contact": "Dan – 0722", "fata": False},
                headers=admin)
@@ -714,18 +714,18 @@ def test_locatari_in_forma_interfetei(m, c):
     lista = {l["nume"]: l for l in c.get("/api/locatari", headers=admin).json()}
     assert lista["Elena"]["afectiuni"] == "astm, diabet" and lista["Elena"]["contact"] == "Dan – 0722"
     assert lista["Elena"]["fata"] is False
-    al_lui_ion = {l["nume"]: l for l in c.get("/api/locatari", headers=m.antet(c, "1111")).json()}
+    al_lui_ion = {l["nume"]: l for l in c.get("/api/locatari", headers=m.antet(c, "111111")).json()}
     assert al_lui_ion["Ion"]["afectiuni"] == "diabet" and "afectiuni" not in al_lui_ion["Elena"]
     assert c.post(f"/api/locatari/{elena}/sterge", headers=admin).status_code == 204
     assert m.db.locatar(elena) is None
 
 
 def test_jurnal_pentru_interfata_cu_lantul_real(m, c):
-    admin = m.antet(c, "2222")
+    admin = m.antet(c, "222222")
     intrari = c.get("/api/jurnal", headers=admin).json()
     assert intrari and set(intrari[0]) >= {"id", "timp", "cine", "ce", "rezultat", "prev", "hash"}
     assert all(b["prev"] == a["hash"] for a, b in zip(intrari, intrari[1:]))  # ordine cronologică, lanț real
-    assert c.get("/api/jurnal", headers=m.antet(c, "1111")).status_code == 403
+    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 403
 
 
 def test_backendul_serveste_interfata(tmp_path):
@@ -760,7 +760,7 @@ def test_telefonul_nu_primeste_token_de_display_prin_tailscale(c):
 
 def test_telefonul_apasa_butoanele(m):
     with m.client(TELEFON) as c:
-        ion = m.antet(c, "1111")
+        ion = m.antet(c, "111111")
         for comanda in ("LUMINA:BAIE:ON", "USA:DESCHIDE", "RELEU:1:ON"):
             assert c.post("/api/comenzi", json={"comanda": comanda}, headers=ion).status_code == 200
         assert c.post("/api/comenzi/usa", headers=ion).status_code == 200
@@ -771,7 +771,7 @@ def test_telefonul_apasa_butoanele(m):
 
 def test_telefonul_nu_vede_datele_personale(m):
     with m.client(TELEFON) as c:
-        ion, maria = m.antet(c, "1111"), m.antet(c, "2222")
+        ion, maria = m.antet(c, "111111"), m.antet(c, "222222")
         lista = c.get("/api/locatari", headers=maria).json()
         assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista)   # fără afecțiuni, vârstă
         for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/remindere", ion), ("/api/jurnal", maria),
@@ -786,12 +786,12 @@ def test_telefonul_nu_vede_datele_personale(m):
         assert c.post(f"/api/locatari/{m.ion}/sterge", headers=maria).status_code == 403
         assert c.get("/api/remindere", headers=ion).headers["cache-control"] == "no-store"
     with m.client(LOCAL) as c:                         # pe ecranul din casă: totul, ca înainte
-        assert c.get(f"/api/locatari/{m.ion}", headers=m.antet(c, "1111")).json()["date_medicale"]
+        assert c.get(f"/api/locatari/{m.ion}", headers=m.antet(c, "111111")).json()["date_medicale"]
 
 
 def test_websocket_pe_telefon_fara_fete_si_video(m):
     with m.client(TELEFON) as c:
-        with c.websocket_connect(f"/api/ws?token={m.token(c, '1111')}") as ws:
+        with c.websocket_connect(f"/api/ws?token={m.token(c, '111111')}") as ws:
             assert ws.receive_json()["tip"] == "sistem"
             assert ws.receive_json() == {"tip": "securitate", "date_deblocate": True, "stick_gresit": False,
                                            "deblocat_prin": "stick"}
@@ -815,7 +815,7 @@ def test_fara_stick_butoanele_merg_datele_nu():
     m = Mediu(deblocat=False)
     with m.client(LOCAL) as c:
         assert c.get("/api/health").json()["date_deblocate"] is False
-        ion, maria = m.antet(c, "1111"), m.antet(c, "2222")              # PIN-ul merge fără stick
+        ion, maria = m.antet(c, "111111"), m.antet(c, "222222")              # PIN-ul merge fără stick
         assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
         assert c.post("/api/comenzi/usa", headers=ion).status_code == 200
         r = c.get("/api/remindere", headers=ion)
@@ -842,8 +842,8 @@ def test_stick_introdus_deblocheaza_si_anunta_ecranul():
             c.portal.call(m.nucleu.schimbare_stick, Schimbare("introdus"))
             asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == m.ion and x["nume"] == "Ion")
             asteapta_ws(ws, lambda x: x["tip"] == "securitate" and x["date_deblocate"] is True)
-        assert c.get("/api/remindere", headers=m.antet(c, "1111")).status_code == 200
-        intrari = c.get("/api/jurnal-acces", headers=m.antet(c, "2222")).json()["intrari"]
+        assert c.get("/api/remindere", headers=m.antet(c, "111111")).status_code == 200
+        intrari = c.get("/api/jurnal-acces", headers=m.antet(c, "222222")).json()["intrari"]
         assert any(i["actiune"] == "STICK INTRODUS" for i in intrari)
 
 
@@ -860,8 +860,8 @@ def test_token_semnat_dar_fara_cont_nu_e_admin(m, c):
 
 
 def test_token_nu_mai_merge_dupa_stergerea_contului(m, c):
-    maria = m.antet(c, "2222")
-    ana = m.antet(c, "3333")
+    maria = m.antet(c, "222222")
+    ana = m.antet(c, "333333")
     assert c.post("/api/alerte/1/confirma", headers=ana).status_code in (200, 404)
     assert c.post(f"/api/locatari/{m.vizitator}/sterge", headers=maria).status_code == 204
     assert c.post("/api/alerte/1/confirma", headers=ana).status_code == 401
@@ -884,13 +884,27 @@ def test_documentatia_api_doar_pe_ecranul_casei(c):
 
 
 def test_electrovalva_de_gaz_doar_de_pe_ecran(m, c):
-    assert c.post("/api/comenzi", json={"comanda": "RELEU:4:OFF"}, headers=m.antet(c, "1111")).status_code == 200
+    assert c.post("/api/comenzi", json={"comanda": "RELEU:4:OFF"}, headers=m.antet(c, "111111")).status_code == 200
     with m.client(TELEFON) as t:
-        assert t.post("/api/comenzi", json={"comanda": "RELEU:4:OFF"}, headers=m.antet(t, "1111")).status_code == 403
-        assert t.post("/api/comenzi", json={"comanda": "RELEU:1:ON"}, headers=m.antet(t, "1111")).status_code == 200
+        assert t.post("/api/comenzi", json={"comanda": "RELEU:4:OFF"}, headers=m.antet(t, "111111")).status_code == 403
+        assert t.post("/api/comenzi", json={"comanda": "RELEU:1:ON"}, headers=m.antet(t, "111111")).status_code == 200
 
 
 def test_rutele_interne_refuza_cererile_prin_proxy(m, c):
     assert [l["nume"] for l in c.get("/intern/locatari", headers=INTERN).json()] == ["Ion", "Maria", "Ana"]
     assert c.get("/intern/locatari", headers={**INTERN, **PROXY}).status_code == 403
     assert c.post("/intern/viziune", headers={**INTERN, **PROXY}, json={"tip": "sonerie"}).status_code == 403
+
+
+def test_demo_fara_pin_doar_pe_ecranul_pi_ului_si_doar_cand_e_pornit():
+    pornit = Mediu(demo_fara_pin=True)
+    with pornit.client(LOCAL) as c:
+        r = c.post("/api/auth/pin", json={"pin": "0"})
+        assert r.status_code == 200 and r.json()["rol"] == "admin"
+        assert c.get("/api/jurnal", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+        assert c.post("/api/auth/pin", json={"pin": "0"}, headers={"X-Forwarded-For": "1.2.3.4"}).status_code == 401
+    with pornit.client(TELEFON) as c:
+        assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # nu de pe telefon
+    oprit = Mediu()
+    with oprit.client(LOCAL) as c:
+        assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # implicit: oprit

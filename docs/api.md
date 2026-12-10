@@ -94,7 +94,7 @@ Token-ul se trimite pe fiecare cerere: `Authorization: Bearer eyJ...`. Pentru `<
 ```
 
 ### `POST /auth/pin`
-Doar PIN-ul (4–8 cifre), fără nume. PIN-urile sunt unice în casă.
+Doar PIN-ul (**exact 6 cifre**), fără nume. PIN-urile sunt unice în casă. Un PIN de alt format dă 401, ca unul greșit.
 ```json
 {"pin": "1234"}
 // 200
@@ -186,7 +186,7 @@ Ca mai sus, plus `date_medicale` și `contact_urgenta`, decriptate doar pentru a
 
 ### `POST /locatari` admin
 ```json
-{"nume": "Ion", "rol": "locatar", "pin": "1234", "categorii": ["varstnic"], "varsta": 78,
+{"nume": "Ion", "rol": "locatar", "pin": "123456", "categorii": ["varstnic"], "varsta": 78,
  "date_medicale": {"afectiuni": ["diabet"]}, "contact_urgenta": {"nume": "Maria", "telefon": "+40..."}}
 // 201 {"id": 3, ...}   409 PIN deja folosit   422 date invalide
 ```

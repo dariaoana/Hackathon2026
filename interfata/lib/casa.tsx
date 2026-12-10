@@ -96,7 +96,8 @@ interface Context {
   stergeReminder: (id: string) => void;
   // persoane si jurnal
   locatari: Locatar[];
-  adaugaLocatar: (l: Omit<Locatar, 'id'>) => void;
+  /** null = adaugat; altfel mesajul de eroare (ex. PIN deja folosit). */
+  adaugaLocatar: (l: Omit<Locatar, 'id'>) => Promise<string | null>;
   stergeLocatar: (id: number) => void;
   jurnal: IntrareJurnal[];
   // null = lant intact; numar = prima intrare compromisa; undefined = nu s-a putut verifica
@@ -494,11 +495,26 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     amana: (id, minute) => modifica((l) => l.map((r) => (r.id === id ? { ...r, amanatPana: Date.now() + minute * 60_000 } : r))),
     stergeReminder: (id) => modifica((l) => l.filter((r) => r.id !== id)),
     locatari,
-    adaugaLocatar: (l) => {
-      const nou = { ...l, id: Math.max(0, ...locatari.map((x) => x.id)) + 1 };
-      setLocatari((v) => [...v, nou]);
-      if (sim.current) scrieJurnal(`Persoana adaugata: ${l.nume}`);
-      else void cerere('POST', 'locatari', l, sesRef.current?.token);
+    adaugaLocatar: async (l) => {
+      const { pin: _pin, ...fara } = l;   // PIN-ul nu ramane in memoria interfetei
+      if (sim.current) {
+        setLocatari((v) => [...v, { ...fara, id: Math.max(0, ...v.map((x) => x.id)) + 1 }]);
+        scrieJurnal(`Persoana adaugata: ${l.nume}`);
+        return null;
+      }
+      try {
+        const r = await fetch(`${adresaApi()}/locatari`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sesRef.current?.token ?? ''}` },
+          body: JSON.stringify(l),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) return String(d.detail ?? `Eroare ${r.status}`);
+        setLocatari((v) => [...v, { ...fara, id: Number(d.id ?? Math.max(0, ...v.map((x) => x.id)) + 1) }]);
+        return null;
+      } catch {
+        return 'Sistemul nu raspunde.';
+      }
     },
     stergeLocatar: (id) => {
       setLocatari((v) => v.filter((x) => x.id !== id));
