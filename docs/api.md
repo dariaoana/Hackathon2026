@@ -42,7 +42,7 @@ Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca tr
 | `GET /health`, `GET /camere` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | WebSocket, istoric, alerte, avatar, butonul „Cheamă ajutor” | | ✅ | ✅ | ✅ | ✅ |
 | Video de la ușă | | ✅ | | ✅ | ✅ |
-| Confirmă alertă | | | ✅ | ✅ | ✅ |
+| Confirmă alertă („Sunt bine”) | ecranul casei | ecranul casei | ✅ | ✅ | ✅ |
 | Lista locatarilor (fără date medicale), comenzi, clipuri | | | | ✅ | ✅ |
 | Datele medicale ale unui locatar | | | | doar ale lui | ✅ |
 | Jurnalul pentru interfață (`GET /jurnal`) | | | | fără dizabilități | ✅ |
@@ -95,6 +95,9 @@ Token-ul se trimite pe fiecare cerere: `Authorization: Bearer eyJ...`. Pentru `<
 {"token": "eyJ...", "expira_in": 86400, "utilizator": {"id": null, "nume": "Display", "rol": "afisaj"}}
 // 403 dacă cererea nu vine de pe Pi
 ```
+
+### `POST /auth/reinnoieste` doar ecranul casei
+Cu un token de PIN valid → token nou (aceeași formă ca `/auth/pin`). Ecranul din casă rămâne conectat cât e cineva acasă: interfața cere token nou la 10 minute și se deconectează doar după 15 minute fără nicio persoană văzută, fără mișcare și fără atingere. Telefonul → 403 (se blochează după 2 minute). Tokenul display-ului (`afisaj`) → 403.
 
 ### `POST /auth/pin`
 Doar PIN-ul (**exact 6 cifre**), fără nume. PIN-urile sunt unice în casă. Un PIN de alt format dă 401, ca unul greșit.

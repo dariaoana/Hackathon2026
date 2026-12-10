@@ -1014,3 +1014,31 @@ def test_pinul_nu_se_vede_de_pe_telefon_si_nici_cu_datele_blocate():
         m.db.seif.blocheaza()
         assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).status_code == 423
         assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "654321"}, headers=maria).status_code == 423
+
+
+def test_sunt_bine_merge_pe_ecran_fara_pin_dar_nu_de_pe_telefon():
+    m = Mediu()
+    with m.client(LOCAL) as c:
+        m.injecteaza(c, citire("bucatarie", gaz=650, alarma=1))
+        assert asteapta(lambda: m.db.lista_alerte(neconfirmate=True))
+        aid = m.db.lista_alerte(neconfirmate=True)[0]["id"]
+    with m.client(TELEFON) as tel:
+        assert tel.post(f"/api/alerte/{aid}/confirma").status_code == 401
+    with m.client(LOCAL) as c:
+        r = c.post(f"/api/alerte/{aid}/confirma")            # fără token, ca butonul de pe display
+        assert r.status_code == 200 and r.json()["confirmata_de"] == "Display"
+        assert c.post(f"/api/alerte/{aid}/confirma", headers={"Authorization": "Bearer stricat"}).status_code == 401
+
+
+def test_ecranul_isi_reinnoieste_tokenul_telefonul_nu():
+    m = Mediu()
+    with m.client(LOCAL) as c:
+        vechi = m.antet(c, "111111")
+        r = c.post("/api/auth/reinnoieste", headers=vechi)
+        assert r.status_code == 200 and r.json()["nume"] == "Ion" and r.json()["token"]
+        assert c.get("/api/remindere", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+        assert c.post("/api/auth/reinnoieste").status_code == 401
+        afisaj = c.post("/api/auth/dispozitiv").json()["token"]
+        assert c.post("/api/auth/reinnoieste", headers={"Authorization": f"Bearer {afisaj}"}).status_code == 403
+    with m.client(TELEFON) as tel:
+        assert tel.post("/api/auth/reinnoieste", headers=m.antet(tel, "111111")).status_code == 403
