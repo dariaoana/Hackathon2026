@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
-import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
+import { Card, Pill, Titlu, Toggle, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
 interface StareSecuritate {
   date_deblocate: boolean;
@@ -44,7 +44,7 @@ function ParolaNoua({ parola, onGata }: { parola: string; onGata: () => void }) 
 }
 
 export default function Administratie() {
-  const { sesiune, reincarcaDate } = useCasa();
+  const { sesiune, reincarcaDate, modSimplu, seteazaModSimplu } = useCasa();
   const [s, setS] = useState<StareSecuritate | null>(null);
   const [eroare, setEroare] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
@@ -155,6 +155,24 @@ export default function Administratie() {
       {parolaNoua && <ParolaNoua parola={parolaNoua} onGata={() => setParolaNoua(null)} />}
       {mesaj && <p role="status" className="rounded-2xl bg-ok/15 px-4 py-2 text-sm">{mesaj}</p>}
       {eroare && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2 text-sm text-accent">{eroare}</p>}
+
+      <Card className="space-y-3 p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-semibold">Mod simplu (persoane cu dizabilitati)</h2>
+            <p className="mt-1 text-sm text-estompat">
+              Ecranul casei arata doar Acasa, Remindere, Alerte si Dispozitive, cu text si butoane mari.
+              Remindere, &quot;Sunt bine&quot;, lumini si ventilator merg fara PIN; usa si apa cer in continuare PIN.
+              Ca sa iesiti din mod: deblocati cu contul de admin (acest cont vede mereu totul).
+            </p>
+          </div>
+          <Toggle pornit={modSimplu} label="Mod simplu" onClick={async () => {
+            const ok = await seteazaModSimplu(!modSimplu);
+            if (ok) { setEroare(null); setMesaj(!modSimplu ? 'Mod simplu pornit.' : 'Mod simplu oprit.'); }
+            else { setMesaj(null); setEroare('Nu am putut schimba modul. Verificati conexiunea cu backend-ul.'); }
+          }} />
+        </div>
+      </Card>
 
       <Card className="space-y-3 p-5">
         <h2 className="font-semibold">Starea datelor</h2>

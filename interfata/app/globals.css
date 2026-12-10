@@ -196,3 +196,7 @@ html.kiosk { overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Modul simplu (persoane cu dizabilitati): tot textul in rem creste, butoanele devin mai mari */
+html.mod-simplu { font-size: 125%; }
+html.mod-simplu button, html.mod-simplu a { min-height: 3.25rem; }

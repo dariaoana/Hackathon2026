@@ -66,6 +66,11 @@ interface Context {
   panaTest: boolean;
   acum: number;
   sesiune: Sesiune | null;
+  /** Modul simplu e pornit de aparatinator (setare a casei, pastrata pe backend). */
+  modSimplu: boolean;
+  /** Interfata simpla se vede efectiv: modul e pornit si nu e un admin conectat (adminul vede tot). */
+  simplu: boolean;
+  seteazaModSimplu: (activ: boolean) => Promise<boolean>;
   fereastra: Fereastra;
   deschide: (f: Fereastra) => void;
   deblocheaza: (pin: string) => Promise<RezultatPin>;
@@ -167,6 +172,8 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const tokenWs = peEcranulCasei() ? null : sesiune?.token ?? null;
   const [fereastra, deschide] = useState<Fereastra>(null);
   const [simulat, setSimulat] = useState(SIMULATOR);
+  const [modSimplu, setModSimplu] = useState(false);   // live: citit de la backend; simulator: ?simplu in adresa
+  const simplu = modSimplu && sesiune?.rol !== 'admin';
   const [remindere, setRemindere] = useState<Reminder[]>(() => (SIMULATOR ? remindereDemo() : []));
   const [locatari, setLocatari] = useState<Locatar[]>(() => (SIMULATOR ? LOCATARI_DEMO : []));
   const [jurnal, setJurnal] = useState<IntrareJurnal[]>([]);
@@ -225,8 +232,23 @@ export function CasaProvider({ children }: { children: ReactNode }) {
 
   // ?simulator in adresa: demo chiar si pe build-ul pentru Pi
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has('simulator')) setSimulat(true);
+    const p = new URLSearchParams(window.location.search);
+    if (p.has('simulator')) setSimulat(true);
+    if (p.has('simplu')) setModSimplu(true);   // doar pentru dezvoltare / simulator
   }, []);
+
+  // live: modul simplu e setarea casei (o schimba aparatinatorul); ecranul o reciteste des
+  useEffect(() => {
+    if (simulat) return;
+    let oprit = false;
+    const citeste = async () => {
+      const r = await cerere('GET', 'setari/mod', undefined, sesRef.current?.token);
+      if (!oprit && r && typeof r.mod_simplu === 'boolean') setModSimplu(r.mod_simplu);
+    };
+    void citeste();
+    const t = setInterval(citeste, 15_000);
+    return () => { oprit = true; clearInterval(t); };
+  }, [simulat, sesiune]);
 
   useEffect(() => {
     const t = setInterval(() => setAcum(Date.now()), 1000);
@@ -294,11 +316,19 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   // live: dupa deblocare luam remindere, persoane si jurnal de la backend
   const [reincarcari, setReincarcari] = useState(0);
   useEffect(() => {
-    if (!live || !sesiune?.token) return;
-    void cerere('GET', 'remindere', undefined, sesiune.token).then((r) => Array.isArray(r) && setRemindere(r));
-    void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
-    if (sesiune.rol === 'admin') void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
-  }, [live, sesiune, reincarcari]);
+    if (!live) return;
+    // modul simplu: ecranul casei vede remindere fara PIN (backend-ul le da doar lui)
+    const faraPin = simplu && peEcranulCasei();
+    if (!sesiune?.token && !faraPin) return;
+    const incarcaRemindere = () => cerere('GET', 'remindere', undefined, sesiune?.token).then((r) => Array.isArray(r) && setRemindere(r));
+    void incarcaRemindere();
+    const t = faraPin ? setInterval(incarcaRemindere, 30_000) : undefined;
+    if (sesiune?.token) {
+      void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r));
+      if (sesiune.rol === 'admin') void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
+    }
+    return () => clearInterval(t);
+  }, [live, sesiune, reincarcari, simplu]);
 
   // blocare automata dupa 2 minute fara atingere
   useEffect(() => {
@@ -392,7 +422,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, panaTest: panaDemo, acum, sesiune, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -401,6 +431,12 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       return r.lant_valid ? null : Number(r.prima_intrare_compromisa);
     },
     blocheaza: () => setSesiune(null),
+    seteazaModSimplu: async (activ) => {
+      if (sim.current) { setModSimplu(activ); return true; }
+      const r = await cerere('POST', 'setari/mod', { mod_simplu: activ }, sesRef.current?.token);
+      if (r && typeof r.mod_simplu === 'boolean') { setModSimplu(r.mod_simplu); return true; }
+      return false;
+    },
     scenariu: (s) => {
       if (s === 'reminder') {
         const d = new Date();
@@ -499,7 +535,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
-  }), [stare, panaDemo, acum, sesiune, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
+  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }
