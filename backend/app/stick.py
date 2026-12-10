@@ -36,6 +36,10 @@ class PazaStick:
         self._citeste_serie = citeste_serie
         self._fisier: Path | None = None       # fișierul cu care e deblocat seiful
         self._refuzat: tuple | None = None     # (cale, mtime) deja refuzat: nu-l încercăm la fiecare pas
+        # Cheia cu care era deschis seiful când adminul a apăsat „Blochează”. Dacă rămâne la locul ei
+        # (cheie pe cardul SD, stick lăsat mereu în Pi) nu redeschide singură datele: abia după ce e
+        # scoasă și pusă la loc sau după „Redeschide cu cheia” (redeschide).
+        self._tinut_blocat: Path | None = None
         self._recuperare_pana: float | None = None
         self._ceas = time.monotonic
 
@@ -53,10 +57,22 @@ class PazaStick:
         return max(0, int(self._recuperare_pana - self._ceas()))
 
     def blocheaza(self) -> Schimbare:
-        """Butonul „Blochează acum” din Administrație. Un stick bun, dacă e introdus, deblochează la loc."""
+        """Butonul „Blochează acum” din Administrație. Datele rămân blocate chiar dacă cheia stă în Pi:
+        se deschid la loc doar cu un stick (re)introdus sau cu `redeschide`."""
+        tinut = self._fisier if self._fisier is not None else next(iter(self._gaseste()), None)
         self.seif.blocheaza()
         self._fisier, self._recuperare_pana, self._refuzat = None, None, None
+        self._tinut_blocat = tinut
         return Schimbare("blocat")
+
+    @property
+    def tinut_blocat(self) -> bool:
+        return self._tinut_blocat is not None
+
+    def redeschide(self) -> Schimbare | None:
+        """„Redeschide cu cheia”: după o blocare manuală, cheia care a rămas în Pi deschide iar datele."""
+        self._tinut_blocat = None
+        return self.verifica()
 
     def _gaseste(self) -> list[Path]:
         gasite: list[Path] = []
@@ -85,8 +101,13 @@ class PazaStick:
             log.warning("Stick-ul cu cheia a fost scos: datele sunt blocate")
             return Schimbare("scos")
 
+        if self._tinut_blocat is not None and self._tinut_blocat not in gasite:
+            self._tinut_blocat = None  # cheia a fost scoasă: la reintroducere deschide normal
+
         motiv = ""
         for cale in gasite:
+            if cale == self._tinut_blocat:
+                continue
             try:
                 semn = (cale, cale.stat().st_mtime)
             except OSError:

@@ -111,6 +111,11 @@ CREATE TABLE IF NOT EXISTS remindere (
     date  BLOB NOT NULL                            -- CRIPTAT: lista de remindere a interfeței (medicamente!)
 );
 
+CREATE TABLE IF NOT EXISTS model_rutina (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- un singur model, al casei
+    date  BLOB NOT NULL                            -- CRIPTAT: rutina casei + pragurile învățate (când e cineva acasă)
+);
+
 CREATE TABLE IF NOT EXISTS chei_date (
     id        BLOB PRIMARY KEY,                    -- id-ul din fiecare valoare criptată
     invelita  BLOB NOT NULL,                       -- cheia de date, criptată cu cheia publică a casei
@@ -139,6 +144,25 @@ DE_MIGRAT = (
     ("evenimente_curent", "jurnal_arduino", "json"),
     ("remindere", "date", "fernet"),
 )
+
+
+class _Rezultat:
+    """Rezultatul lui BazaDate._exec, deja citit: fetchone / fetchall / iterare, rowcount, lastrowid."""
+    __slots__ = ("_randuri", "rowcount", "lastrowid")
+
+    def __init__(self, cursor: sqlite3.Cursor):
+        self._randuri = cursor.fetchall() if cursor.description else []
+        self.rowcount = cursor.rowcount
+        self.lastrowid = cursor.lastrowid
+
+    def fetchone(self):
+        return self._randuri[0] if self._randuri else None
+
+    def fetchall(self) -> list:
+        return list(self._randuri)
+
+    def __iter__(self):
+        return iter(self._randuri)
 
 
 class EroareDate(ValueError):
@@ -175,9 +199,12 @@ class BazaDate:
         with self._lacat:
             self._con.close()
 
-    def _exec(self, sql: str, params=()) -> sqlite3.Cursor:
+    def _exec(self, sql: str, params=()) -> "_Rezultat":
+        """Execută și citește rândurile TOT sub lacăt. Conexiunea e una singură pentru toate firele
+        (rutele sincrone rulează în fire separate): un cursor citit după eliberarea lacătului putea
+        fi golit de cererea altui fir -> „niciun rând” (ex. rolul contului -> 401 fals)."""
         with self._lacat:
-            return self._con.execute(sql, params)
+            return _Rezultat(self._con.execute(sql, params))
 
     def _tranzactie(self):
         """with self._tranzactie(): ... -> totul sau nimic."""
@@ -629,6 +656,37 @@ class BazaDate:
     def salveaza_remindere(self, lista: list) -> None:
         self._exec("INSERT INTO remindere (id, date) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date",
                    (self._c(lista, "remindere.date"),))
+
+    # ------------------------------------------------------------ modelul învățat (algoritm)
+
+    def model_rutina(self) -> dict | None:
+        """Rutina casei și pragurile învățate. None: nu există încă sau datele sunt blocate."""
+        if not self.deblocat:
+            return None
+        r = self._exec("SELECT date FROM model_rutina WHERE id = 1").fetchone()
+        model = self._d(r["date"], "model_rutina.date") if r else None
+        return model if isinstance(model, dict) else None
+
+    def salveaza_model_rutina(self, model: dict) -> None:
+        """Merge și fără stick: se criptează cu cheia publică (scripts/model_rutina.py)."""
+        self._exec("INSERT INTO model_rutina (id, date) VALUES (1, ?) "
+                   "ON CONFLICT(id) DO UPDATE SET date = excluded.date",
+                   (self._c(model, "model_rutina.date"),))
+
+    def schimba_rol(self, locatar_id: int, rol: str) -> None:
+        """scripts/schimba_rol.py. Casa nu rămâne niciodată fără administrator."""
+        if rol not in ("admin", "locatar", "vizitator"):
+            raise EroareDate("Rol necunoscut")
+        with self._tranzactie() as con:
+            r = con.execute("SELECT rol FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
+            if r is None:
+                raise EroareDate("Locatar inexistent")
+            if r["rol"] == "admin" and rol != "admin":
+                ramasi = con.execute("SELECT COUNT(*) FROM locatari WHERE rol = 'admin' AND id != ?",
+                                     (locatar_id,)).fetchone()[0]
+                if ramasi == 0:
+                    raise EroareDate("E ultimul administrator: faceți întâi alt cont admin")
+            con.execute("UPDATE locatari SET rol = ? WHERE id = ?", (rol, locatar_id))
 
     def verifica_jurnal(self) -> tuple[bool, int | None]:
         """(True, None) dacă lanțul e intact, altfel (False, id-ul primei intrări compromise).

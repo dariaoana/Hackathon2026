@@ -81,6 +81,16 @@ def pentru_telefon(mesaj: dict) -> dict | None:
     return dict(mesaj) if campuri is None else {k: mesaj[k] for k in campuri if k in mesaj}
 
 
+SALVARE_MODEL_S = 600   # modelul rutinei se salvează la 10 minute (și la oprire)
+
+
+def greutate_model(model: dict) -> int:
+    """Câte observații are un model: ore de rutină văzute + durate învățate."""
+    rutina = model.get("rutina") or {}
+    adaptiv = model.get("adaptiv") or {}
+    return int(sum(rutina.get("observatii") or [])) + sum(len(v) for v in adaptiv.values() if isinstance(v, list))
+
+
 def creeaza_motor(db: BazaDate):
     from algoritm import Config, MotorReguli
 
@@ -106,6 +116,7 @@ class Nucleu:
         self.paza = paza if paza is not None else PazaStick(db.seif, setari.secret_pi, setari.stick_cauta)
         self.ultima_schimbare_stick: Schimbare | None = self.paza.verifica()
         self.motor = motor if motor is not None else creeaza_motor(db)
+        self.incarca_model()
 
         self.clienti_ws: dict = {}  # WebSocket -> ClientWS
         self.ultimele: dict[str, dict] = {}  # camera -> ultimul mesaj (+ "timp")
@@ -156,6 +167,10 @@ class Nucleu:
         notifica("READY=1")
 
     async def opreste(self) -> None:
+        try:
+            self.salveaza_model()   # ce s-a învățat de la ultima salvare (oprire normală / pană)
+        except Exception:
+            log.exception("Nu am salvat modelul rutinei")
         self.cititor.opreste()
         for s in [*self._sarcini, *self._fundal]:
             s.cancel()
@@ -196,6 +211,8 @@ class Nucleu:
             try:
                 await self.distribuie(self.motor.tick())
                 self._inchide_ws_expirate()
+                if secunde % SALVARE_MODEL_S == 0:
+                    await asyncio.to_thread(self.salveaza_model)
                 if secunde % 3600 == 0:
                     self.db.curata_citiri_vechi()
             except Exception:
@@ -223,6 +240,8 @@ class Nucleu:
                     "cheie_noua": "cheie nouă pentru casă: stick-urile și parola vechi nu mai merg"}[schimbare.eveniment]
         actiune = "CHEIE NOUA" if schimbare.eveniment == "cheie_noua" else f"STICK {schimbare.eveniment.upper()}"
         self.db.adauga_jurnal("cheie fizică", actiune, rezultat)
+        if schimbare.eveniment in ("introdus", "recuperare"):
+            self.incarca_model()
         if schimbare.eveniment not in ("gresit", "cheie_noua"):
             # numele și profilurile de risc apar (sau dispar) din motor și de pe ecran;
             # fețele ajung din nou la viziune (sau sunt șterse din memoria ei)
@@ -709,6 +728,35 @@ class Nucleu:
         self.db.adauga_jurnal("sistem", f"ESCALADARE alerta #{m.get('alerta_id')}", "trimisă")
 
     # ------------------------------------------------------------ persoane
+
+    # ------------------------------------------------------------ modelul învățat (rutina, praguri)
+
+    def incarca_model(self) -> None:
+        """Rutina casei și pragurile învățate, din baza de date (criptate: doar cu datele deblocate)."""
+        if not hasattr(self.motor, "importa_model"):
+            return
+        try:
+            model = self.db.model_rutina()
+        except Exception:
+            log.exception("Nu am putut citi modelul rutinei")
+            return
+        if model:
+            self.motor.importa_model(model)
+            log.info("Modelul rutinei încărcat (%d observații)", greutate_model(model))
+
+    def salveaza_model(self) -> bool:
+        """Salvează ce a învățat motorul. Nu suprascrie un model mai bogat din baza de date
+        (ex. unul pregătit cu scripts/model_rutina.py cât backend-ul rula cu modelul gol)."""
+        if not self.db.deblocat or not hasattr(self.motor, "exporta_model"):
+            return False
+        model = self.motor.exporta_model()
+        salvat = self.db.model_rutina()
+        if salvat is not None and greutate_model(model) < greutate_model(salvat):
+            return False
+        if salvat == model or greutate_model(model) == 0:
+            return False
+        self.db.salveaza_model_rutina(model)
+        return True
 
     def reincarca_locatari(self) -> None:
         self._nume = {l["id"]: l["nume"] for l in self.db.lista_locatari()}

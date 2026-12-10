@@ -45,7 +45,10 @@ Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca tr
 | Confirmă alertă | | | ✅ | ✅ | ✅ |
 | Lista locatarilor (fără date medicale), comenzi, clipuri | | | | ✅ | ✅ |
 | Datele medicale ale unui locatar | | | | doar ale lui | ✅ |
-| Adăugare/ștergere locatari, înrolare față și cartelă, jurnal, diagnostic, modul camerei, watchdog | | | | | ✅ |
+| Jurnalul pentru interfață (`GET /jurnal`) | | | | fără dizabilități | ✅ |
+| Adăugare/ștergere locatari, înrolare față și cartelă, `/jurnal-acces`, diagnostic, modul camerei, watchdog, Administrație | | | | | ✅ |
+
+**Acces redus (locatar cu dizabilități).** Un locatar cu cel puțin o categorie din `imobilizat`, `mobilitate_redusa`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat` nu are paginile Jurnal și Persoane: `GET /jurnal` → 403, iar `GET /locatari` îi dă ceilalți doar cu `id`, `nume`, `rol`, `camera` (planul casei; el însuși apare complet). Vârstnic, copil și bolile cronice nu reduc accesul. Categoriile sunt criptate: cu datele blocate accesul locatarului rămâne redus. Răspunsul la conectare are `acces_redus: true|false`, ca interfața să ascundă taburile.
 
 Datele medicale cer PIN chiar și pe display. E pasul 5 din demo: necunoscutul e refuzat, iar încercarea apare în jurnal.
 
@@ -99,7 +102,7 @@ Doar PIN-ul (**exact 6 cifre**), fără nume. PIN-urile sunt unice în casă. Un
 {"pin": "1234"}
 // 200
 {"token": "eyJ...", "expira_in": 900, "utilizator": {"id": 1, "nume": "Ion", "rol": "locatar"},
- "id": 1, "nume": "Ion", "rol": "locatar"}   // id/nume/rol și la primul nivel (forma interfeței)
+ "id": 1, "nume": "Ion", "rol": "locatar", "acces_redus": false}   // id/nume/rol și la primul nivel (forma interfeței)
 // 401
 {"detail": "PIN greșit", "incercari_ramase": 3}
 // 423: blocat după 5 greșeli (chiar și cu PIN-ul corect)
@@ -179,7 +182,7 @@ Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat (pe displa
   "afectiuni": "diabet", "contact": "Maria – 0722 000 000"}]
 ```
 `fata` = `are_fata` (forma interfeței). `afectiuni` și `contact` (text, decriptate) apar **doar** pe rândul celui logat; adminul le vede la toți. Accesul se scrie în jurnal.
-Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`.
+Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat`, `hipertensiune`.
 
 ### `GET /locatari/{id}` locatarul însuși sau admin
 Ca mai sus, plus `date_medicale` și `contact_urgenta`, decriptate doar pentru acest răspuns. 403 pentru oricine altcineva (se scrie în jurnal).
@@ -241,7 +244,7 @@ Fără corp. Deschide ușa 5 s. Aceleași coduri ca mai sus (`fara_usa` dacă nu
 ```
 `lant_valid: false` → cineva a modificat jurnalul. Afișează-l mare și roșu: e punctul de demo pentru juriu.
 
-### `GET /jurnal?limita=200` admin
+### `GET /jurnal?limita=200` admin, locatar fără acces redus
 Forma interfeței, în ordine cronologică: `[{"id", "timp" (ms), "cine", "ce", "rezultat": "permis"|"refuzat", "detaliu", "prev", "hash"}]`. `prev`/`hash` sunt ale lanțului real. Integritatea se verifică **cu backend-ul** (`GET /jurnal-acces` → `lant_valid`), nu în pagină: hash-urile nu se recalculează pentru afișare.
 
 ### `POST /comenzi` locatar+
@@ -261,9 +264,10 @@ Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stic
 
 | Rută | Corp | Răspuns |
 |---|---|---|
-| `GET /admin/securitate` | - | `{"date_deblocate", "deblocat_prin": "stick"\|"recuperare"\|null, "recuperare_expira_in": sec\|null, "are_recuperare", "recuperare_blocata_in": sec, "stickuri": [{"folder", "are_cheie"}]}` |
+| `GET /admin/securitate` | - | `{"date_deblocate", "deblocat_prin": "stick"\|"recuperare"\|null, "recuperare_expira_in": sec\|null, "are_recuperare", "recuperare_blocata_in": sec, "blocat_manual", "stickuri": [{"folder", "are_cheie"}]}` |
 | `POST /admin/recuperare/deblocheaza` | `{"parola": "K7QM2-XRT9P-LDW4H-Z6NVB"}` (litere mici și fără cratime merg) | 200 `{"ok", "date_deblocate", "deblocat_prin": "recuperare", "expira_in": 1800}`; 401 `{"detail", "incercari_ramase"}`; 429 `{"detail", "deblocare_in"}` după 5 greșeli (15 min); 409 fără parolă de recuperare |
-| `POST /admin/blocheaza` | - | `{"ok", "date_deblocate"}`; un stick bun, dacă e introdus, deblochează din nou în 2 s |
+| `POST /admin/blocheaza` | - | `{"ok", "date_deblocate"}`; datele rămân blocate chiar dacă cheia stă mereu în Pi (card SD / stick lăsat acolo): se redeschid cu `/admin/redeschide`, cu stick-ul scos și pus la loc sau cu parola de recuperare (`blocat_manual: true` până atunci) |
+| `POST /admin/redeschide` | - | `{"ok", "date_deblocate": true}`; 409 dacă nu e nicio cheie bună în Pi |
 | `POST /admin/recuperare/noua` | - | `{"parola"}` (se afișează o singură dată); 423 fără date deschise |
 | `POST /admin/cheie/noua` | `{"confirmare": "CHEIE NOUA"}` | `{"parola", "date_deblocate", "deblocat_prin"}`; 400 fără confirmare; 423 fără date deschise |
 | `POST /admin/stick/scrie` | `{"folder": "<unul din stickuri[].folder>"}` | `{"ok", "folder", "legat_de_serie"}`; 404 stick nemontat; 409 fără serie USB; 423 fără date deschise |

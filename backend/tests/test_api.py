@@ -258,6 +258,26 @@ def test_date_medicale_doar_pentru_el_si_admin(m, c):
     assert al_lui["date_medicale"] == {"afectiuni": ["diabet"]}
 
 
+def test_locatarul_cu_dizabilitati_nu_vede_jurnalul_si_persoanele(m, c):
+    george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["scaun_rotile", "deficiente_auz"])
+    r = c.post("/api/auth/pin", json={"pin": "444444"}).json()
+    assert r["acces_redus"] is True
+    assert c.post("/api/auth/pin", json={"pin": "111111"}).json()["acces_redus"] is False   # vârstnic: acces normal
+    assert c.post("/api/auth/pin", json={"pin": "222222"}).json()["acces_redus"] is False
+
+    george_h = {"Authorization": f"Bearer {r['token']}"}
+    assert c.get("/jurnal", headers=george_h).status_code == 403
+    assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 200      # locatarul obișnuit vede jurnalul
+    lista = c.get("/locatari", headers=george_h).json()
+    altii = [l for l in lista if l["id"] != george]
+    assert all(set(l) == {"id", "nume", "rol", "camera"} for l in altii)        # doar planul casei
+    assert next(l for l in lista if l["id"] == george)["categorii"] == ["scaun_rotile", "deficiente_auz"]
+
+    # datele blocate: categoriile nu se pot citi, deci accesul rămâne redus
+    m.db.seif.blocheaza()
+    assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 403
+
+
 def test_refuzurile_ajung_in_jurnal_cu_lant_valid(m, c):
     c.get("/locatari")  # pasul 5 din demo: necunoscutul e refuzat
     c.get(f"/locatari/{m.maria}", headers=m.antet(c, "111111"))
@@ -750,7 +770,8 @@ def test_jurnal_pentru_interfata_cu_lantul_real(m, c):
     intrari = c.get("/api/jurnal", headers=admin).json()
     assert intrari and set(intrari[0]) >= {"id", "timp", "cine", "ce", "rezultat", "prev", "hash"}
     assert all(b["prev"] == a["hash"] for a, b in zip(intrari, intrari[1:]))  # ordine cronologică, lanț real
-    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 403
+    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 200   # locatar fără dizabilități
+    assert c.get("/api/jurnal", headers=m.antet(c, "333333")).status_code == 403   # vizitator
 
 
 def test_backendul_serveste_interfata(tmp_path):
@@ -941,3 +962,25 @@ def test_pana_simulata_trimite_comanda_placii(m, c):
         r = c.post("/demo/scenariu", json={"nume": nume})
         assert r.status_code in (200, 409)
         assert cmd in m.cititor.comenzi
+
+
+def test_modelul_rutinei_se_incarca_la_pornire_si_nu_e_suprascris_de_unul_mai_sarac():
+    from app.nucleu import greutate_model
+
+    m0 = Mediu()
+    pid = m0.ion
+    model = {"rutina": {"p_camera": {}, "p_casa": [0.95] * 24, "observatii": [21] * 24},
+             "adaptiv": {f"{pid}|baie|zi": [390.0] * 30}}
+    m0.db.salveaza_model_rutina(model)
+    # backend nou pe aceeași bază: pornește cu modelul gata învățat
+    app2 = creeaza_app(m0.setari, db=m0.db, cititor=CititorFals(), viziune=ViziuneFalsa())
+    n2 = app2.state.nucleu
+    assert n2.motor.exporta_model()["rutina"]["observatii"] == [21] * 24
+    assert n2.motor.praguri_invatate()[pid]["baie_zi"]["activ"] is True
+
+    # un motor cu mai puține observații (pornit înainte de script) nu șterge modelul bogat
+    assert m0.nucleu.salveaza_model() is False
+    assert greutate_model(m0.db.model_rutina()) == greutate_model(model)
+    # cel încărcat învață mai departe și se salvează
+    n2.motor.adaptiv.inregistreaza(pid, "baie", "zi", 400.0)
+    assert n2.salveaza_model() is True

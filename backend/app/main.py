@@ -224,6 +224,12 @@ RECUPERARE_BLOCARE_S = 15 * 60
 
 # ---------------------------------------------------------------- aplicația
 
+# Categoriile care înseamnă dizabilitate (algoritm/profiluri.py CATEGORII): contul are acces redus
+# în interfață, fără Jurnal și Persoane. Vârstnic, copil sau bolile cronice nu reduc accesul.
+DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
+                          "orb", "scaun_rotile", "amputat"})
+
+
 def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, cititor=None,
                 motor=None, viziune=None) -> FastAPI:
     setari = setari or incarca_setari()
@@ -353,12 +359,23 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raise HTTPException(status_code=404, detail="Cameră inexistentă")
         return camera
 
+    def acces_redus(u: Utilizator) -> bool:
+        """Locatar cu dizabilități (DIZABILITATI): fără Jurnal și fără Persoane. Categoriile sunt
+        criptate: cu datele blocate nu se știu, deci accesul rămâne redus până la deblocare."""
+        if u.rol != "locatar":
+            return False
+        if u.id is None or not db.deblocat:
+            return True
+        gasit = db.locatar(u.id)
+        return gasit is None or bool(DIZABILITATI.intersection(gasit.get("categorii") or []))
+
     def raspuns_token(utilizator: Utilizator) -> dict:
         token, durata = tokenuri.creeaza(utilizator)
         # id/nume/rol și la primul nivel: forma pe care o citește interfața
         return {"token": token, "expira_in": durata,
                 "utilizator": {"id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol},
-                "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol}
+                "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol,
+                "acces_redus": acces_redus(utilizator)}
 
     def afisaj_sau_display_local(request: Request) -> Utilizator:
         """Ca `afisaj`, dar display-ul de pe Pi merge și fără token (butonul SOS, fără PIN)."""
@@ -525,6 +542,12 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             # telefonul: doar cine e acasă și unde (starea casei), fără profil, vârstă sau date medicale
             jurnal(request, u, "permis (telefon: doar nume și cameră)")
             return [{"id": l["id"], "nume": l["nume"], "rol": l["rol"], "camera": pozitii.get(l["id"])}
+                    for l in db.lista_locatari()]
+        if acces_redus(u):
+            # fără pagina Persoane: ceilalți apar doar cu nume și cameră (planul casei), el însuși complet
+            jurnal(request, u, "permis (acces redus: doar nume și cameră)")
+            return [{**l, "camera": pozitii.get(l["id"]), "fata": l["are_fata"]} if l["id"] == u.id
+                    else {"id": l["id"], "nume": l["nume"], "rol": l["rol"], "camera": pozitii.get(l["id"])}
                     for l in db.lista_locatari()]
         rezultat = []
         for l in db.lista_locatari():
@@ -701,6 +724,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             "recuperare_expira_in": nucleu.paza.recuperare_ramas_s,
             "are_recuperare": db.are_recuperare,
             "recuperare_blocata_in": blocare_recuperare.ramas_blocat("casa"),
+            "blocat_manual": nucleu.paza.tinut_blocat,   # blocat din buton, cu cheia încă în Pi
             "stickuri": [{"folder": str(f), "are_cheie": (f / NUME_FISIER_STICK).is_file()} for f in foldere_stick()],
         }
 
@@ -742,6 +766,18 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, "permis", "BLOCHEAZA DATELE")
         await nucleu.schimbare_stick(nucleu.paza.blocheaza())
         return {"ok": True, "date_deblocate": db.deblocat}
+
+    @app.post("/admin/redeschide", dependencies=ECRAN)
+    async def admin_redeschide(request: Request, u: Utilizator = admin):
+        """După „Blochează”: cheia rămasă în Pi (card SD / stick lăsat mereu) deschide iar datele."""
+        schimbare = await asyncio.to_thread(nucleu.paza.redeschide)
+        if schimbare is not None:
+            await nucleu.schimbare_stick(schimbare)
+        if not db.deblocat:
+            jurnal(request, u, "refuzat (nicio cheie bună)", "REDESCHIDE DATELE")
+            raise HTTPException(status_code=409, detail="Nu am găsit o cheie bună a casei")
+        jurnal(request, u, "permis", "REDESCHIDE DATELE")
+        return {"ok": True, "date_deblocate": True}
 
     @app.post("/admin/recuperare/noua", dependencies=ECRAN_STICK)
     async def admin_parola_noua(request: Request, u: Utilizator = admin):
@@ -788,9 +824,12 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return {"lant_valid": valid, "prima_intrare_compromisa": compromis, "intrari": db.jurnal(limita)}
 
     @app.get("/jurnal", dependencies=ECRAN)
-    def jurnal_interfata(limita: int = Query(200, ge=1, le=1000), _u: Utilizator = admin):
-        """Forma interfeței. Integritatea o verifică backend-ul (GET /jurnal-acces -> lant_valid):
+    def jurnal_interfata(request: Request, limita: int = Query(200, ge=1, le=1000), u: Utilizator = locatar):
+        """Adminul și locatarul fără dizabilități (acces_redus). Forma interfeței. Integritatea o verifică backend-ul (GET /jurnal-acces -> lant_valid):
         hash-urile sunt ale lanțului real, nu se recalculează pentru afișare."""
+        if acces_redus(u):
+            jurnal(request, u, "refuzat (acces redus)")
+            raise interzis("Jurnalul nu e disponibil pentru acest cont")
         return [{"id": i["id"], "timp": int(i["timp"] * 1000), "cine": i["utilizator"], "ce": i["actiune"],
                  "rezultat": "permis" if str(i["rezultat"]).startswith("permis") else "refuzat",
                  "detaliu": i["rezultat"], "prev": i["hash_anterior"], "hash": i["hash"]}
