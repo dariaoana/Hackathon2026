@@ -9,6 +9,7 @@ import ChatMesaje from '@/components/ChatMesaje';
 import Blocat from '@/components/Blocat';
 import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Ecran } from '@/components/Ecran';
+import AjutorPraguri from '@/components/AjutorPraguri';
 import { Card, Pill, Titlu, Toggle, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
 /** "Amprenta pe telefon": ecranul casei arata un cod QR (5 minute, de unica folosinta).
@@ -613,7 +614,7 @@ export default function Persoane() {
   return (
     <div className="aparitie space-y-4">
       <Titlu eticheta="Persoane" titlu={`${Object.values(stare.persoane).filter((p) => p.camera).length} acasa din ${locatari.length}`}
-        dreapta={<div className="flex items-center gap-2"><ChatMesaje />{sesiune.rol === 'admin' && !adauga && <button type="button" className={btnPrimar} onClick={() => setAdauga(true)}>Adauga persoana</button>}</div>} />
+        dreapta={<div className="flex items-center gap-2"><AjutorPraguri /><ChatMesaje />{sesiune.rol === 'admin' && !adauga && <button type="button" className={btnPrimar} onClick={() => setAdauga(true)}>Adauga persoana</button>}</div>} />
       {adauga && <Adauga onGata={() => setAdauga(false)} />}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {locatari.map((l) => <CardPersoana key={l.id} l={l} />)}
