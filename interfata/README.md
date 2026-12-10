@@ -110,6 +110,12 @@ urgentele, soneria si reminderele apar si peste ea. Pe ecranul casei, langa el e
 pagina (adresa Tailscale, `/acces/adresa`; atingere = se mareste), ca vizitatorii sa o deschida pe telefon.
 Pe telefon codul QR nu apare; in modul simplu nici pe ecran.
 
+**Notificari pe telefon:** Setari -> „Notificari pe telefon” (doar pe telefon, cu PIN de locatar /
+admin). Live: Web Push de la Pi (`public/sw.js`, `lib/notificari.ts`; vezi `docs/api.md`). In simulator le
+face chiar pagina, cand Dome nu e in fata (alta fila / alta aplicatie): alerte de urgenta si atentie,
+mesaje pe chat, remindere la ora lor. Merg doar pe https sau localhost; pe iPhone doar din aplicatia
+adaugata pe ecranul principal (`public/manifest.json`).
+
 **SOS:** butonul rosu de deasupra dock-ului, in dreapta jos, pe orice pagina, pe telefon si pe ecranul casei.
 
 **Luminile** au o pauza de 3 s intre doua comutari (`lib/lumini.ts`, si pe backend: 429), ca sa nu

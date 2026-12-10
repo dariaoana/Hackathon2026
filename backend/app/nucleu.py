@@ -25,6 +25,7 @@ from pathlib import Path
 from app.config import BACKEND_DIR, Setari
 from app.db import DIZABILITATI, BazaDate
 from app.mesaje import Conversatie
+from app.notificari import Notificari, vapid_din_setari
 from app.stick import PazaStick, Schimbare
 from app.systemd import notifica
 
@@ -150,6 +151,7 @@ class Nucleu:
         self.curent = 1
         self.radio: dict | None = None  # ultimul "radio" cerut (post + pornit)
         self.conversatie = Conversatie()  # chat-ul, doar in memorie
+        self.notificari = Notificari(db, vapid_din_setari(setari))  # Web Push spre telefoane
         self.raport_pana: dict | None = None
         self.timeout_ack = TIMEOUT_ACK_S
         self.timeout_inrolare_cartela = TIMEOUT_INROLARE_CARTELA_S
@@ -237,6 +239,8 @@ class Nucleu:
             try:
                 await self.distribuie(self.motor.tick())
                 self._inchide_ws_expirate()
+                if secunde % 30 == 0 and self.notificari.activ:
+                    self.in_fundal(self._notifica_remindere())
                 if secunde % SALVARE_MODEL_S == 0:
                     await asyncio.to_thread(self.salveaza_model)
                 if secunde % 3600 == 0:
@@ -840,10 +844,18 @@ class Nucleu:
                 log.warning("ALERTA #%s %s [%s] regula %s", m.get("id"), m.get("nivel"), m.get("camera"), m.get("regula"))  # fara mesaj: are nume, afectiuni
                 if m.get("nivel") == "urgenta":
                     self.in_fundal(self.viziune.alerta(m.get("camera"), m.get("regula")))
+                if self.notificari.activ:
+                    self.in_fundal(self.notificari.la_alerta(m))   # telefoanele abonate (in fundal)
             elif tip == "alerta_rezolvata":
                 self.db.rezolva_alerta(m["id"])
             await self.difuzeaza(m)
         await self._trimite_pozitii()
+
+    async def _notifica_remindere(self) -> None:
+        try:
+            await self.notificari.verifica_remindere()
+        except Exception:
+            log.exception("Notificarile pentru remindere")
 
     def _opreste_bip(self) -> None:
         if not self.motor.buzzer_pornit:

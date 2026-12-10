@@ -10,6 +10,7 @@ import { deSunat, zi } from './remindere';
 import { conecteazaCuAmprenta } from './amprenta';
 import { luminaDinComanda, marcheazaComutare, pauzaRamasa } from './lumini';
 import { CATALOG, type Parte } from './chat';
+import { notificaLocal, textAlerta, textChat, textReminder } from './notificari';
 import { CAMERE, DIZABILITATI, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
@@ -240,6 +241,15 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const primeste = useCallback((m: Mesaj) => {
     // reminderele s-au schimbat (adaugate de pe un telefon): cerem lista din nou (cu PIN-ul acestui ecran)
     if (m.tip === 'remindere') { setReincarcari((n) => n + 1); return; }
+    // simulator: notificarile pe telefon le face chiar pagina (live le trimite Pi-ul, prin Web Push)
+    if (sim.current) {
+      if (m.tip === 'alerta' && !m.confirmata) {
+        const n = textAlerta({ id: Number(m.id), regula: String(m.regula ?? ''), nivel: m.nivel as 'urgenta', camera: (m.camera ?? null) as CameraId | null });
+        if (n) void notificaLocal(n);
+      } else if (m.tip === 'mesaj_chat' && m.nume !== sesRef.current?.nume) {
+        void notificaLocal(textChat(typeof m.nume === 'string' && m.nume ? m.nume : m.de === 'persoana' ? 'persoana din casa' : 'familie'));
+      }
+    }
     lot.current.push({ m, acum: Date.now() });   // fiecare mesaj cu ora la care a sosit
     if (!IN_LOT.has(m.tip)) golesteLot();        // urgent: impreuna cu ce astepta inainte (ordinea ramane)
     else if (lotTimer.current === undefined) lotTimer.current = setTimeout(golesteLot, LOT_MS);
@@ -547,6 +557,17 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (n.length === v.length && n.every((r, i) => r === v[i])) return v;
     return (sunaRef.current = n);
   }, [remindere, acum]);
+  // simulator: reminderul care tocmai a inceput sa sune -> notificare (o data pe zi pentru fiecare)
+  const notificateRef = useRef(new Set<string>());
+  useEffect(() => {
+    if (!sim.current) return;
+    for (const r of sunaAcum) {
+      const cheie = `${r.id}|${zi(Date.now())}`;
+      if (notificateRef.current.has(cheie)) continue;
+      notificateRef.current.add(cheie);
+      void notificaLocal(textReminder(r));
+    }
+  }, [sunaAcum]);
 
   const valoare = useMemo<Context>(() => ({
     stare, panaTest: panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,

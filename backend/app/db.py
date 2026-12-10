@@ -138,6 +138,14 @@ CREATE TABLE IF NOT EXISTS chei_date (
     creata_la REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS abonamente_push (
+    id          INTEGER PRIMARY KEY,
+    locatar_id  INTEGER NOT NULL REFERENCES locatari(id) ON DELETE CASCADE,
+    amprenta    TEXT NOT NULL UNIQUE,              -- SHA-256 al adresei: cautare fara decriptare
+    date        BLOB NOT NULL,                     -- CRIPTAT: adresa de notificari + cheile telefonului
+    creat_la    REAL NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS meta (
     cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare" | "mod_simplu" | "acces_distanta"
     valoare TEXT NOT NULL                          -- JSON; nimic secret in clar (vezi docs/securitate.md)
@@ -753,6 +761,45 @@ class BazaDate:
         self._exec("INSERT INTO model_rutina (id, date) VALUES (1, ?) "
                    "ON CONFLICT(id) DO UPDATE SET date = excluded.date",
                    (self._c(model, "model_rutina.date"),))
+
+    # ------------------------------------------------------------ notificari pe telefon (Web Push)
+
+    @staticmethod
+    def _amprenta_push(endpoint: str) -> str:
+        return hashlib.sha256(endpoint.encode()).hexdigest()
+
+    def abonamente_push(self) -> list[dict]:
+        """Toate telefoanele abonate: [{locatar_id, endpoint, p256dh, auth}]. Gol cu datele blocate."""
+        if not self.deblocat:
+            return []
+        rezultat = []
+        for r in self._exec("SELECT locatar_id, date FROM abonamente_push ORDER BY id").fetchall():
+            d = self._d(r["date"], "abonamente_push.date")
+            if isinstance(d, dict):
+                rezultat.append({"locatar_id": r["locatar_id"], "endpoint": d.get("endpoint", ""),
+                                 "p256dh": d.get("p256dh", ""), "auth": d.get("auth", "")})
+        return rezultat
+
+    def salveaza_abonament_push(self, locatar_id: int, endpoint: str, p256dh: str, auth: str, maxim: int = 10) -> None:
+        """Acelasi telefon din nou = actualizat. Peste `maxim` pe cont: cel mai vechi pleaca."""
+        date = self._c({"endpoint": endpoint, "p256dh": p256dh, "auth": auth}, "abonamente_push.date")
+        with self._tranzactie() as con:
+            con.execute("INSERT INTO abonamente_push (locatar_id, amprenta, date, creat_la) VALUES (?, ?, ?, ?) "
+                        "ON CONFLICT(amprenta) DO UPDATE SET locatar_id = excluded.locatar_id, date = excluded.date, "
+                        "creat_la = excluded.creat_la",
+                        (locatar_id, self._amprenta_push(endpoint), date, time.time()))
+            con.execute("DELETE FROM abonamente_push WHERE locatar_id = ? AND id NOT IN "
+                        "(SELECT id FROM abonamente_push WHERE locatar_id = ? ORDER BY creat_la DESC LIMIT ?)",
+                        (locatar_id, locatar_id, maxim))
+
+    def sterge_abonament_push(self, endpoint: str, locatar_id: int | None = None) -> bool:
+        sql, p = "DELETE FROM abonamente_push WHERE amprenta = ?", [self._amprenta_push(endpoint)]
+        if locatar_id is not None:
+            sql, p = sql + " AND locatar_id = ?", p + [locatar_id]
+        return self._exec(sql, tuple(p)).rowcount > 0
+
+    def numar_abonamente_push(self, locatar_id: int) -> int:
+        return self._exec("SELECT COUNT(*) FROM abonamente_push WHERE locatar_id = ?", (locatar_id,)).fetchone()[0]
 
     # ------------------------------------------------------------ Spotify (divertisment)
 

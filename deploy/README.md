@@ -62,6 +62,15 @@ locala); amprenta obligatorie; 5 esecuri -> blocat 2 minute; jurnalul de acces a
 5. Ecranul casei: Persoane -> persoana -> "Amprenta pe telefon" -> se scaneaza QR-ul cu telefonul
    -> "Inregistreaza" -> amprenta. Apoi, pe telefon: https://raspberrypi4.<tailnet>.ts.net/usa/
    -> "Deschide usa" (adaugati pagina pe ecranul principal al telefonului).
+6. Notificari pe telefon (alerte, remindere, chat; fara Telegram / SMS). O data, pe Pi:
+   ```bash
+   cd ~/casa/backend && .venv/bin/python scripts/genereaza_vapid.py   # scrie VAPID_PRIVAT in .env
+   sudo systemctl restart backend
+   ```
+   Pi-ul are nevoie de internet: notificarea trece, criptata, prin serviciul telefonului (Google / Apple).
+   Pe fiecare telefon: deschideti adresa https Tailscale, deblocati cu PIN-ul (locatar sau admin),
+   Setari -> „Notificari pe telefon” -> Activeaza -> Permite -> „Trimite un test”.
+   iPhone: intai Partajare -> „Adauga pe ecranul principal” (iOS 16.4+) si deschideti Dome de acolo.
 
 ## Instalare (o singura data)
 

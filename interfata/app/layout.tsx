@@ -21,6 +21,10 @@ export const metadata: Metadata = {
   description: 'Dome, un scut pentru fiecare om din casa: starea camerelor, alerte, remindere, sonerie',
   // fara oferta Google Translate: bara ei acoperea butoanele SOS / Deblocheaza
   other: { google: 'notranslate' },
+  // aplicatia pe ecranul principal al telefonului (pe iPhone: necesar pentru notificari)
+  manifest: '/manifest.json',
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: 'Dome', statusBarStyle: 'black-translucent' },
 };
 
 export const viewport: Viewport = {

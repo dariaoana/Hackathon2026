@@ -322,6 +322,24 @@ Catalog: persoana `ajutor` Am nevoie de ajutor · `doare` Ma doare · `bine` Sun
 
 WebSocket (si pe telefon): `{"tip":"mesaj_chat","nr":7,"de":"apartinator","id":"liber"|<id catalog>,"text":"…","nume":"Ion"|null,"timp":…}` la fiecare mesaj; la conectare `{"tip":"chat_istoric","mesaje":[…]}`. `nume` e null pentru ecranul casei fara PIN.
 
+### Notificari pe telefon (Web Push, `backend/app/notificari.py`) locatar+
+
+Fara Telegram / SMS: Pi-ul trimite direct la serviciul de notificari al browserului (Google, Apple, Mozilla, Microsoft), criptat (RFC 8291) si semnat (VAPID, RFC 8292). Cheia: `VAPID_PRIVAT` in `.env` (`scripts/genereaza_vapid.py`); lipsa = notificari oprite (503). Doar pe https (adresa Tailscale). Vizitatorul si ecranul fara PIN nu se pot abona (403 / 401).
+
+| Ruta | Corp | Raspuns |
+|---|---|---|
+| `GET /notificari` | – | `{"activ", "cheie_publica", "abonate"}` (cheia o primeste browserul la abonare) |
+| `POST /notificari/abonare` | `PushSubscription.toJSON()`: `{"endpoint", "keys": {"p256dh", "auth"}}` | `{"ok", "abonate"}`; 422 adresa care nu e a unui serviciu de notificari cunoscut / chei invalide; cel mult 10 telefoane pe cont |
+| `POST /notificari/dezabonare` | `{"endpoint"}` | `{"ok", "sters"}` |
+| `POST /notificari/test` | – | `{"ok", "trimise", "abonate"}` doar pe telefoanele contului; 429 peste 5/min |
+
+Ce pleaca (corpul notificarii, decriptat de telefon: `{"titlu", "text", "url", "tag", "urgent"}`), **fara date medicale si fara textul mesajelor / reminderelor**:
+- `alerta` noua de `urgenta` (Urgency `high`, ramane pe ecran) sau `atentie`: „URGENTA: cerere de ajutor” / „In baie. Deschideti Dome.”
+- `mesaj_chat`: „Mesaj nou de la Ion”, tuturor in afara de telefoanele celui care a scris.
+- reminder cu ora si cu alarma, la ora lui (aceeasi regula ca interfata, o data pe zi): „Reminder la 08:00” / „Pentru Ion.”
+
+Abonamentele (adresa + cheile telefonului) stau criptate in `abonamente_push`; cele respinse de serviciu (404 / 410) se sterg singure.
+
 ### Administratie: cheia casei (admin, **doar pe ecranul casei**; telefon → 403, cu exceptiile de la „distanta”)
 Pentru stick-ul pierdut (detalii in `docs/securitate.md`). Merg si fara stick, cu PIN-ul de admin.
 

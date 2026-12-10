@@ -11,6 +11,7 @@ import { setVoce, spune, voceActiva } from '@/lib/voce';
 import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, MARIMI, useTema, type Acces, type Tema } from '@/lib/tema';
 import { Ecran } from './Ecran';
 import { Card, Toggle, btnPericol, btnPrimar, btnSecundar } from './ui';
+import NotificariTelefon from './Notificari';
 
 const BtnInchide = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-full bg-panou text-estompat shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06] active:scale-95">✕</button>
@@ -425,6 +426,7 @@ export function Setari() {
           </span>
           <input type="checkbox" className="h-6 w-6 accent-[var(--c-primar)]" checked={voce} onChange={(e) => { setVoce(e.target.checked); setV(e.target.checked); }} />
         </label>
+        <NotificariTelefon />
         {(stare.sursa === 'simulator' || stare.conectat) && (
           <>
             <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">
