@@ -69,7 +69,7 @@ function Bula({ m, al_meu }: { m: MesajChat; al_meu: boolean }) {
   );
 }
 
-function ButonRapid({ r, mare, onClick, ocupat }: { r: Raspuns; mare: boolean; onClick: () => void; ocupat: boolean }) {
+export function ButonRapid({ r, mare, onClick, ocupat }: { r: Raspuns; mare: boolean; onClick: () => void; ocupat: boolean }) {
   const ton = r.ton === 'urgent' ? 'bg-accent text-pe-primar' : r.ton === 'bine' ? 'bg-ok text-pe-primar' : 'bg-panou text-scris ring-1 ring-scris/10';
   if (!mare) {
     return (
