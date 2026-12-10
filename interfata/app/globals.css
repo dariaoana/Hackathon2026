@@ -190,6 +190,23 @@ html[data-contrast] body::before { display: none; }
 .ridica         { animation: ridica .35s cubic-bezier(.2,.8,.2,1) both; }
 .salt           { animation: salt .35s ease-out; }
 
+/* Divertisment si jocuri: miscari mici, doar transform/opacity (ieftine pe Raspberry Pi) */
+@keyframes egalizator { 0%,100% { transform: scaleY(.35) } 50% { transform: scaleY(1) } }
+@keyframes pop { 0% { transform: scale(1) } 45% { transform: scale(1.08) } 100% { transform: scale(1) } }
+@keyframes clatina { 0%,100% { transform: translateX(0) } 25% { transform: translateX(-6px) } 75% { transform: translateX(6px) } }
+@keyframes urca { from { opacity: 0; transform: translateY(24px) } to { opacity: 1; transform: none } }
+.egalizator > i { transform-origin: bottom; animation: egalizator .9s ease-in-out infinite; }
+.egalizator > i:nth-child(2) { animation-delay: -.3s; animation-duration: .75s }
+.egalizator > i:nth-child(3) { animation-delay: -.6s; animation-duration: 1.05s }
+.pop     { animation: pop .4s cubic-bezier(.2,.8,.2,1); }
+.clatina { animation: clatina .35s ease-in-out; }
+.urca    { animation: urca .38s cubic-bezier(.2,.8,.2,1) both; }
+.carte-joc { perspective: 700px; }
+.carte-joc > .fete { transform-style: preserve-3d; transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+.carte-joc[data-intoarsa] > .fete { transform: rotateY(180deg); }
+.carte-joc .fata { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.carte-joc .fata-spate { transform: rotateY(180deg); }
+
 /* intrari in cascada (ca sectiunile din Paymark): copiii apar pe rand, de jos in sus */
 .cascada > * { animation: ridica .5s cubic-bezier(.2,.8,.2,1) both; }
 .cascada > :nth-child(2) { animation-delay: 70ms }

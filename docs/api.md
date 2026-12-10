@@ -282,6 +282,13 @@ Secțiunea de sub planul casei (Acasă). Configurare în `.env`: `SPOTIFY_CLIENT
 | `GET /spotify/callback` | public (Spotify) | pagină „Gata!”; tokenul se salvează criptat |
 | `POST /spotify/deconectare` | locatar+, ecranul casei | `{"ok"}`; tokenul se șterge |
 
+### Divertisment: radio și jocuri
+Radioul cântă în browser (pe ecranul casei din boxa Pi-ului, pe telefon din telefon); lista posturilor e în `interfata/lib/radio.tsx`. Posturile care emit doar pe http (Radio România) trec prin backend, altfel pagina de pe telefon (https) nu le-ar putea reda. Jocurile (Perechi, Culori) rulează doar în interfață.
+
+| Rută | Cine | Răspuns |
+|---|---|---|
+| `GET /radio/{post}` | ecranul casei (fără token); telefon: orice token valid, în adresă (`?token=`, ca la `/ws`) | fluxul audio (`audio/mpeg`); doar `actualitati`, `cultural`, `muzical` (altfel 404); 401 fără token; 503/502 postul nu răspunde |
+
 ### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
 Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
 

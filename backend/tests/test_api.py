@@ -1075,3 +1075,22 @@ def test_fara_arduino_luminile_se_comuta_tot_pe_backend(m, c):
     assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:ON"}, headers=m.antet(c, "111111")).status_code == 200
     assert m.nucleu.mesaj_sistem()["lumini"] == "10000"
     assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "111111")).status_code == 503
+
+
+def test_radio_doar_posturile_din_lista_si_cu_token_prin_tailscale(m, c, monkeypatch):
+    import httpx
+
+    cerute = []
+
+    async def trimite_fals(self, cerere, **_):
+        cerute.append(str(cerere.url))
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, stream=httpx.ByteStream(b"ID3-sunet"))
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", trimite_fals)
+    assert c.get("/api/radio/oriunde").status_code == 404
+    assert c.get("/api/radio/actualitati", headers=PROXY).status_code == 401  # telefon fără token
+    r = c.get("/api/radio/actualitati")  # ecranul casei
+    assert r.status_code == 200 and r.content == b"ID3-sunet" and r.headers["content-type"] == "audio/mpeg"
+    token = m.token(c, "333333")
+    assert c.get(f"/api/radio/muzical?token={token}", headers=PROXY).status_code == 200
+    assert cerute == ["http://stream2.srr.ro:8000/;stream.mp3", "http://stream2.srr.ro:8022/;stream.mp3"]

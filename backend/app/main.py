@@ -79,7 +79,7 @@ ANTETE_SECURITATE = {
 
 # Paginile interfeței (Next.js export static) au scripturi inline: CSP-ul lor le permite, restul rămâne strict
 CSP_PAGINI = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-              "img-src 'self' data: blob: https://i.scdn.co; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
+              "img-src 'self' data: blob: https://i.scdn.co; media-src 'self' https:; font-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'")
 
 
 class FaraPrefixApi:
@@ -131,6 +131,14 @@ MESAJ_BLOCAT = "Datele sunt criptate: introdu stick-ul cu cheia în Raspberry Pi
 RELEU_PI = 3
 RELEU_LUMINI = 2
 RELEU_ELECTROVALVA = 4
+
+# Radio (Divertisment): posturile care emit doar pe http trec prin backend, ca pagina deschisă pe
+# telefon (https, prin Tailscale) să le poată reda. Doar lista asta: nu e un proxy deschis.
+RADIO_HTTP = {
+    "actualitati": "http://stream2.srr.ro:8000/;stream.mp3",
+    "cultural": "http://stream2.srr.ro:8012/;stream.mp3",
+    "muzical": "http://stream2.srr.ro:8022/;stream.mp3",
+}
 
 
 # ---------------------------------------------------------------- corpurile cererilor
@@ -884,6 +892,28 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                 f"<h1>{html.escape(titlu)}</h1><p>{html.escape(text)}</p></body></html>")
         return HTMLResponse(corp, status_code=cod,
                             headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+
+    # ------------------------------------------------------------ radio
+
+    @app.get("/radio/{post}")
+    async def radio(post: str, request: Request, token: str | None = None):
+        """Releu pentru posturile din RADIO_HTTP. Elementul <audio> nu poate trimite antete:
+        tokenul vine în adresă (ca la /ws); ecranul casei nu are nevoie de el."""
+        adresa = RADIO_HTTP.get(post)
+        if adresa is None:
+            raise HTTPException(status_code=404, detail="Post de radio necunoscut")
+        if tokenuri.verifica(token) is None and not (token is None and display_local(request)):
+            raise HTTPException(status_code=401, detail="Autentificare necesară")
+        try:
+            sursa = await proxy.send(proxy.build_request("GET", adresa, timeout=httpx.Timeout(5.0, read=20.0)),
+                                     stream=True)
+        except httpx.HTTPError:
+            raise HTTPException(status_code=503, detail="Postul de radio nu răspunde") from None
+        if sursa.status_code != 200:
+            await sursa.aclose()
+            raise HTTPException(status_code=502, detail="Postul de radio nu răspunde")
+        return StreamingResponse(sursa.aiter_raw(), media_type=sursa.headers.get("content-type", "audio/mpeg"),
+                                 headers={"Cache-Control": "no-store"}, background=BackgroundTask(sursa.aclose))
 
     @app.get("/spotify/stare")
     def spotify_stare(u: Utilizator = Depends(ascultator)):
