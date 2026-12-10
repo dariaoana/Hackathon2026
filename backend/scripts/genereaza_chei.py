@@ -12,10 +12,10 @@ import secrets
 import sys
 from pathlib import Path
 
-from app.seif import genereaza_secret_pi
-
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND_DIR))
+
+from app.seif import genereaza_secret_pi  # noqa: E402
 EXEMPLU = BACKEND_DIR / ".env.example"
 ENV = BACKEND_DIR / ".env"
 
