@@ -14,8 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.config import incarca_setari  # noqa: E402
-from app.criptare import Criptor  # noqa: E402
 from app.db import BazaDate, EroareDate  # noqa: E402
+from app.seif import Seif  # noqa: E402
 
 CARTELA_DEMO = "04A1B2C3"
 DEMO = [
@@ -40,7 +40,8 @@ def main() -> int:
     a = p.parse_args()
 
     setari = incarca_setari()
-    db = BazaDate(setari.db_path, Criptor(setari.fernet_key), secret_pin=setari.jwt_secret)
+    # doar scrie: merge și fără stick (cheia publică ajunge pentru criptare)
+    db = BazaDate(setari.db_path, Seif(setari.cheie_publica, setari.fernet_key or None), secret_pin=setari.jwt_secret)
     persoane = DEMO if a.demo else [dict(nume=a.nume, rol=a.rol, pin=a.pin, categorii=a.categorii, varsta=a.varsta,
                                           cartela=a.cartela)]
     if not a.demo and not (a.nume and a.rol):
