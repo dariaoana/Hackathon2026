@@ -75,7 +75,8 @@ class Config:
 
     # --- Praguri adaptive pe persoana (praguri_adaptive.py) ---
     adaptiv_activ: bool = True
-    adaptiv_min_esantioane: int = 10   # sub atat se foloseste pragul din profil
+    adaptiv_min_esantioane: int = 5    # sub atat se foloseste pragul din profil
+    adaptiv_esantioane_plin: int = 15  # de aici pragul invatat conteaza 100% (intre: treptat)
     adaptiv_memorie: int = 60          # ultimele N observatii pe persoana/tip/perioada
     adaptiv_cuantila: float = 0.95
     adaptiv_factor: float = 1.5        # prag = cuantila x factor
