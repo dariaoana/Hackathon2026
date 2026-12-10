@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { adresaApi, useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
@@ -222,13 +222,19 @@ const ICON_FEL: Record<FelSfat, string> = {
   comunicare: 'M4 5h16v11H9l-5 4z',
 };
 
-/** Doua sageti in jos: sfaturi pentru familie, dupa categoriile persoanei (2-3 pe categorie). */
+/** Doua sageti in jos: sfaturi pentru familie, dupa categoriile persoanei (2-3 pe categorie).
+ *  Jos, doua sageti in sus inchid lista fara derulat pana sus (si aduc cardul inapoi in ecran). */
 function SfaturiIngrijire({ l }: { l: Locatar }) {
   const [deschis, setDeschis] = useState(false);
+  const sus = useRef<HTMLDivElement>(null);
+  const inchideDeJos = () => {
+    setDeschis(false);
+    sus.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
   const cu = l.categorii.filter((c) => SFATURI[c]);
   if (cu.length === 0) return null;
   return (
-    <div className="rounded-2xl bg-primar/[.07] ring-1 ring-primar/15">
+    <div ref={sus} className="scroll-mt-24 rounded-2xl bg-primar/[.07] ring-1 ring-primar/15">
       <button type="button" aria-expanded={deschis} onClick={() => setDeschis((d) => !d)}
         className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-primar">
         <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 transition-transform duration-300" style={{ transform: deschis ? 'rotate(180deg)' : undefined }}
@@ -253,6 +259,11 @@ function SfaturiIngrijire({ l }: { l: Locatar }) {
               </div>
             ))}
             <p className="text-[11px] text-estompat">Sfaturi generale. Pentru un plan potrivit lui, intrebati medicul sau kinetoterapeutul.</p>
+            <button type="button" onClick={inchideDeJos} tabIndex={deschis ? 0 : -1}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-panou py-2.5 text-sm font-semibold text-primar shadow-[var(--umbra-pastila)] active:scale-[.98]">
+              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m7 18 5-5 5 5M7 11l5-5 5 5" /></svg>
+              Inchide sfaturile
+            </button>
           </div>
         </div>
       </div>
