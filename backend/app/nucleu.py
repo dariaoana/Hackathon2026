@@ -388,7 +388,7 @@ class Nucleu:
         reale_r = (reale_r + "-----")[:5] if isinstance(reale_r, str) else "-----"
         reale_l = (reale_l + "-----")[:5] if isinstance(reale_l, str) else "-----"
         relee = [r if r in "01" else v for r, v in zip(reale_r, self.virtual["relee"])]
-        lumini = [r if r in "01" else (v if self.curent else "0") for r, v in zip(reale_l, self.virtual["lumini"])]
+        lumini = [r if r in "01" else v for r, v in zip(reale_l, self.virtual["lumini"])]
         if reale_r[0] not in "01" and self.sistem_arduino.get("alarma"):
             relee[0] = "1"  # ca pe Arduino: la gaz / CO ventilatorul pornește singur
         return "".join(relee), "".join(lumini)
@@ -402,8 +402,6 @@ class Nucleu:
             i = ORDINE_LUMINI.index(lumina[1].lower())
             if self._pozitii_reale("lumini")[i] in "01":
                 return None
-            if not self.curent:
-                return {"tip": "ack", "cmd": cmd, "ok": 0, "motiv": "standby"}
             self.virtual["lumini"][i] = "1" if lumina[2] == "ON" else "0"
         elif releu and int(releu[1]) in RELEE_VIRTUALE:
             i = int(releu[1]) - 1
@@ -539,9 +537,8 @@ class Nucleu:
         self.curent = curent
         if not curent:
             log.warning("PANĂ DE CURENT: sistemul e pe baterie")
-            # ca pe Arduino: luminile se sting și rămân stinse la revenirea curentului
-            self.virtual["lumini"] = list("0" * len(ORDINE_LUMINI))
-            self.virtual["relee"][1] = "0"
+            # Arduino doar semnalează (PANA_DOAR_SEMNAL): luminile și releele rămân cum erau;
+            # interfața trece pe ecranul minimal cu bateria și reduce lumina display-ului.
             self.db.incepe_pana()
             self.db.checkpoint()  # totul scris pe card, în caz că Pi-ul se oprește
             if self.setari.oprire_la_pana and self._oprire is None:

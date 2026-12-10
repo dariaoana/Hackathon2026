@@ -1,0 +1,6 @@
+[Unit]
+Description=Casa Sigura - paznicul camerei (reporneste viziunea cand camera nu da imagini)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/fourtrace/casa/deploy/paznic_camera.py

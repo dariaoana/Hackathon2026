@@ -186,6 +186,12 @@ const uint8_t  BAT_CRITIC_PCT   = 20;
 //  - bateria e critică (BAT_CRITIC_PCT).
 // La revenirea curentului, Pi-ul pornește din nou.
 const bool          TAIE_PI_LA_STANDBY = true;
+// PANĂ DOAR SEMNALATĂ: la căderea curentului Arduino doar comută releul de sursă pe baterie și
+// trimite "curent":0 + procentul bateriei. Senzorii, luminile, releele și Pi-ul merg mai departe
+// ca de obicei: fără standby, fără senzori opriți, fără tăierea Pi-ului (atunci TAIE_PI_LA_STANDBY
+// nu mai contează). Ecranul minimal și lumina redusă le face interfața de pe Pi.
+// false = comportamentul vechi (standby, doar senzorii de siguranță, Pi-ul tăiat la BAT_TAIE_PI_PCT).
+const bool          PANA_DOAR_SEMNAL   = true;
 const uint8_t       BAT_TAIE_PI_PCT    = 50;
 const unsigned long TAIE_PI_TACUT_MS   = 60000UL;    // > durata unui "shutdown" al Pi-ului
 const unsigned long TAIE_PI_DUPA_MS    = 600000UL;   // 10 minute

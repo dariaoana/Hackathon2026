@@ -6,6 +6,12 @@ After=network.target casa-arduino-fals.service
 User=fourtrace
 WorkingDirectory=/home/fourtrace/casa/backend
 ExecStart=/home/fourtrace/casa/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+# WATCHDOG: backend-ul anunta "READY=1" la pornire si "WATCHDOG=1" la fiecare secunda, din bucla
+# asyncio (app/systemd.py, nucleu._tick). Daca bucla se blocheaza 30 s, systemd il reporneste.
+Type=notify
+NotifyAccess=main
+WatchdogSec=30
+TimeoutStartSec=120
 Restart=always
 RestartSec=3
 # acces la portul serial al Arduino-ului

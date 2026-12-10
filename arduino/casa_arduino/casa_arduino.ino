@@ -1167,6 +1167,18 @@ void pasCalibrare(unsigned long acum) {
 
 // ========================== ALIMENTARE =============================
 void intraStandby(unsigned long acum) {
+  if (PANA_DOAR_SEMNAL) {
+    // doar semnalul: releul de sursă pe baterie, jurnalul și mesajul către Pi; restul merge normal
+    standbyStart = acum;
+    scrieJurnal(EV_CADERE_CURENT);
+    ultimPeriodicJurnal = acum;
+#if SIMULARE_ALIMENTARE
+    // cu divizorul montat (DETECTIE_CURENT) releul îl comută verificaSursaPi(), imediat
+    if (releuExista(R_BATERIE)) { piPeBaterie = true; scrieReleu(R_BATERIE, true); }
+#endif
+    trimiteSistem(acum);
+    return;
+  }
   mod = MOD_STANDBY;
   standbyStart = acum;
   piTaiat = false; ciclarePi = false;
@@ -1181,6 +1193,14 @@ void intraStandby(unsigned long acum) {
 }
 
 void iesiStandby(unsigned long acum) {
+  if (PANA_DOAR_SEMNAL) {
+    scrieJurnal(EV_REVENIRE_CURENT);
+#if SIMULARE_ALIMENTARE
+    if (releuExista(R_BATERIE)) { piPeBaterie = false; scrieReleu(R_BATERIE, false); }
+#endif
+    trimiteSistem(acum);
+    return;
+  }
   mod = MOD_NORMAL;
   scrieJurnal(EV_REVENIRE_CURENT);
   if (TAIE_PI_LA_STANDBY && !piTaiat && !piOnline(acum)) { ciclarePi = true; ciclarePiStart = acum; }
@@ -1519,7 +1539,9 @@ void loop() {
   if (mod == MOD_NORMAL) {
     citesteUrmatorulDht(acum);
     if (acum - ultimaTrimitere >= INTERVAL_TRIMITERE_MS) { ultimaTrimitere = acum; trimiteTot(acum); }
-  } else if (acum - ultimPeriodicJurnal >= 60000UL) {
+  }
+  // pe baterie (standby sau doar semnalată): o intrare în jurnal pe minut
+  if ((mod != MOD_NORMAL || !curentPrezent) && acum - ultimPeriodicJurnal >= 60000UL) {
     ultimPeriodicJurnal = acum;
     scrieJurnal(EV_PERIODIC);
   }
