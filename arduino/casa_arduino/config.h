@@ -22,6 +22,20 @@
 #define DETECTIE_CURENT   0
 // 1 DOAR după ce ai montat divizorul pe acumulator. Cu 0, "baterie" = -1.
 #define MASURARE_BATERIE  0
+
+// PREZENTARE (fără divizoare): pana de curent e SIMULATĂ. Se pornește cu comanda PANA:ON
+// (butonul "Pana de curent" din Setări > Test) și se oprește cu PANA:OFF, din pagina
+// plăcii sau singură, după SIM_REVENIRE_MS. Bateria e inventată și scade singură.
+// Cu divizoarele montate: puneți 0 aici și 1 la DETECTIE_CURENT / MASURARE_BATERIE.
+#define SIMULARE_ALIMENTARE 1
+const uint8_t       SIM_BATERIE_START = 70;         // procentul la începutul penei
+const uint8_t       SIM_BATERIE_MIN   = 45;         // aici se oprește din scăzut
+const unsigned long SIM_PAS_MS        = 6000UL;     // -1% la 6 s: 70 -> 55 în 90 s
+const unsigned long SIM_REVENIRE_MS   = 300000UL;   // curentul revine singur după 5 minute
+// true DOAR dacă borna NO a releului de pe D3 e LIBERĂ (fără acumulator) și Arduino are
+// alimentarea lui: atunci Arduino taie Pi-ul cu releul și îl repornește la revenire.
+// Cu false, după oprire Pi-ul se repornește scoțând și punând la loc alimentarea.
+const bool          SIM_RELEU_D3_TAIE_PI = false;
 // 1 = ESP8266 de pe placă e legat la Serial3 (comutatoarele DIP 1-4 ON).
 // Mega îi trimite aceleași date ca Pi-ului; dacă Pi-ul cade, ESP-ul
 // servește pagina web de urgență.
@@ -158,8 +172,23 @@ const uint16_t BAT_GOL_MV       = 3300;
 const uint16_t BAT_PLIN_MV      = 4150;
 const uint16_t BAT_LIPSA_MV     = 2500;
 const uint8_t  BAT_CRITIC_PCT   = 20;
+
+// ---------------------------------------------------------------------
+// PI-UL ȘI DISPLAY-UL PE BATERIE (releul 3)
+// ---------------------------------------------------------------------
+// La pană, Pi-ul și display-ul RĂMÂN pornite: ecranul arată doar ora și bateria
+// (pagina /standby a ESP-ului, cu lumina redusă), iar telefonul ajunge la pagina de
+// urgență prin Pi. Arduino le taie curentul, ca bateria să țină senzorii, când:
+//  - bateria scade sub BAT_TAIE_PI_PCT (10 citiri la rând, una pe secundă);
+//  - Pi-ul nu mai trimite HEARTBEAT de TAIE_PI_TACUT_MS (s-a oprit singur, controlat:
+//    backend-ul face "shutdown" la OPRIRE_BATERIE_PCT, puțin peste pragul de aici);
+//  - bateria nu se poate măsura (MASURARE_BATERIE 0 / acumulator lipsă): după TAIE_PI_DUPA_MS;
+//  - bateria e critică (BAT_CRITIC_PCT).
+// La revenirea curentului, Pi-ul pornește din nou.
 const bool          TAIE_PI_LA_STANDBY = true;
-const unsigned long TAIE_PI_DUPA_MS    = 45000UL;
+const uint8_t       BAT_TAIE_PI_PCT    = 50;
+const unsigned long TAIE_PI_TACUT_MS   = 60000UL;    // > durata unui "shutdown" al Pi-ului
+const unsigned long TAIE_PI_DUPA_MS    = 600000UL;   // 10 minute
 
 // ---------------------------------------------------------------------
 // COMUTATORUL RETEA -> BATERIE (RELEU:5, în tabelul de relee de mai sus)

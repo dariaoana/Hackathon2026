@@ -12,7 +12,7 @@ import { Ecran } from './Ecran';
 import { Card, Toggle, btnPericol, btnPrimar, btnSecundar } from './ui';
 
 const BtnInchide = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-estompat hover:bg-scris/[.05]">✕</button>
+  <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-full bg-panou text-estompat shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06] active:scale-95">✕</button>
 );
 
 export function Sos() {
@@ -112,15 +112,16 @@ export function Deblocare() {
     if (nou.length === 6) void verifica(nou);
   };
 
-  const tasta = 'min-h-14 rounded-xl bg-fond/80 text-xl font-semibold transition-colors active:bg-ok active:text-pe-primar';
+  // taste "neumorfice" (pastile ridicate, ca butoanele Paymark); apasate se scufunda
+  const tasta = 'min-h-14 rounded-2xl bg-panou text-xl font-medium tabular-nums shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06] transition-[transform,background-color,color] duration-150 active:scale-[.96] active:bg-ok active:text-pe-primar [@media(max-height:540px)]:min-h-12';
   return (
     <Ecran eticheta="Deblocare">
-      <Card className="w-full max-w-sm p-6">
+      <Card className="w-full max-w-sm p-6 [@media(max-height:540px)]:p-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Introduceti PIN-ul</h2>
+          <h2 className="text-xl font-medium tracking-[-0.03em]">Introduceti PIN-ul</h2>
           <BtnInchide onClick={inchide} />
         </div>
-        <div className="my-5 flex justify-center gap-3" aria-label={`${pin.length} cifre introduse`}>
+        <div className="my-5 flex justify-center gap-3 [@media(max-height:540px)]:my-3" aria-label={`${pin.length} cifre introduse`}>
           {Array.from({ length: 6 }, (_, i) => (
             <span key={i} className={`h-3.5 w-3.5 rounded-full transition-colors ${i < pin.length ? 'bg-ok' : 'bg-scris/15'}`} />
           ))}
@@ -130,16 +131,16 @@ export function Deblocare() {
           {taste.slice(0, 9).map((d) => (
             <button key={d} type="button" onClick={() => apasa(d)} className={tasta}>{d}</button>
           ))}
-          <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-xl text-sm text-estompat">Sterge</button>
+          <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-2xl text-sm text-estompat [@media(max-height:540px)]:min-h-12">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
           <button type="button" onClick={() => void verifica(pin)} disabled={pin.length !== 6 || verific}
-            className="min-h-14 rounded-xl bg-primar text-sm font-semibold text-pe-primar disabled:opacity-30">
+            className="min-h-14 rounded-2xl bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] text-sm font-semibold text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_8px_18px_-8px_var(--c-primar)] disabled:opacity-30 disabled:shadow-none [@media(max-height:540px)]:min-h-12">
             {verific ? '...' : 'OK'}
           </button>
         </div>
         {cuAmprenta && (
           <button type="button" onClick={() => void amprenta()} disabled={verific}
-            className="mt-3 min-h-14 w-full rounded-xl bg-fond/80 text-sm font-semibold transition-colors active:bg-ok active:text-pe-primar disabled:opacity-30">
+            className="mt-3 min-h-14 w-full rounded-full bg-panou text-sm font-semibold shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06] transition-colors active:bg-ok active:text-pe-primar disabled:opacity-30">
             Intra cu amprenta
           </button>
         )}
@@ -296,7 +297,7 @@ export function Accesibilitate() {
     </div>
   ));
   const treapta = MARIMI.indexOf(marime);
-  const buton = 'grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-scris/15 text-2xl font-bold active:scale-95 disabled:opacity-40';
+  const buton = 'grid h-16 w-16 shrink-0 place-items-center rounded-full bg-panou text-2xl font-bold shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] active:scale-95 disabled:opacity-40';
   return (
     <Ecran eticheta="Accesibilitate">
       <Card className="ridica w-full max-w-sm p-5 sm:p-6">
@@ -383,7 +384,9 @@ export function Setari() {
             </h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {SCENARII.map((s) => (
-                <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>{s.nume}</button>
+                <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>
+                  {s.id === 'curent' && !stare.sistem.curent && stare.sursa === 'live' ? 'Revine curentul' : s.nume}
+                </button>
               ))}
             </div>
           </>

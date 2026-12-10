@@ -286,12 +286,29 @@ linia de final:
 - Capacitate: 498 de înregistrări. Când se umple, se suprascriu cele mai vechi. Așteptați
   `log_sfarsit`, apoi trimiteți `LOG:STERGE`.
 
+## Pana de curent simulată (prezentare, `SIMULARE_ALIMENTARE 1`)
+
+Fără divizoarele de tensiune, pana se simulează:
+
+- `PANA:ON` / `PANA:OFF` de la Pi → `ack` (`fara_simulare` dacă firmware-ul e compilat fără ea).
+- ESP-ul poate trimite doar `PANA:OFF`, și numai cât ține o pană simulată.
+- Cât ține: `"curent":0`, `"mod":"standby"`, `"baterie"` inventată (70%, -1% la 6 s, minim 45%)
+  și `"simulare":1` în mesajul `sistem`. Curentul revine singur după 5 minute.
+- Backend: `POST /demo/scenariu {"nume":"pana"}` / `"pana_stop"`.
+
 ## La căderea curentului (pașii 2.16 și 2.17)
 
-1. Pi-ul primește `"curent":0` → salvează, trimite alerta și pornește
-   `sudo shutdown -h now` (în cel mult ~30 s).
-2. După 45 s, Arduino îi taie alimentarea prin releul de pe canalul 2 (NC).
-3. ESP-ul vede `"pi":0` și pornește pagina de urgență: pe Wi-Fi-ul casei sau, dacă
-   routerul e fără curent, în rețeaua proprie `CasaSigura-Urgenta` (http://192.168.4.1).
-4. La revenirea curentului, Arduino îi redă alimentarea și Pi-ul pornește singur. Apoi:
+1. Pi-ul primește `"curent":0` → salvează și trimite alerta. **Pi-ul și display-ul rămân
+   pornite pe baterie:** interfața mută ecranul casei pe pagina de standby a ESP-ului
+   (ora + bateria, `/urgenta/standby`, cu lumina redusă), iar telefonul pe interfața de
+   urgență a plăcii (`/urgenta/`). Detalii: `arduino/README.md`, „Pană de curent”.
+2. Backend-ul pornește `sudo shutdown -h now` sub `OPRIRE_BATERIE_PCT` (55%) sau, dacă
+   `"baterie"` e `-1` (nemăsurată), după `OPRIRE_DUPA_S` (8 minute).
+3. Arduino îi taie alimentarea prin releul 3 (NC) când bateria e sub 50% (10 citiri la rând),
+   la 60 s după ultimul `HEARTBEAT` sau, cu bateria nemăsurată, după 10 minute
+   (`config.h`: `BAT_TAIE_PI_PCT`, `TAIE_PI_TACUT_MS`, `TAIE_PI_DUPA_MS`).
+4. ESP-ul vede `"curent":0` (și apoi `"pi":0`) și ține pagina de urgență activă: pe Wi-Fi-ul
+   casei sau, dacă routerul e fără curent, în rețeaua proprie `CasaSigura-Urgenta`
+   (http://192.168.4.1).
+5. La revenirea curentului, Arduino îi redă alimentarea și Pi-ul pornește singur. Apoi:
    `LOG:CITESTE` → salvați → afișați raportul → `LOG:STERGE`.

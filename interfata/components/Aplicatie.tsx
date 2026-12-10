@@ -10,6 +10,7 @@ import { TemaProvider } from '@/lib/tema';
 import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
+import ComutareStandby from './Standby';
 import { Accesibilitate, Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 const GLISARE_PX = 80;    // cat trebuie tras orizontal ca sa schimbe pagina
@@ -85,6 +86,7 @@ function Schelet({ children }: { children: ReactNode }) {
       <SonerieEcran />
       <RaportCurent />
       <EcranUrgenta />
+      <ComutareStandby />
       {fereastra === 'sos' && <Sos />}
       {fereastra === 'pin' && <Deblocare />}
       {fereastra === 'setari' && <Setari />}

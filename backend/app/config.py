@@ -48,6 +48,7 @@ class Setari:
     viziune_url: str
     oprire_la_pana: bool
     oprire_dupa_s: float
+    oprire_baterie_pct: int
     oprire_comanda: str
     watchdog_pi: bool
     sursa_pi: bool
@@ -101,9 +102,12 @@ def incarca_setari() -> Setari:
         # secret comun cu viziunea (antetul X-Cheie-Interna); gol = rutele /intern/* refuzate
         cheie_interna=(os.getenv("CHEIE_INTERNA") or os.getenv("INTERN_TOKEN") or "").strip(),
         viziune_url=os.getenv("VIZIUNE_URL", "http://127.0.0.1:8001").rstrip("/"),
-        # Pe Pi (fără UPS): la pana de curent, oprire controlată înainte ca Arduino să taie alimentarea (45 s)
+        # Pe Pi: pe baterie, Pi-ul și display-ul merg până la ~50% (atunci Arduino le taie alimentarea).
+        # Oprire controlată înainte: sub OPRIRE_BATERIE_PCT sau, fără măsurarea bateriei, după
+        # OPRIRE_DUPA_S (Arduino taie la 10 minute, arduino/casa_arduino/config.h).
         oprire_la_pana=os.getenv("OPRIRE_LA_PANA", "0").strip() == "1",
-        oprire_dupa_s=float(os.getenv("OPRIRE_DUPA_S", "20")),
+        oprire_dupa_s=float(os.getenv("OPRIRE_DUPA_S", "480")),
+        oprire_baterie_pct=int(os.getenv("OPRIRE_BATERIE_PCT", "55")),
         oprire_comanda=os.getenv("OPRIRE_COMANDA", "sudo shutdown -h now"),
         # Pi-ul e masterul: la conectare îi spune Arduino-ului ce să facă singur dacă Pi-ul cade
         watchdog_pi=os.getenv("WATCHDOG_PI", "1").strip() == "1",
