@@ -44,6 +44,52 @@ function ParolaNoua({ parola, onGata }: { parola: string; onGata: () => void }) 
   );
 }
 
+/** Jos de tot: inchide interfata de pe ecran si ramane desktop-ul Raspberry Pi-ului. Senzorii, alertele,
+ *  camera si telefoanele merg mai departe (serviciile raman pornite); interfata se redeschide din
+ *  iconita "Casa Sigura" de pe desktop sau la repornire. Inchiderea o face serverul interfetei de pe Pi
+ *  (deploy/server_interfata.py, POST /__iesi), doar pentru cererile venite chiar de pe ecran. */
+function IesireInSistem() {
+  const [confirma, setConfirma] = useState(false);
+  const [lucrez, setLucrez] = useState(false);
+  const [mesaj, setMesaj] = useState<string | null>(null);
+  const iesi = async () => {
+    setLucrez(true); setMesaj(null);
+    try {
+      const r = await fetch('/__iesi', { method: 'POST' });
+      if (r.ok) { setMesaj('Interfata se inchide...'); return; }
+      setMesaj(r.status === 404 ? 'Iesirea in sistem e oprita pe acest Raspberry Pi (IESIRE_KIOSK=0).' : `Nu se poate iesi (eroare ${r.status}).`);
+    } catch {
+      setMesaj('Serverul interfetei nu raspunde.');
+    }
+    setLucrez(false);
+  };
+  return (
+    <Card className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center">
+      <h2 className="flex min-w-0 flex-1 items-start gap-2">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-scris/[.07] text-estompat">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 8l-4 4 4 4M5 12h11" />
+          </svg>
+        </span>
+        <span className="min-w-0">
+          <span className="block font-semibold">Iesire in sistemul Raspberry Pi</span>
+          <span className="block text-sm text-estompat">
+            {mesaj ?? 'Inchide interfata de pe ecran si ramane desktop-ul. Casa e supravegheata in continuare; interfata se redeschide din iconita de pe desktop.'}
+          </span>
+        </span>
+      </h2>
+      {!confirma ? (
+        <button type="button" className={`${btnSecundar} shrink-0`} onClick={() => setConfirma(true)}>Iesire...</button>
+      ) : (
+        <div className="grid shrink-0 grid-cols-2 gap-2">
+          <button type="button" className={btnPericol} disabled={lucrez} onClick={() => void iesi()}>{lucrez ? 'Ies...' : 'Da, ies'}</button>
+          <button type="button" className={btnSecundar} disabled={lucrez} onClick={() => { setConfirma(false); setMesaj(null); }}>Anuleaza</button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function Administratie() {
   const { sesiune, reincarcaDate, modSimplu, seteazaModSimplu } = useCasa();
   const [s, setS] = useState<StareSecuritate | null>(null);
@@ -323,6 +369,9 @@ export default function Administratie() {
         )}
       </div>
       </>)}
+
+      {/* jos de tot, pe ambele file */}
+      <IesireInSistem />
     </div>
   );
 }

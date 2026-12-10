@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { culoareCamera } from '@/lib/stare';
+import { DreptunghiPuls, PulsSvg } from './Puls';
 import { CAMERE, NUME_CAMERA, type CameraId, type Culoare, type Persoana, type StareCamera } from '@/lib/tipuri';
 
 // Pozitiile camerelor in planul SVG (viewBox 0 0 600 400). ID-urile sunt cele fixate la Pasul 0.
@@ -80,7 +81,7 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
             <rect x={p.x} y={p.y} width={p.w} height={p.h} style={{ ...TRANZITIE, fill: s.fill }} />
             {lumini[id] && <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="url(#lumina)" pointerEvents="none" className="aparitie" />}
             {culoare === 'rosu' && (
-              <rect x={p.x} y={p.y} width={p.w} height={p.h} style={{ fill: 'var(--c-accent)' }} className="animate-pulse" opacity=".14" pointerEvents="none" />
+              <DreptunghiPuls x={p.x} y={p.y} w={p.w} h={p.h} culoare="var(--c-accent)" opacitate={0.14} />
             )}
             <rect
               x={p.x + 2} y={p.y + 2} width={p.w - 4} height={p.h - 4} rx="8" fill="none"
@@ -106,9 +107,9 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
             </g>
 
             {miscareRecenta && (
-              <g transform={`translate(${p.x + p.w - 18}, ${p.y + p.h - 18})`} pointerEvents="none">
-                <circle r="7" style={{ fill: 'var(--c-primar)', animation: 'puls-inel 1.6s ease-out infinite', transformBox: 'fill-box', transformOrigin: 'center' }} />
-                <circle r="5" style={{ fill: 'var(--c-primar)' }} />
+              <g pointerEvents="none">
+                <PulsSvg cx={p.x + p.w - 18} cy={p.y + p.h - 18} r={7} culoare="var(--c-primar)" durata="1.6s" />
+                <circle cx={p.x + p.w - 18} cy={p.y + p.h - 18} r="5" style={{ fill: 'var(--c-primar)' }} />
               </g>
             )}
           </g>
@@ -137,7 +138,9 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
         )}
         <rect x="574" y="164" width="12" height="42" rx="3"
           style={{ fill: usaDeschisa ? 'var(--c-atentie)' : 'var(--c-panou)', stroke: usaDeschisa ? 'var(--c-atentie)' : 'var(--c-scris)', transition: 'fill .3s ease' }}
-          strokeOpacity={usaDeschisa ? 1 : 0.5} strokeWidth="1.5" className={usaDeschisa ? 'animate-pulse' : undefined} />
+          strokeOpacity={usaDeschisa ? 1 : 0.5} strokeWidth="1.5" opacity={usaDeschisa ? 0 : 1} />
+        {/* deschisa: acelasi dreptunghi (cu tot cu contur), care clipeste lin (components/Puls.tsx) */}
+        {usaDeschisa && <DreptunghiPuls x={573.25} y={163.25} w={13.5} h={43.5} rx={3.75} culoare="var(--c-atentie)" />}
         <path d="M580 165A40 40 0 0 0 540 205" fill="none" style={{ stroke: usaDeschisa ? 'var(--c-atentie)' : 'var(--c-secundar)', transition: 'stroke .3s ease' }}
           strokeWidth={usaDeschisa ? 3.5 : 1.5} strokeLinecap="round" />
         {usaDeschisa && <path d="M580 165 L540 205" style={{ stroke: 'var(--c-atentie)' }} strokeWidth="3.5" strokeLinecap="round" className="aparitie" />}
@@ -163,7 +166,7 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onCameraUsa()}
           transform="translate(549, 166)"
         >
-          <circle r="19" style={{ fill: 'var(--c-accent)', animation: 'puls-inel 2.4s ease-out infinite', transformBox: 'fill-box', transformOrigin: 'center' }} opacity=".35" />
+          <PulsSvg cx={0} cy={0} r={19} culoare="var(--c-accent)" durata="2.4s" />
           <circle r="17" style={{ fill: 'var(--c-accent)' }} />
           <rect x="-9" y="-6" width="13" height="12" rx="2" fill="none" stroke="#fff" strokeWidth="2" />
           <path d="M4 -2 L10 -6 V6 L4 2 Z" fill="#fff" />

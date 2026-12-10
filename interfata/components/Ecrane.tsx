@@ -3,7 +3,8 @@
 // Ferestrele peste tot ecranul: SOS, deblocare cu PIN, sonerie, reminder, raportul penei de curent, setari,
 // accesibilitate.
 import { useEffect, useMemo, useState } from 'react';
-import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
+import { sonerieMare } from '@/lib/stare';
 import { amprentaDisponibila } from '@/lib/amprenta';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
@@ -160,23 +161,66 @@ export function SonerieEcran() {
   const { stare, sesiune, comanda, inchideSonerie, deschide } = useCasa();
   const s = stare.sonerie;
   const [deschisa, setDeschisa] = useState(false);
+  const [extinsa, setExtinsa] = useState(false);       // banda de miscare atinsa: fereastra mare
+  const [faraFata, setFaraFata] = useState(false);     // a trecut un timp si camera n-a vazut pe nimeni
+  const mare = sonerieMare(s) || extinsa;
+  const rezultat = Boolean(s?.identificat || s?.necunoscut);
 
   useEffect(() => {
-    if (!s) return;
-    if (s.motiv !== 'manual') spune(s.identificat ? `${TITLU_CAMERA[s.motiv]}. Este ${s.identificat}.` : `${TITLU_CAMERA[s.motiv]}.`);
+    setExtinsa(false);
+    setFaraFata(false);
     setDeschisa(false);
-    if (s.motiv === 'manual') return;              // deschisa de mana: ramane pana o inchideti
-    const t = setTimeout(inchideSonerie, 60_000);
+  }, [s?.la]);
+
+  // vocea: la sonerie, la recunoastere / persoana necunoscuta; nu la fiecare miscare din hol
+  useEffect(() => {
+    if (!s || s.motiv === 'manual' || !sonerieMare(s)) return;
+    spune(s.identificat ? `${TITLU_CAMERA[s.motiv]}. Este ${s.identificat}.`
+      : s.necunoscut && s.motiv === 'prezenta' ? 'Persoana necunoscuta la usa.' : `${TITLU_CAMERA[s.motiv]}.`);
+  }, [s?.la, s?.identificat, s?.necunoscut]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // se inchide singura: sonerie 60 s; doar miscare (nimeni in fata camerei) 20 s
+  useEffect(() => {
+    if (!s || s.motiv === 'manual') return;              // deschisa de mana: ramane pana o inchideti
+    const t = setTimeout(inchideSonerie, mare ? 60_000 : 20_000);
     return () => clearTimeout(t);
-  }, [s?.la, s?.identificat]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s?.la, s?.identificat, mare]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // "Se verifica fata..." nu ramane la nesfarsit: dupa 15 s fara nicio fata, spunem asta
+  useEffect(() => {
+    if (!s || rezultat) return;
+    const t = setTimeout(() => setFaraFata(true), 15_000);
+    return () => clearTimeout(t);
+  }, [s?.la, rezultat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!s) return null;
+  if (!mare) {
+    // doar miscare la usa: banda mica, fara imagine (camera nu trimite video degeaba), fara voce
+    return (
+      <div role="status" className="fixed inset-x-3 top-20 z-40 mx-auto flex max-w-xl items-center gap-3 rounded-3xl bg-panou p-2.5 pl-3 shadow-[var(--umbra-card)] ring-1 ring-atentie/60"
+        style={{ animation: 'ridica .4s cubic-bezier(.2,.8,.2,1) both' }}>
+        <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-atentie/15 text-atentie-scris">
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="3" y="7" width="13" height="10" rx="2" /><path d="m16 11 5-3v8l-5-3" />
+          </svg>
+          {!faraFata && <span className="absolute right-1.5 top-1.5 h-2 w-2 animate-pulse rounded-full bg-atentie" aria-hidden />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-xs text-estompat">Miscare la usa · Hol</span>
+          <span className="block truncate font-semibold">{faraFata ? 'Nu se vede nicio fata la camera' : 'Se verifica fata...'}</span>
+        </span>
+        <button type="button" className={`${btnSecundar} shrink-0`} onClick={() => setExtinsa(true)}>Vezi camera</button>
+        <button type="button" aria-label="Inchide" onClick={inchideSonerie} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-xl text-estompat">×</button>
+      </div>
+    );
+  }
   const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');   // vizitatorul nu vede camera
   const imagine = stare.viziune.disponibil && poateVedea;
   const [stareText, ton] = s.identificat
     ? [`${s.identificat} - recunoscut`, 'text-primar']
     : s.necunoscut ? ['Persoana necunoscuta', 'text-accent']
-      : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
+      : faraFata ? ['Nu se vede nicio fata la camera', 'text-estompat']
+        : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
 
   return (
     <Ecran eticheta="Camera de la usa">
@@ -217,7 +261,8 @@ export function SonerieEcran() {
 
 /** La ora stabilita: ecran mare cu textul, citit cu voce. "Discret" pe ecran blocat = fara text. */
 export function ReminderEcran() {
-  const { sunaAcum, sesiune, bifeaza, amana, acum } = useCasa();
+  const { sunaAcum, sesiune, bifeaza, amana } = useCasa();
+  const acum = useAcum();
   const r = sunaAcum[0];
 
   useEffect(() => {

@@ -7,7 +7,7 @@ import { useNecitite } from './Chat';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { useTema } from '@/lib/tema';
 import Logo from './Logo';
@@ -60,13 +60,12 @@ export function indexPagina(cale: string, pagini: Pagina[] = PAGINI): number {
   return pagini.findIndex((p) => (p.href === '/' ? c === '/' : c.startsWith(p.href)));
 }
 
-// TEMPORAR, pentru teste pe Raspberry Pi: o atingere pe logo inchide interfata (kiosk)
-// si ramane desktop-ul. Serverul de pe Pi (deploy/server_interfata.py) face inchiderea.
-// La final: puneti false.
-const LOGO_IESE_IN_OS = true;
+// Iesirea in desktop-ul Raspberry Pi-ului e acum in Administratie (jos de tot, cu confirmare).
+// O atingere pe logo o facea din greseala (interfata disparea de pe ecran). true = comportamentul vechi.
+const LOGO_IESE_IN_OS = false;
 
 function Ceas() {
-  const { acum } = useCasa();
+  const acum = useAcum();
   const d = new Date(acum);
   return (
     <span className="cifre ceas hidden px-1 text-lg text-scris min-[420px]:inline sm:text-xl" suppressHydrationWarning>
@@ -108,7 +107,7 @@ export function Antet() {
   }, [confirma]);
 
   return (
-    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4">
+    <header className="sub-repaus sticky top-0 z-30 px-2 pt-2 sm:px-4">
       {/* bara de sus: o pastila "de sticla" care pluteste (ca navigatia Paymark) */}
       <div className="sticla mx-auto flex min-h-14 max-w-7xl items-center gap-1 rounded-full border border-scris/[.07] py-1 pl-1.5 pr-1.5 shadow-[var(--umbra-card)] sm:gap-2 sm:pr-2 [@media(max-height:540px)]:min-h-12">
         {/* stanga sus: Wi-Fi si Bluetooth (doar pe ecranul casei) */}
@@ -198,7 +197,8 @@ export function Antet() {
 }
 
 export function Dock() {
-  const { stare, remindere, acum, sesiune, simplu } = useCasa();
+  const { stare, remindere, sesiune, simplu } = useCasa();
+  const acum = useAcum();
   const cale = usePathname();
   const pagini = paginiPentru(sesiune, simplu);
   const necitite = useNecitite();
@@ -225,7 +225,7 @@ export function Dock() {
   };
 
   return (
-    <nav aria-label="Pagini" className="fixed inset-x-0 bottom-0 z-30 px-2 pb-2 sm:px-4 sm:pb-3">
+    <nav aria-label="Pagini" className="sub-repaus fixed inset-x-0 bottom-0 z-30 px-2 pb-2 sm:px-4 sm:pb-3">
       <div className="sticla relative mx-auto flex max-w-3xl items-stretch gap-0.5 rounded-full border border-scris/[.08] p-1.5 shadow-[var(--umbra-card)] sm:gap-1">
         {ind && (
           <span

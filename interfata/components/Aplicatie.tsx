@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CasaProvider, useCasa } from '@/lib/casa';
 import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
+import { sonerieMare } from '@/lib/stare';
 import { TemaProvider } from '@/lib/tema';
 import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
@@ -81,13 +82,13 @@ function Schelet({ children }: { children: ReactNode }) {
     if (urm >= 0 && urm < pagini.length) router.push(pagini[urm].href);
   };
   const [schimba] = useState(() => (d: 1 | -1) => schimbaRef.current(d));
-  useGlisare(!fereastra && !stare.sonerie, schimba);
+  useGlisare(!fereastra && !sonerieMare(stare.sonerie), schimba);
 
   return (
     <div className="min-h-screen">
       <Pornire />
       <Antet />
-      <main className="mx-auto max-w-7xl overflow-x-clip px-3 pb-28 pt-3 sm:px-5 sm:pt-4">
+      <main className="sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pb-28 pt-3 sm:px-5 sm:pt-4">
         <div key={cale} className={directie > 0 ? 'intra-dreapta' : 'intra-stanga'}>{children}</div>
       </main>
       <Dock />

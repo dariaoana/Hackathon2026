@@ -2,7 +2,7 @@
 
 // Ecranul "Acasa" din MODUL SIMPLU: o singura privire spune daca totul e bine, cel mult o
 // alerta, urmatorul reminder si doua butoane mari. Fara plan, fara cifre, fara meniuri.
-import { useCasa } from '@/lib/casa';
+import { useCasa, useAcum } from '@/lib/casa';
 import { TITLU } from '@/lib/instructiuni';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 
@@ -14,7 +14,8 @@ const Atentie = () => (
 );
 
 export default function AcasaSimpla() {
-  const { stare, acum, remindere, confirma, bifeaza, deschide } = useCasa();
+  const { stare, remindere, confirma, bifeaza, deschide } = useCasa();
+  const acum = useAcum();
 
   const necon = stare.alerte.filter((a) => !a.confirmata);
   const grava = necon.find((a) => a.nivel === 'urgenta') ?? stare.alerte.find((a) => a.nivel === 'urgenta');

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useCasa } from '@/lib/casa';
+import { useCasa, useAcum } from '@/lib/casa';
 import { facutAzi, intelegeDictare, momentAzi, stareReminder, zi } from '@/lib/remindere';
 import type { Reminder, Repetare } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
@@ -12,7 +12,8 @@ import { Card, Pill, Titlu, btnPrimar, camp } from '@/components/ui';
 type Cand = 'azi' | 'maine' | 'zilnic';
 
 function Formular() {
-  const { adaugaReminder, locatari, sesiune, acum } = useCasa();
+  const { adaugaReminder, locatari, sesiune } = useCasa();
+  const acum = useAcum();
   const nume = locatari.length ? locatari.map((l) => l.nume) : [sesiune?.nume ?? 'Ion'];
   const [text, setText] = useState('');
   const [ora, setOra] = useState('');
@@ -82,7 +83,8 @@ function Formular() {
 }
 
 function Rand({ r }: { r: Reminder }) {
-  const { acum, bifeaza, stergeReminder, sesiune, simplu } = useCasa();
+  const { bifeaza, stergeReminder, sesiune, simplu } = useCasa();
+  const acum = useAcum();
   const facut = facutAzi(r, acum);
   const st = stareReminder(r, acum);
   const ascuns = r.discret && !sesiune && !simplu;
@@ -107,7 +109,8 @@ function Rand({ r }: { r: Reminder }) {
 }
 
 export default function Remindere() {
-  const { remindere, acum, sesiune, simplu } = useCasa();
+  const { remindere, sesiune, simplu } = useCasa();
+  const acum = useAcum();
   const [filtru, setFiltru] = useState<'toate' | 'azi' | 'todo'>('azi');
 
   if (!sesiune && !simplu) return <Blocat text="Reminderele sunt private. Deblocati ecranul ca sa le vedeti." />;
