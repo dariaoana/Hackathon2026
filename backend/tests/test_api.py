@@ -772,14 +772,35 @@ def test_comenzi_text_din_interfata(m, c):
 
 
 def test_remindere_criptate(m, c):
-    ion = m.antet(c, "111111")
     lista = [{"id": "a1", "text": "Pastila de tensiune", "ora": "20:00", "pentru": "Ion"}]
-    assert c.get("/api/remindere", headers=ion).json() == []
-    assert c.post("/api/remindere", json=lista, headers=ion).status_code == 200
-    assert c.get("/api/remindere", headers=ion).json() == lista
+    with m.client(TELEFON) as t:                               # se creează de pe telefon
+        ion = m.antet(t, "111111")
+        assert t.get("/api/remindere", headers=ion).json() == []
+        assert t.post("/api/remindere", json=lista, headers=ion).status_code == 200
+    assert c.get("/api/remindere", headers=m.antet(c, "111111")).json() == lista
     brut = m.db._exec("SELECT date FROM remindere").fetchone()["date"]
     assert b"Pastila" not in brut                              # criptat în baza de date
     assert c.get("/api/remindere", headers=m.antet(c, "333333")).status_code == 403
+
+
+def test_reminderele_se_creeaza_de_pe_telefon_iar_ecranul_doar_le_bifeaza(m, c):
+    r1 = {"id": "a1", "text": "Pastila", "ora": "08:00", "data": "2026-12-10", "repetare": "zilnic",
+          "pentru": "Ion", "discret": False, "facutLa": None, "amanatPana": None}
+    with m.client(TELEFON) as t:
+        ion = m.antet(t, "111111")
+        with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+            assert t.post("/api/remindere", json=[r1], headers=ion).status_code == 200
+            asteapta_ws(ws, lambda x: x["tip"] == "remindere")           # ecranul își cere lista din nou
+        assert t.get("/api/remindere", headers=m.antet(t, "333333")).status_code == 403   # vizitator
+    ion = m.antet(c, "111111")
+    nou = {**r1, "id": "a2", "text": "Altceva"}
+    r = c.post("/api/remindere", json=[r1, nou], headers=ion)
+    assert r.status_code == 403 and "telefon" in r.json()["detail"]      # ecranul nu adaugă
+    assert c.post("/api/remindere", json=[], headers=ion).status_code == 403             # nici nu șterge
+    assert c.post("/api/remindere", json=[{**r1, "text": "Schimbat"}], headers=ion).status_code == 403
+    bifat = {**r1, "facutLa": 1_765_350_000_000}
+    assert c.post("/api/remindere", json=[bifat], headers=ion).status_code == 200        # bifa: da
+    assert c.get("/api/remindere", headers=ion).json() == [bifat]
 
 
 def test_locatari_in_forma_interfetei(m, c):
@@ -853,14 +874,13 @@ def test_telefonul_nu_vede_datele_personale(m):
         ion, maria = m.antet(c, "111111"), m.antet(c, "222222")
         lista = c.get("/api/locatari", headers=maria).json()
         assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista)   # fără afecțiuni, vârstă
-        for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/remindere", ion), ("/api/jurnal", maria),
+        for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/jurnal", maria),
                             ("/api/jurnal-acces", maria), ("/api/camere/bucatarie/istoric", ion),
                             (f"/api/avatar/{m.ion}", ion), ("/api/video/usa", ion), ("/api/clipuri", ion),
                             ("/api/diagnostic/serial", maria)):
             r = c.get(cale, headers=antet)
             assert r.status_code == 403, cale
             assert "ecranul din casă" in r.json()["detail"]
-        assert c.post("/api/remindere", json=[], headers=ion).status_code == 403
         assert c.post("/api/locatari", json={"nume": "X", "rol": "locatar"}, headers=maria).status_code == 403
         assert c.post(f"/api/locatari/{m.ion}/sterge", headers=maria).status_code == 403
         assert c.get("/api/remindere", headers=ion).headers["cache-control"] == "no-store"
@@ -1077,9 +1097,10 @@ def test_ecranul_isi_reinnoieste_tokenul_telefonul_nu():
         assert tel.post("/api/auth/reinnoieste", headers=m.antet(tel, "111111")).status_code == 403
 
 
-def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c):
+def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c, monkeypatch):
     """Telefon (Tailscale) și ecranul casei văd aceeași stare: luminile pe care placa nu le are
     sunt ținute de backend și trimise tuturor; cele montate merg la Arduino."""
+    monkeypatch.setattr("app.main.PAUZA_LUMINA_S", 0.0)   # aici comutăm repede; pauza are testul ei
     m.injecteaza(c, sistem(relee="-1-0-", lumini="-1---"))  # placa: lumina din living și releele 2, 4
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
         inceput = asteapta_ws(ws, lambda x: x["tip"] == "sistem")
@@ -1142,3 +1163,52 @@ def test_radio_comun_intre_telefon_si_ecran(m, c):
         assert asteapta_ws(ws, lambda x: x.get("tip") == "radio")["post"] == "kiss"
     with c.websocket_connect("/ws") as ws:  # cine se conectează mai târziu află ce cântă
         assert asteapta_ws(ws, lambda x: x.get("tip") == "radio")["ruleaza"] is True
+
+
+def test_lumina_nu_se_poate_comuta_din_nou_imediat(m, c, monkeypatch):
+    """Pauza dintre comutări protejează becurile: a doua comandă pe aceeași lumină, prea repede = 429."""
+    m.cititor.conectat = False
+    ion = m.antet(c, "111111")
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:ON"}, headers=ion).status_code == 200
+    r = c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:OFF"}, headers=ion)
+    assert r.status_code == 429 and "Așteptați" in r.json()["detail"] and int(r.headers["Retry-After"]) >= 1
+    assert m.nucleu.mesaj_sistem()["lumini"] == "10000"                       # a rămas aprinsă
+    # altă lumină: nu e afectată
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
+    # după pauză merge
+    monkeypatch.setattr("app.main.PAUZA_LUMINA_S", 0.0)
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:OFF"}, headers=ion).status_code == 200
+
+
+def test_administratia_de_pe_telefon_cere_cheia_generata_si_expira(m, monkeypatch):
+    with m.client(LOCAL) as ecran:
+        maria = m.antet(ecran, "222222")
+        r = ecran.post("/api/admin/distanta/cheie", headers=maria)
+        assert r.status_code == 200
+        cheie = r.json()["cheie"]
+        assert len(cheie.replace("-", "")) == 20
+        assert ecran.get("/api/admin/securitate", headers=maria).json()["distanta"]["are_cheie"] is True
+    with m.client(TELEFON) as t:
+        maria, ion = m.antet(t, "222222"), m.antet(t, "111111")
+        assert t.get("/api/admin/securitate", headers=maria).status_code == 403              # doar PIN: nu
+        assert t.post("/api/admin/distanta/cheie", headers=maria).status_code == 403         # cheia se face doar pe ecran
+        assert t.post("/api/admin/distanta/intra", json={"cheie": cheie}, headers=ion).status_code == 403   # nu e admin
+        r = t.post("/api/admin/distanta/intra", json={"cheie": "AAAAA-BBBBB-CCCCC-DDDDD"}, headers=maria)
+        assert r.status_code == 401 and r.json()["incercari_ramase"] == 4
+        r = t.post("/api/admin/distanta/intra", json={"cheie": cheie.lower()}, headers=maria)
+        assert r.status_code == 200 and r.json()["expira_in"] == 15 * 60
+        s = t.get("/api/admin/securitate", headers=maria).json()
+        assert 0 < s["distanta"]["expira_in"] <= 15 * 60
+        assert t.get("/api/admin/paza", headers=maria).status_code == 200
+        assert t.post("/api/setari/mod", json={"mod_simplu": True}, headers=maria).status_code == 200
+        # fără stick, de la distanță: nu se scrie cheia, nu se face cheie nouă / parolă nouă
+        assert t.post("/api/admin/recuperare/noua", headers=maria).status_code == 403
+        assert t.post("/api/admin/stick/scrie", json={"folder": "/tmp"}, headers=maria).status_code == 403
+        # ieșire: sesiunea se închide
+        assert t.post("/api/admin/distanta/iesi", headers=maria).status_code == 200
+        assert t.get("/api/admin/paza", headers=maria).status_code == 403
+        # expirare: după ADMIN_DISTANTA_S nu mai merge
+        t.post("/api/admin/distanta/intra", json={"cheie": cheie}, headers=maria)
+        acum = time.monotonic()
+        monkeypatch.setattr("app.main.time.monotonic", lambda: acum + 15 * 60 + 1)
+        assert t.get("/api/admin/paza", headers=maria).status_code == 403

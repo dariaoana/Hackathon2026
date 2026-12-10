@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -26,8 +27,8 @@ import time
 from pathlib import Path
 
 from app.pin import amprenta_pin, hash_pin, valideaza_pin, verifica_pin
-from app.seif import (DateBlocate, EroareCriptare, Seif, deschide_recuperare, genereaza_pereche,
-                      genereaza_parola_recuperare, invelire_recuperare)
+from app.seif import (ARGON2, DateBlocate, EroareCriptare, Seif, amprenta_cheie_acces, deschide_recuperare,
+                      genereaza_pereche, genereaza_parola_recuperare, invelire_recuperare)
 
 log = logging.getLogger(__name__)
 
@@ -138,7 +139,7 @@ CREATE TABLE IF NOT EXISTS chei_date (
 );
 
 CREATE TABLE IF NOT EXISTS meta (
-    cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare" | "mod_simplu"
+    cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare" | "mod_simplu" | "acces_distanta"
     valoare TEXT NOT NULL                          -- JSON; nimic secret în clar (vezi docs/securitate.md)
 );
 """
@@ -275,6 +276,37 @@ class BazaDate:
         with self._lacat:
             with self._tranzactie() as con:
                 self._scrie_meta(con, "mod_simplu", bool(activ))
+
+    # ------------------------------------------------------------ administrarea de pe telefon / laptop
+
+    @property
+    def are_cheie_distanta(self) -> bool:
+        return self._meta("acces_distanta") is not None
+
+    def cheie_distanta_noua(self) -> str:
+        """Cheia cu care adminul intră în Administrație de pe telefon / laptop. Se arată o singură dată;
+        aici rămâne doar amprenta ei (Argon2id). Una nouă o înlocuiește pe cea veche."""
+        cheie = genereaza_parola_recuperare()
+        sare = os.urandom(16)
+        valoare = {"kdf": "argon2id", **ARGON2, "sare": base64.b64encode(sare).decode(),
+                   "amprenta": base64.b64encode(amprenta_cheie_acces(cheie, sare)).decode(), "creata_la": time.time()}
+        with self._lacat:
+            with self._tranzactie() as con:
+                self._scrie_meta(con, "acces_distanta", valoare)
+        return cheie
+
+    def verifica_cheie_distanta(self, cheie: str) -> bool:
+        salvata = self._meta("acces_distanta")
+        if not salvata:
+            return False
+        param = {k: salvata[k] for k in ("t", "m", "p")}
+        calculata = amprenta_cheie_acces(cheie, base64.b64decode(salvata["sare"]), param)
+        return hmac.compare_digest(calculata, base64.b64decode(salvata["amprenta"]))
+
+    def sterge_cheie_distanta(self) -> None:
+        with self._lacat:
+            with self._tranzactie() as con:
+                con.execute("DELETE FROM meta WHERE cheie = 'acces_distanta'")
 
     def _semnatura_publica(self, publica_b64: str) -> str:
         return semnatura_publica(self._secret_pin, publica_b64)

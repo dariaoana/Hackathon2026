@@ -49,7 +49,7 @@ function useGlisare(activ: boolean, schimba: (dir: 1 | -1) => void) {
 }
 
 function Schelet({ children }: { children: ReactNode }) {
-  const { fereastra, stare, sesiune, simplu } = useCasa();
+  const { fereastra, stare, sesiune, simplu, asistentaAuto } = useCasa();
   const cale = usePathname();
   const router = useRouter();
 
@@ -88,6 +88,16 @@ function Schelet({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       <Pornire />
       <Antet />
+      {simplu && asistentaAuto && (
+        // banda modului de asistenta pornit singur: spune de ce (cine a ramas acasa)
+        <div className="sub-repaus mx-auto mt-2 max-w-7xl px-2 sm:px-4" role="status">
+          <div className="colt-pixel flex items-center gap-3 border border-primar/40 bg-primar/15 px-3 py-2 text-[15px] font-semibold text-scris">
+            <i className="h-3 w-3 shrink-0 animate-pulse bg-primar" />
+            <span className="pixel text-[12px] text-primar">MOD ASISTENTA</span>
+            <span className="min-w-0 truncate">Pornit automat: acasa {asistentaAuto.length === 1 ? 'a ramas doar' : 'au ramas doar'} {asistentaAuto.join(' si ')}</span>
+          </div>
+        </div>
+      )}
       <main className="sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pb-28 pt-3 sm:px-5 sm:pt-4">
         <div key={cale} className={directie > 0 ? 'intra-dreapta' : 'intra-stanga'}>{children}</div>
       </main>
@@ -112,6 +122,10 @@ function Schelet({ children }: { children: ReactNode }) {
 }
 
 export default function Aplicatie({ children }: { children: ReactNode }) {
+  // prezentarea proiectului (codul QR de langa logo) e o pagina de sine statatoare, pentru vizitatori:
+  // fara bara de sus, dock, conexiune la casa sau ferestre de alerta; doar tema
+  const cale = usePathname();
+  if (cale.replace(/\/$/, '') === '/prezentare') return <TemaProvider>{children}</TemaProvider>;
   return (
     <TemaProvider>
       <CasaProvider>

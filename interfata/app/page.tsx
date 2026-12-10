@@ -30,6 +30,10 @@ function AcasaCompleta() {
   const hMedie = cuH.length ? cuH.reduce((s, c) => s + c.h!, 0) / cuH.length : undefined;
   const gazAlerta = stare.alerte.some((a) => ['gaz', 'co', 'incendiu'].includes(a.regula)) || stare.sistem.alarma !== '';
   const ok = camere.filter((c) => culoareCamera(c, acum) === 'verde').length;
+  // senzorul de gaz (MQ-2) si cel de CO (MQ-7): valorile din camerele care le au (cea mai mare)
+  const max = (v: (number | undefined)[]) => { const x = v.filter((n): n is number => n !== undefined); return x.length ? Math.max(...x) : undefined; };
+  const gaz = max(vii.map((c) => c.gaz));
+  const co = max(vii.map((c) => c.co));
   const valori = Boolean(sesiune);
   const persoane = Object.values(stare.persoane);
 
@@ -68,7 +72,9 @@ function AcasaCompleta() {
               <div className="coloana-telefon-marit grid grid-cols-2 gap-3 [@media(max-height:540px)]:gap-2.5">
                 <StatCard index={0} label="Temperatura" valoare={valori && tMedie !== undefined ? tMedie : '–'} zecimale={1} unitate="°C" detaliu={valori ? undefined : 'cu PIN'} />
                 <StatCard index={1} label="Umiditate" valoare={hMedie !== undefined ? Math.round(hMedie) : '–'} unitate="%" />
-                <StatCard index={2} label="Gaz / CO" ton={gazAlerta ? 'alerta' : 'ok'} valoare={gazAlerta ? 'Alerta' : 'Normal'} />
+                <StatCard index={2} label="Gaz / CO" ton={gazAlerta ? 'alerta' : 'ok'}
+                  valoare={gaz !== undefined ? gaz : gazAlerta ? 'Alerta' : 'Normal'} unitate={gaz !== undefined ? 'gaz' : undefined}
+                  detaliu={gaz !== undefined ? `${gazAlerta ? 'ALERTA' : 'Normal'} · prag 300${co !== undefined ? ` · CO ${co}` : ''}` : undefined} />
                 <StatCard index={3} label="Camere OK" ton={ok === camere.length ? 'ok' : 'atentie'} valoare={ok} unitate={`/ ${camere.length}`} />
               </div>
               <PanouLateral onCamera={setSelectata} />

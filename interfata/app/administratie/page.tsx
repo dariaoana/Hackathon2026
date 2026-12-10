@@ -1,11 +1,15 @@
 'use client';
 
-// Administratie (doar cont de admin, doar pe ecranul casei): cheia fizica a casei.
-// Stick pierdut -> parola de recuperare (generata la instalare) deschide datele pentru 30 de minute
-// -> "Cheie noua" (stick-ul pierdut nu mai deschide nimic) -> se scrie cheia pe un stick nou.
+// Administratie (doar cont de admin): cheia fizica a casei si paza sistemului.
+// Pe ecranul casei: tot. Stick pierdut -> parola de recuperare (generata la instalare) deschide datele
+// pentru 30 de minute -> "Cheie noua" (stick-ul pierdut nu mai deschide nimic) -> cheia pe un stick nou.
+// De pe telefon / laptop: PIN-ul de admin + cheia de acces generata pe ecranul casei (fara stick).
+// Sesiunea tine 15 minute, apoi (sau la iesirea din pagina) se inchide si telefonul se deconecteaza.
+// Ce cere stick-ul sau e doar al ecranului (cheie noua, stick, recuperare, iesire in sistem) nu apare.
 // Backend: GET/POST /admin/* (docs/api.md, docs/securitate.md).
-import { useCallback, useEffect, useState } from 'react';
-import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { adresaApi, peEcranulCasei, useAcum, useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
 import Santinela from '@/components/Santinela';
 import { Card, Pill, Titlu, Toggle, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
@@ -18,22 +22,22 @@ interface StareSecuritate {
   recuperare_blocata_in: number;
   blocat_manual?: boolean;
   stickuri: { folder: string; are_cheie: boolean }[];
+  distanta?: { are_cheie: boolean; expira_in: number | null };
 }
 
 type Raspuns = { ok: boolean; status: number; date: Record<string, unknown> };
 
 const minute = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-/** Parola apare o singura data: adminul o scrie pe hartie. */
-function ParolaNoua({ parola, onGata }: { parola: string; onGata: () => void }) {
+/** Parola (sau cheia de acces) apare o singura data: adminul o scrie pe hartie. */
+function ParolaNoua({ parola, onGata, titlu = 'Parola de recuperare noua', text }: { parola: string; onGata: () => void; titlu?: string; text?: string }) {
   const [scrisa, setScrisa] = useState(false);
   return (
     <Card className="space-y-3 border-2 border-atentie p-5">
-      <h2 className="font-semibold">Parola de recuperare noua</h2>
+      <h2 className="font-semibold">{titlu}</h2>
       <p className="select-all break-all rounded-xl bg-fond p-4 text-center font-mono text-2xl font-bold tracking-widest">{parola}</p>
       <p className="text-sm text-estompat">
-        Scrieti-o pe hartie acum si tineti-o in alt loc decat stick-ul. Nu se mai afiseaza niciodata
-        si nu se poate recupera. Parola veche nu mai merge.
+        {text ?? 'Scrieti-o pe hartie acum si tineti-o in alt loc decat stick-ul. Nu se mai afiseaza niciodata si nu se poate recupera. Parola veche nu mai merge.'}
       </p>
       <label className="flex items-center gap-3 text-sm">
         <input type="checkbox" className="h-5 w-5 accent-[var(--c-ok)]" checked={scrisa} onChange={(e) => setScrisa(e.target.checked)} />
@@ -90,6 +94,83 @@ function IesireInSistem() {
   );
 }
 
+/** De pe telefon / laptop: cheia de acces generata pe ecranul casei deschide Administratia 15 minute. */
+function IntrareDistanta({ cere, onIntrat }: { cere: (m: 'GET' | 'POST', c: string, corp?: unknown) => Promise<Raspuns>; onIntrat: (s: number) => void }) {
+  const [cheie, setCheie] = useState('');
+  const [lucrez, setLucrez] = useState(false);
+  const [eroare, setEroare] = useState<string | null>(null);
+  const intra = async () => {
+    setLucrez(true); setEroare(null);
+    const r = await cere('POST', 'admin/distanta/intra', { cheie });
+    setLucrez(false); setCheie('');
+    if (r.ok) { onIntrat(Number(r.date.expira_in ?? 900)); return; }
+    const ramase = r.date.incercari_ramase;
+    setEroare(`${String(r.date.detail ?? `Eroare ${r.status}`)}${typeof ramase === 'number' ? ` (mai sunt ${ramase} incercari)` : ''}`);
+  };
+  return (
+    <div className="aparitie mx-auto max-w-lg space-y-4">
+      <Titlu eticheta="Administratie" titlu="Acces de la distanta" />
+      <Card className="space-y-3 p-5">
+        <p className="text-sm text-estompat">
+          De pe telefon sau laptop, Administratia se deschide doar cu <b className="text-scris">cheia de acces</b> generata pe
+          ecranul casei (Administratie &rarr; Cheia casei &rarr; Acces de pe telefon / laptop). Fara stick. Sesiunea tine
+          15 minute, apoi va deconectati automat.
+        </p>
+        <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void intra(); }}>
+          <input className={`${camp} font-mono uppercase tracking-widest`} placeholder="XXXXX-XXXXX-XXXXX-XXXXX"
+            autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={64} autoFocus
+            value={cheie} onChange={(e) => setCheie(e.target.value)} aria-label="Cheia de acces" />
+          <button type="submit" className={btnPrimar} disabled={lucrez || cheie.replace(/[^0-9a-z]/gi, '').length < 20}>
+            {lucrez ? 'Verific...' : 'Intra in Administratie'}
+          </button>
+        </form>
+        {eroare && <p role="alert" className="bg-accent/15 px-3 py-2 text-sm text-accent">{eroare}</p>}
+      </Card>
+    </div>
+  );
+}
+
+/** Pe ecranul casei: cheia pentru administrarea de pe telefon / laptop (generata aici, aratata o data). */
+function CheieDistanta({ s, cere, onCheie, lucrez }: { s: StareSecuritate | null; cere: (m: 'GET' | 'POST', c: string, corp?: unknown) => Promise<Raspuns>; onCheie: (c: string) => void; lucrez: boolean }) {
+  const [confirma, setConfirma] = useState(false);
+  const are = s?.distanta?.are_cheie ?? false;
+  const genereaza = async () => {
+    const r = await cere('POST', 'admin/distanta/cheie');
+    setConfirma(false);
+    if (r.ok) onCheie(String(r.date.cheie));
+  };
+  return (
+    <>
+      <p className="text-sm text-estompat">
+        Cu PIN-ul de admin si aceasta cheie, Administratia (paza, modul simplu, blocarea datelor) se deschide si de pe
+        telefon sau laptop, 15 minute, fara stick. {are ? 'Exista o cheie; una noua o anuleaza pe cea veche.' : 'Nu exista inca o cheie.'}
+      </p>
+      {!confirma ? (
+        <button type="button" className={`${are ? btnSecundar : btnPrimar} mt-auto`} disabled={lucrez} onClick={() => (are ? setConfirma(true) : void genereaza())}>
+          {are ? 'Cheie noua...' : 'Genereaza cheia'}
+        </button>
+      ) : (
+        <div className="mt-auto grid grid-cols-2 gap-2">
+          <button type="button" className={btnPericol} onClick={() => void genereaza()}>Da, cheie noua</button>
+          <button type="button" className={btnSecundar} onClick={() => setConfirma(false)}>Anuleaza</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Sus, pe telefon / laptop: cat mai tine sesiunea de administrare; "Iesi" inchide si deconecteaza. */
+function SesiuneDistanta({ pana, onIesi }: { pana: number; onIesi: () => void }) {
+  const acum = useAcum();
+  const ramas = Math.max(0, Math.ceil((pana - acum) / 1000));
+  return (
+    <div role="status" className="colt-pixel flex flex-wrap items-center justify-between gap-2 border border-atentie/50 bg-atentie/15 px-4 py-2 text-sm">
+      <span>Administratie de la distanta · se inchide singura in <b className="cifre">{minute(ramas)}</b>, apoi va deconectati.</span>
+      <button type="button" className={btnSecundar} onClick={onIesi}>Iesi acum</button>
+    </div>
+  );
+}
+
 export default function Administratie() {
   const { sesiune, reincarcaDate, modSimplu, seteazaModSimplu } = useCasa();
   const [s, setS] = useState<StareSecuritate | null>(null);
@@ -102,7 +183,14 @@ export default function Administratie() {
   const [arataCheie, setArataCheie] = useState(false);
   const [arataRecuperare, setArataRecuperare] = useState(false);
   const [tab, setTab] = useState<'paza' | 'cheie'>('paza');
+  const [ecran, setEcran] = useState<boolean | null>(null);
+  const [distantaPana, setDistantaPana] = useState<number | null>(null);   // ms; doar pe telefon / laptop
+  const [cheieAcces, setCheieAcces] = useState<string | null>(null);
+  const { blocheaza: deconecteaza } = useCasa();
+  const router = useRouter();
+  const acum = useAcum();
   const token = sesiune?.token;
+  useEffect(() => setEcran(peEcranulCasei()), []);
 
   const cere = useCallback(async (metoda: 'GET' | 'POST', cale: string, corp?: unknown): Promise<Raspuns> => {
     try {
@@ -124,24 +212,47 @@ export default function Administratie() {
   }, [cere]);
 
   useEffect(() => {
-    if (!token || sesiune?.rol !== 'admin') return;
+    if (!token || sesiune?.rol !== 'admin' || ecran === null || (!ecran && distantaPana === null)) return;
     void incarca();
     const t = setInterval(() => void incarca(), 5000);   // stick introdus / scos, timpul ramas
     return () => clearInterval(t);
-  }, [token, sesiune?.rol, incarca]);
+  }, [token, sesiune?.rol, incarca, ecran, distantaPana]);
+
+  // De la distanta, la final (timpul a expirat, "Iesi acum" sau iesirea din pagina): sesiunea de
+  // administrare se inchide pe server si telefonul / laptopul se deconecteaza (cere iar PIN-ul).
+  const iesit = useRef(false);
+  const iesiDistanta = useCallback(async (mergiAcasa: boolean) => {
+    if (iesit.current) return;
+    iesit.current = true;
+    await cere('POST', 'admin/distanta/iesi').catch(() => undefined);
+    setDistantaPana(null);
+    deconecteaza();
+    if (mergiAcasa) router.replace('/');
+  }, [cere, deconecteaza, router]);
+  const sesiuneDeschisa = distantaPana !== null;
+  const iesiRef = useRef(iesiDistanta);
+  iesiRef.current = iesiDistanta;
+  const plecare = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!sesiuneDeschisa) return;
+    iesit.current = false;
+    clearTimeout(plecare.current);   // montat din nou imediat (React, in dezvoltare): nu e o plecare
+    // a parasit pagina Administratie: sesiunea se inchide si telefonul se deconecteaza
+    return () => { plecare.current = setTimeout(() => void iesiRef.current(false), 300); };
+  }, [sesiuneDeschisa]);
+  useEffect(() => {
+    if (distantaPana !== null && acum >= distantaPana) void iesiDistanta(true);
+  }, [acum, distantaPana, iesiDistanta]);
+  // serverul a inchis sesiunea (cheie noua pe ecran, repornire): tot iesire
+  useEffect(() => {
+    if (distantaPana !== null && eroare && /cheia de acces/i.test(eroare)) void iesiDistanta(true);
+  }, [eroare, distantaPana, iesiDistanta]);
 
   if (!sesiune) return <Blocat text="Administratia e doar pentru administrator." />;
   if (sesiune.rol !== 'admin') return <Blocat text="Administratia e doar pentru administrator (PIN admin)." />;
-  if (!peEcranulCasei()) {
-    return (
-      <div className="aparitie space-y-4">
-        <Titlu eticheta="Administratie" titlu="Doar pe ecranul casei" />
-        <Card className="p-5 text-sm text-estompat">
-          Cheia casei, parola de recuperare si stick-urile se administreaza doar de pe ecranul din casa,
-          nu de pe telefon: cine ar fura telefonul sau parola nu ar putea deschide datele de la distanta.
-        </Card>
-      </div>
-    );
+  if (ecran === null) return null;
+  if (!ecran && token && distantaPana === null) {
+    return <IntrareDistanta cere={cere} onIntrat={(s) => setDistantaPana(Date.now() + s * 1000)} />;
   }
   if (!token) {
     return (
@@ -219,6 +330,7 @@ export default function Administratie() {
     stick: 'M8 3h8v6H8zM6 9h12v9a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM10 5.5h.01M14 5.5h.01',
     parola: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
     simplu: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 9h14M12 9v12M8.5 21l3.5-6 3.5 6',
+    telefon: 'M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
   };
 
   return (
@@ -232,10 +344,16 @@ export default function Administratie() {
         </div>
       } />
 
+      {!ecran && distantaPana !== null && <SesiuneDistanta pana={distantaPana} onIesi={() => void iesiDistanta(true)} />}
+
       {tab === 'paza' && <Santinela cere={cere} />}
 
       {tab === 'cheie' && (<>
       {parolaNoua && <ParolaNoua parola={parolaNoua} onGata={() => setParolaNoua(null)} />}
+      {cheieAcces && (
+        <ParolaNoua parola={cheieAcces} titlu="Cheia de acces de pe telefon / laptop" onGata={() => setCheieAcces(null)}
+          text="Scrieti-o pe hartie sau in managerul de parole. Nu se mai afiseaza niciodata; o cheie noua o anuleaza pe aceasta. Nu deschide datele criptate si nu inlocuieste stick-ul." />
+      )}
       {mesaj && <p role="status" className="rounded-2xl bg-ok/15 px-4 py-2 text-sm">{mesaj}</p>}
       {eroare && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2 text-sm text-accent">{eroare}</p>}
 
@@ -276,7 +394,7 @@ export default function Administratie() {
               </button>
             </>
           )}
-          {s && !deblocat && (s.blocat_manual || s.stickuri.some((st) => st.are_cheie)) && (
+          {ecran && s && !deblocat && (s.blocat_manual || s.stickuri.some((st) => st.are_cheie)) && (
             <>
               <p className="text-sm text-estompat">Datele au fost blocate din acest ecran. Cheia casei e inca in Raspberry Pi.</p>
               <button type="button" className={`${btnPrimar} mt-auto`} disabled={lucrez} onClick={() => void redeschide()}>
@@ -286,7 +404,14 @@ export default function Administratie() {
           )}
         </Card>
 
-        {s && !deblocat && (
+        {ecran && (
+          <Card className={caseta}>
+            {titluCaseta(ICON.telefon, 'Acces de pe telefon / laptop')}
+            <CheieDistanta s={s} cere={cere} lucrez={lucrez} onCheie={(c) => { setCheieAcces(c); void incarca(); }} />
+          </Card>
+        )}
+
+        {ecran && s && !deblocat && (
           <Card className={caseta}>
             {titluCaseta(ICON.recuperare, 'Stick-ul s-a pierdut?')}
             <p className="text-sm text-estompat">
@@ -314,7 +439,7 @@ export default function Administratie() {
           </Card>
         )}
 
-        {s && deblocat && (
+        {ecran && s && deblocat && (
           <>
             <Card className={caseta}>
               {titluCaseta(ICON.stick, 'Scrie cheia pe stick')}
@@ -370,8 +495,8 @@ export default function Administratie() {
       </div>
       </>)}
 
-      {/* jos de tot, pe ambele file */}
-      <IesireInSistem />
+      {/* jos de tot, pe ambele file; doar pe ecranul casei */}
+      {ecran && <IesireInSistem />}
     </div>
   );
 }

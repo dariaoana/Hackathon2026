@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import asyncio
 import glob
+import hashlib
 import hmac
 import html
 import logging
+import math
 import os
 import re
 import sys
@@ -248,6 +250,10 @@ class CerereRecuperare(BaseModel):
     parola: str = Field(min_length=1, max_length=64)
 
 
+class CerereCheieDistanta(BaseModel):
+    cheie: str = Field(min_length=1, max_length=64)
+
+
 class CerereCheieNoua(BaseModel):
     confirmare: str = Field(max_length=32)     # trebuie să fie exact "CHEIE NOUA"
 
@@ -257,6 +263,23 @@ class CerereStick(BaseModel):
 
 
 RECUPERARE_MAX_INCERCARI = 5
+# Administrația de pe telefon / laptop: cu PIN-ul de admin ȘI cheia generată pe ecranul casei. Sesiunea
+# ține ADMIN_DISTANTA_S, apoi se închide singură (interfața deconectează și telefonul).
+ADMIN_DISTANTA_S = 15 * 60
+# Pauza dintre două comutări ale aceleiași lumini (lumina unei camere sau releul 2, toată casa):
+# aprinsul/stinsul repetat, la câteva sute de milisecunde, arde becurile și releele.
+PAUZA_LUMINA_S = 3.0
+# Ce poate schimba ecranul casei la un reminder: doar bifa și amânarea (restul se face de pe telefon).
+CAMPURI_BIFARE = frozenset({"facutLa", "amanatPana"})
+
+
+def doar_bifari(vechi: list, noi: list) -> bool:
+    """Aceleași remindere (aceleași id-uri, același text, oră, zi...), cel mult bifate / amânate altfel."""
+    def fara_bifa(r: dict) -> dict:
+        return {k: v for k, v in r.items() if k not in CAMPURI_BIFARE}
+    a = {r.get("id"): fara_bifa(r) for r in vechi if isinstance(r, dict)}
+    b = {r.get("id"): fara_bifa(r) for r in noi}
+    return len(b) == len(noi) and a == b
 RECUPERARE_BLOCARE_S = 15 * 60
 
 
@@ -511,9 +534,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         """Interfața întreabă ce mod are casa (nimic personal): {"mod_simplu": bool}."""
         return {"mod_simplu": db.mod_simplu()}
 
-    @app.post("/setari/mod", dependencies=ECRAN)
+    def mod_ecran_sau_distanta(request: Request) -> None:
+        ecran_sau_distanta(request)   # definită mai jos, la Administrație
+
+    @app.post("/setari/mod", dependencies=[Depends(mod_ecran_sau_distanta)])
     def mod_simplu_seteaza(cerere: ModSimplu, request: Request, u: Utilizator = admin):
-        """Aparținătorul (admin, cu PIN, pe ecranul casei) pornește sau oprește modul simplu."""
+        """Aparținătorul (admin, cu PIN, pe ecranul casei sau cu cheia de acces de pe telefon / laptop)
+        pornește sau oprește modul simplu."""
         db.seteaza_mod_simplu(cerere.mod_simplu)
         jurnal(request, u, "permis", "mod simplu " + ("pornit" if cerere.mod_simplu else "oprit"))
         return {"mod_simplu": db.mod_simplu()}
@@ -785,6 +812,16 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     # ------------------------------------------------------------ comenzi
 
+    ultima_comutare: dict[str, float] = {}   # lumina (camera sau "RELEU2") -> când s-a comutat ultima oară
+
+    def pauza_lumina(cheie: str, request: Request, u: Utilizator, cmd: str) -> None:
+        """Refuză comutarea dacă lumina s-a comutat acum mai puțin de PAUZA_LUMINA_S (429, cu secundele rămase)."""
+        ramas = PAUZA_LUMINA_S - (time.monotonic() - ultima_comutare.get(cheie, -PAUZA_LUMINA_S))
+        if ramas > 0:
+            jurnal(request, u, "refuzat (pauză lumină)", cmd)
+            raise HTTPException(status_code=429, detail=f"Așteptați {math.ceil(ramas)} s: lumina tocmai a fost comutată (protejează becul)",
+                                headers={"Retry-After": str(math.ceil(ramas))})
+
     @app.post("/comenzi/releu")
     async def comanda_releu(cerere: ComandaReleu, request: Request, u: Utilizator = locatar):
         if cerere.releu == RELEU_PI:
@@ -795,7 +832,11 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         if cerere.stare == "CLIPESTE" and cerere.releu != RELEU_LUMINI:
             raise HTTPException(status_code=422, detail="Doar luminile (releul 2) pot clipi")
         cmd = f"RELEU:{cerere.releu}:{cerere.stare}"
+        if cerere.releu == RELEU_LUMINI:
+            pauza_lumina("RELEU2", request, u, cmd)
         ack = await nucleu.comanda(cmd)
+        if cerere.releu == RELEU_LUMINI and ack and ack.get("ok"):
+            ultima_comutare["RELEU2"] = time.monotonic()
         jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
         return raspuns_ack(ack, cmd)
 
@@ -822,7 +863,10 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             return await comanda_releu(ComandaReleu(releu=int(releu[1]), stare=releu[2]), request, u)
         lumina = re.fullmatch(r"LUMINA:([A-Z]+):(ON|OFF)", cmd)
         if lumina and lumina[1].lower() in setari.camere:
+            pauza_lumina(lumina[1], request, u, cmd)
             ack = await nucleu.comanda(cmd)
+            if ack and ack.get("ok"):
+                ultima_comutare[lumina[1]] = time.monotonic()
             jurnal(request, u, "permis" if ack and ack.get("ok") else "eșuat", cmd)
             return raspuns_ack(ack, cmd)
         jurnal(request, u, "refuzat (comandă nepermisă)", cmd)
@@ -830,11 +874,14 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     # ------------------------------------------------------------ remindere (interfața)
 
-    @app.get("/remindere", dependencies=ECRAN)
+    # Reminderele se CREEAZĂ (și se șterg) de pe telefon / laptop, cu PIN de locatar sau admin; ecranul
+    # casei doar le arată (calendarul) și le bifează („Am făcut”, „Peste 10 minute”). Vizitatorii nu le văd.
+
+    @app.get("/remindere")
     def remindere(_u: Utilizator = Depends(locatar_sau_simplu)):
         return db.remindere()
 
-    @app.post("/remindere", dependencies=ECRAN_STICK)
+    @app.post("/remindere", dependencies=[Depends(cu_stick)])
     async def salveaza_remindere(request: Request, u: Utilizator = Depends(locatar_sau_simplu)):
         if len(await request.body()) > 200_000:
             raise HTTPException(status_code=413, detail="Lista e prea mare")
@@ -844,7 +891,11 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raise HTTPException(status_code=422, detail="JSON invalid") from None
         if not isinstance(lista, list) or len(lista) > 500 or not all(isinstance(r, dict) for r in lista):
             raise HTTPException(status_code=422, detail="Se așteaptă o listă de remindere")
+        if display_local(request) and not doar_bifari(db.remindere(), lista):
+            jurnal(request, u, "refuzat (reminderele se creează de pe telefon)", "REMINDERE")
+            raise interzis("Reminderele se adaugă și se șterg de pe telefon; pe ecranul casei doar se văd și se bifează")
         db.salveaza_remindere(lista)
+        await nucleu.difuzeaza({"tip": "remindere"})   # fără conținut: ecranele își cer din nou lista
         return {"ok": True}
 
     # ------------------------------------------------------------ administrație (cheia casei)
@@ -861,10 +912,81 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                     gasite.append(cale)
         return gasite
 
-    @app.get("/admin/securitate", dependencies=ECRAN)
-    def admin_securitate(_u: Utilizator = admin):
+    # ---- de pe telefon / laptop: PIN de admin + cheia generată pe ecran; sesiune scurtă, fără stick
+    sesiuni_distanta: dict[str, float] = {}   # amprenta token-ului -> când expiră (time.monotonic)
+    blocare_distanta = Blocare(RECUPERARE_MAX_INCERCARI, RECUPERARE_BLOCARE_S)
+
+    def amprenta_token(request: Request) -> str:
+        return hashlib.sha256((token_din_cerere(request) or "").encode()).hexdigest()
+
+    def distanta_ramas(request: Request) -> int:
+        """Secundele rămase din sesiunea de administrare de la distanță a acestui token (0 = nu are)."""
+        pana = sesiuni_distanta.get(amprenta_token(request))
+        if pana is None:
+            return 0
+        ramas = pana - time.monotonic()
+        if ramas <= 0:
+            sesiuni_distanta.pop(amprenta_token(request), None)
+            return 0
+        return math.ceil(ramas)
+
+    def ecran_sau_distanta(request: Request) -> None:
+        """Ecranul casei, sau un telefon / laptop cu sesiune de administrare deschisă cu cheia generată."""
+        if display_local(request) or distanta_ramas(request) > 0:
+            return
+        jurnal(request, None, "refuzat (administrație: cheia de acces lipsește sau a expirat)")
+        raise interzis("De pe telefon / laptop, Administrația cere cheia de acces generată pe ecranul casei")
+
+    ADMIN_ORIUNDE = [Depends(ecran_sau_distanta)]
+
+    @app.post("/admin/distanta/cheie", dependencies=ECRAN)
+    def admin_cheie_distanta(request: Request, u: Utilizator = admin):
+        """Pe ecranul casei: o cheie nouă pentru administrarea de pe telefon / laptop (arătată o dată).
+        Cea veche nu mai merge, iar sesiunile deschise cu ea se închid."""
+        cheie = db.cheie_distanta_noua()
+        sesiuni_distanta.clear()
+        jurnal(request, u, "permis (cheia veche nu mai merge)", "CHEIE ACCES DISTANTA NOUA")
+        return {"cheie": cheie, "durata_s": ADMIN_DISTANTA_S}
+
+    @app.post("/admin/distanta/sterge", dependencies=ECRAN)
+    def admin_sterge_cheie_distanta(request: Request, u: Utilizator = admin):
+        db.sterge_cheie_distanta()
+        sesiuni_distanta.clear()
+        jurnal(request, u, "permis", "CHEIE ACCES DISTANTA STEARSA")
+        return {"ok": True}
+
+    @app.post("/admin/distanta/intra")
+    async def admin_intra_distanta(cerere: CerereCheieDistanta, request: Request, u: Utilizator = admin):
+        """De pe telefon / laptop, după PIN-ul de admin: cheia generată deschide Administrația ADMIN_DISTANTA_S."""
+        if display_local(request):
+            return {"ok": True, "expira_in": None}           # pe ecranul casei nu e nevoie
+        ramas = blocare_distanta.ramas_blocat("distanta")
+        if ramas:
+            jurnal(request, u, "refuzat (blocat)", "CHEIE ACCES DISTANTA")
+            return JSONResponse(status_code=429, content={
+                "detail": f"Prea multe încercări. Mai încearcă peste {max(1, round(ramas / 60))} minute.", "deblocare_in": ramas})
+        if not db.are_cheie_distanta:
+            raise HTTPException(status_code=409, detail="Nu există cheie de acces: generați una pe ecranul casei (Administrație)")
+        if not await asyncio.to_thread(db.verifica_cheie_distanta, cerere.cheie):   # Argon2id: în alt fir
+            incercari = blocare_distanta.esec("distanta")
+            jurnal(request, u, "refuzat (cheie greșită)", "CHEIE ACCES DISTANTA")
+            return JSONResponse(status_code=401, content={"detail": "Cheie greșită", "incercari_ramase": incercari})
+        blocare_distanta.succes("distanta")
+        sesiuni_distanta[amprenta_token(request)] = time.monotonic() + ADMIN_DISTANTA_S
+        jurnal(request, u, "permis", "ADMINISTRATIE DE LA DISTANTA")
+        return {"ok": True, "expira_in": ADMIN_DISTANTA_S}
+
+    @app.post("/admin/distanta/iesi")
+    def admin_iesi_distanta(request: Request, u: Utilizator = admin):
+        if sesiuni_distanta.pop(amprenta_token(request), None) is not None:
+            jurnal(request, u, "permis", "ADMINISTRATIE DE LA DISTANTA: IESIRE")
+        return {"ok": True}
+
+    @app.get("/admin/securitate", dependencies=ADMIN_ORIUNDE)
+    def admin_securitate(request: Request, _u: Utilizator = admin):
         seif = db.seif
         return {
+            "distanta": {"are_cheie": db.are_cheie_distanta, "expira_in": None if display_local(request) else distanta_ramas(request)},
             "date_deblocate": seif.deblocat,
             "deblocat_prin": seif.deblocat_prin,
             "recuperare_expira_in": nucleu.paza.recuperare_ramas_s,
@@ -874,23 +996,23 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             "stickuri": [{"folder": str(f), "are_cheie": (f / NUME_FISIER_STICK).is_file()} for f in foldere_stick()],
         }
 
-    @app.get("/admin/paza", dependencies=ECRAN)
+    @app.get("/admin/paza", dependencies=ADMIN_ORIUNDE)
     def admin_paza(_u: Utilizator = admin):
         """Santinela: tentativele de atac (scanări, forță brută, furt de date, distrugere), docs/api.md."""
         return santinela.raport()
 
-    @app.get("/admin/paza/trafic", dependencies=ECRAN)
+    @app.get("/admin/paza/trafic", dependencies=ADMIN_ORIUNDE)
     def admin_paza_trafic(dupa: int = Query(0, ge=0), _u: Utilizator = admin):
         """Captura live (ca în Wireshark): pachetele cu nr > dupa și traficul plăcilor de rețea."""
         return santinela.captura(dupa)
 
-    @app.post("/admin/paza/sterge", dependencies=ECRAN)
+    @app.post("/admin/paza/sterge", dependencies=ADMIN_ORIUNDE)
     def admin_paza_sterge(request: Request, u: Utilizator = admin):
         santinela.sterge()
         jurnal(request, u, "permis", "PAZA: lista ștearsă")
         return {"ok": True}
 
-    @app.post("/admin/paza/demo", dependencies=ECRAN)
+    @app.post("/admin/paza/demo", dependencies=ADMIN_ORIUNDE)
     def admin_paza_demo(request: Request, u: Utilizator = admin):
         """Prezentare: un atac simulat de la adrese de documentație (203.0.113.x, RFC 5737)."""
         santinela.demonstratie()
@@ -930,7 +1052,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return {"ok": True, "date_deblocate": True, "deblocat_prin": "recuperare",
                 "expira_in": nucleu.paza.recuperare_ramas_s}
 
-    @app.post("/admin/blocheaza", dependencies=ECRAN)
+    @app.post("/admin/blocheaza", dependencies=ADMIN_ORIUNDE)
     async def admin_blocheaza(request: Request, u: Utilizator = admin):
         jurnal(request, u, "permis", "BLOCHEAZA DATELE")
         await nucleu.schimbare_stick(nucleu.paza.blocheaza())

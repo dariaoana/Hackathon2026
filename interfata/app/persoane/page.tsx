@@ -476,8 +476,37 @@ function PersoaneTelefon({ locatari }: { locatari: (Locatar & { camera?: string 
   );
 }
 
+/** Cine a trecut pe la usi: camerele de la usile camerelor (fata) si senzorii usilor. */
+function TreceriUsi() {
+  const { stare, asistentaAuto } = useCasa();
+  const loc = (x: string) => (x === 'afara' ? 'afara' : NUME_CAMERA[x as keyof typeof NUME_CAMERA].toLowerCase());
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold">Usile casei</h2>
+        <span className="text-xs text-estompat">camera cu recunoastere faciala + senzor la fiecare usa</span>
+        {asistentaAuto && <span className="ml-auto"><Pill ton="atentie">mod asistenta automat</Pill></span>}
+      </div>
+      {stare.treceri.length === 0 ? (
+        <p className="mt-3 text-sm text-estompat">Nicio trecere inca.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-scris/10 text-sm">
+          {stare.treceri.slice(0, 8).map((t) => (
+            <li key={`${t.la}-${t.id}-${t.spre}`} className="flex items-center gap-3 py-2">
+              <span className="w-12 shrink-0 font-mono text-xs text-estompat">{new Date(t.la).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' })}</span>
+              <b className="shrink-0">{t.nume}</b>
+              <span className="min-w-0 flex-1 truncate">{t.spre === 'afara' ? 'a iesit din casa' : t.din === 'afara' ? 'a intrat in casa' : `${loc(t.din)} → ${loc(t.spre)}`}</span>
+              <span className="pixel shrink-0 text-[10px] text-estompat">{[t.fata && 'FATA', t.senzor && 'USA'].filter(Boolean).join(' + ')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export default function Persoane() {
-  const { sesiune, locatari } = useCasa();
+  const { sesiune, locatari, stare } = useCasa();
   const [adauga, setAdauga] = useState(false);
   const [ecran, setEcran] = useState(true);
   useEffect(() => setEcran(peEcranulCasei()), []);
@@ -489,12 +518,13 @@ export default function Persoane() {
 
   return (
     <div className="aparitie space-y-4">
-      <Titlu eticheta="Persoane" titlu={`${locatari.length} in casa`}
+      <Titlu eticheta="Persoane" titlu={`${Object.values(stare.persoane).filter((p) => p.camera).length} acasa din ${locatari.length}`}
         dreapta={<div className="flex items-center gap-2"><ChatMesaje />{sesiune.rol === 'admin' && !adauga && <button type="button" className={btnPrimar} onClick={() => setAdauga(true)}>Adauga persoana</button>}</div>} />
       {adauga && <Adauga onGata={() => setAdauga(false)} />}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {locatari.map((l) => <CardPersoana key={l.id} l={l} />)}
       </div>
+      <TreceriUsi />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/st
 import { CAMERE, NUME_CAMERA, RELEU } from '@/lib/tipuri';
 import Link from 'next/link';
 import Blocat from '@/components/Blocat';
+import ToggleLumina from '@/components/ToggleLumina';
 import { Card, Pill, Titlu, Toggle, btnPrimar, btnSecundar } from '@/components/ui';
 
 function Dispozitiv({ nume, detaliu, pornit, alerta, icon, children }: { nume: string; detaliu: string; pornit?: boolean; alerta?: boolean; icon: ReactNode; children: ReactNode }) {
@@ -49,7 +50,7 @@ export default function Dispozitive() {
               const on = luminaPornita(stare.sistem, c);
               return (
                 <Dispozitiv key={c} nume={NUME_CAMERA[c]} detaliu={!curent ? 'oprita (baterie)' : on ? 'aprinsa' : 'stinsa'} pornit={on} icon={BEC}>
-                  <Toggle pornit={on} label={`Lumina ${NUME_CAMERA[c]}`} dezactivat={!curent}
+                  <ToggleLumina lumina={c} pornit={on} label={`Lumina ${NUME_CAMERA[c]}`} dezactivat={!curent}
                     onClick={() => comanda(`LUMINA:${c.toUpperCase()}:${on ? 'OFF' : 'ON'}`)} />
                 </Dispozitiv>
               );

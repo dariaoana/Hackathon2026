@@ -95,14 +95,30 @@ Alte adrese (doar pentru dezvoltare): `.env.local` cu `NEXT_PUBLIC_WS_URL` /
 | Pagina | Ce are | Cine o vede |
 |---|---|---|
 | **Acasa** | planul casei, cartonase, panoul lateral (stare, urmatorul reminder, cine e acasa, alerte) | toti; valorile doar dupa deblocare |
-| **Remindere** | to-do + remindere cu ora (azi / maine / zilnic), "discret", dictare vocala | deblocat |
+| **Remindere** | telefon: lista + adaugare (to-do, remindere cu ora, "discret", dictare vocala). Ecranul casei: doar citire, un calendar pe luna in centru; atingerea unei zile il muta la stanga, iar in dreapta apar activitatile zilei pe ore (0:00-23:59) | deblocat (ecranul: si in modul simplu) |
 | **Alerte** | alertele active cu "Sunt bine" + istoricul sesiunii | toti; istoricul doar deblocat |
 | **Dispozitive** | lumini, ventilator, apa (electrovalva), usa | deblocat (usa: locatar / admin) |
-| **Persoane** | profiluri, categorii, date medicale (doar persoana insasi + admin), adaugare cu acord GDPR, "Sterge datele mele" | locatar / admin |
+| **Persoane** | profiluri, categorii, date medicale (doar persoana insasi + admin), adaugare cu acord GDPR, "Sterge datele mele", "Usile casei" (cine a trecut prin ce usa) | locatar / admin |
 | **Jurnal** | jurnalul de acces ca lant de hash-uri SHA-256 + "Verifica integritatea" | admin |
 
 Filele arata numarul de alerte neconfirmate si de remindere scadente. Pe display-ul de 7"
 apar doar iconitele.
+
+**Codul QR de langa logo:** duce la `/prezentare/`, pagina de prezentare a proiectului (fara bara de
+sus si dock, servita tot de pe Pi). Atingere = codul se mareste peste un fundal intunecat. Pe ecranul
+casei adresa e cea Tailscale (`/acces/adresa`), altfel adresa din bara. Ascuns in modul simplu.
+
+**Luminile** au o pauza de 3 s intre doua comutari (`lib/lumini.ts`, si pe backend: 429), ca sa nu
+se arda becurile; comutatorul arata secundele ramase.
+
+**Modul de asistenta automat** (doar pe ecranul casei): camerele si senzorii de la usi (si cele dintre
+camere) spun cine e in ce camera. Daca toti cei ramasi acasa au dizabilitati (`acces_redus` sau
+categoriile din `DIZABILITATI`), interfata trece singura pe modul simplu (dock limitat, text mare) si
+arata banda "MOD ASISTENTA". In simulator: Setari > "Maria pleaca (Ion ramane singur)" / "Maria se
+intoarce acasa".
+
+**Administratia de pe telefon / laptop** cere cheia de acces generata pe ecranul casei (nu stick-ul);
+sesiunea expira dupa 15 minute, iar adminul e deconectat singur la expirare sau cand iese din pagina.
 
 **Usor pe Raspberry Pi:** animatiile folosesc doar `opacity` si `transform` (fara blur,
 fara umbre animate), iar `prefers-reduced-motion` le opreste complet.

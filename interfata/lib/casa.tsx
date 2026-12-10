@@ -8,8 +8,9 @@ import { Simulator, type Scenariu } from './simulator';
 import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
 import { conecteazaCuAmprenta } from './amprenta';
+import { luminaDinComanda, marcheazaComutare, pauzaRamasa } from './lumini';
 import { CATALOG, type Parte } from './chat';
-import { CAMERE, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
+import { CAMERE, DIZABILITATI, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
 //   nesetat     -> `npm run dev`: simulator | `npm run build` (pe Pi): WebSocket-ul backend-ului, /ws pe aceeasi adresa
@@ -78,8 +79,11 @@ interface Context {
   sesiune: Sesiune | null;
   /** Modul simplu e pornit de aparatinator (setare a casei, pastrata pe backend). */
   modSimplu: boolean;
-  /** Interfata simpla se vede efectiv: modul e pornit si nu e un admin conectat (adminul vede tot). */
+  /** Interfata simpla se vede efectiv: modul e pornit (sau asistenta automata) si nu e un admin conectat (adminul vede tot). */
   simplu: boolean;
+  /** Ecranul casei: acasa au ramas doar persoane cu dizabilitati (toti ceilalti au plecat) ->
+   *  modul de asistenta porneste singur. Lista = numele lor, pentru banda de sus; null = nu e cazul. */
+  asistentaAuto: string[] | null;
   seteazaModSimplu: (activ: boolean) => Promise<boolean>;
   fereastra: Fereastra;
   deschide: (f: Fereastra) => void;
@@ -184,9 +188,22 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const [fereastra, deschide] = useState<Fereastra>(null);
   const [simulat, setSimulat] = useState(SIMULATOR);
   const [modSimplu, setModSimplu] = useState(false);   // live: citit de la backend; simulator: ?simplu in adresa
-  const simplu = modSimplu && sesiune?.rol !== 'admin';
   const [remindere, setRemindere] = useState<Reminder[]>(() => (SIMULATOR ? remindereDemo() : []));
+  const [reincarcari, setReincarcari] = useState(0);   // +1 = cere din nou remindere, persoane, jurnal
   const [locatari, setLocatari] = useState<Locatar[]>(() => (SIMULATOR ? LOCATARI_DEMO : []));
+
+  // Modul de asistenta automat (doar pe ecranul casei): camerele si senzorii de la usi stiu cine e in ce
+  // camera; daca toti cei prezenti au dizabilitati (locatarii fara dizabilitati au plecat), interfata
+  // trece singura pe modul simplu. Dizabilitatea: din mesaj (acces_redus) sau din profilul persoanei.
+  const [ecranCasa, setEcranCasa] = useState(false);
+  useEffect(() => setEcranCasa(peEcranulCasei()), []);
+  const asistentaAuto = useMemo(() => {
+    if (!ecranCasa) return null;
+    const prezenti = Object.values(stareBruta.persoane).filter((p) => p.camera);
+    const redus = (id: number, r?: boolean) => r ?? locatari.find((l) => l.id === id)?.categorii.some((c) => DIZABILITATI.includes(c));
+    return prezenti.length > 0 && prezenti.every((p) => redus(p.id, p.redus) === true) ? prezenti.map((p) => p.nume) : null;
+  }, [ecranCasa, stareBruta.persoane, locatari]);
+  const simplu = (modSimplu || asistentaAuto !== null) && sesiune?.rol !== 'admin';
   const [jurnal, setJurnal] = useState<IntrareJurnal[]>([]);
   const sim = useRef<Simulator | null>(null);
   const sesRef = useRef(sesiune);
@@ -203,6 +220,8 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (l.length) dispatch({ tip: 'mesaje', lista: l });
   }, []);
   const primeste = useCallback((m: Mesaj) => {
+    // reminderele s-au schimbat (adaugate de pe un telefon): cerem lista din nou (cu PIN-ul acestui ecran)
+    if (m.tip === 'remindere') { setReincarcari((n) => n + 1); return; }
     lot.current.push({ m, acum: Date.now() });   // fiecare mesaj cu ora la care a sosit
     if (!IN_LOT.has(m.tip)) golesteLot();        // urgent: impreuna cu ce astepta inainte (ordinea ramane)
     else if (lotTimer.current === undefined) lotTimer.current = setTimeout(golesteLot, LOT_MS);
@@ -333,8 +352,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     };
   }, [simulat, primeste, tokenWs]);
 
-  // live: dupa deblocare luam remindere, persoane si jurnal de la backend
-  const [reincarcari, setReincarcari] = useState(0);
+  // live: dupa deblocare luam remindere, persoane si jurnal de la backend (reincarcari: mai sus)
   useEffect(() => {
     if (!live) return;
     // modul simplu: ecranul casei vede remindere fara PIN (backend-ul le da doar lui)
@@ -430,7 +448,24 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     return { rezultat: 'ok' as RezultatPin };
   }, []);
 
+  // orice lumina care si-a schimbat starea (de pe orice ecran) porneste pauza de comutare (lib/lumini.ts)
+  const luminiAnterioare = useRef<string | null>(null);
+  useEffect(() => {
+    const acum = stareBruta.sistem.lumini + stareBruta.sistem.relee[1];
+    const vechi = luminiAnterioare.current;
+    luminiAnterioare.current = acum;
+    if (vechi === null) return;
+    CAMERE.forEach((c, i) => { if (vechi[i] !== acum[i]) marcheazaComutare(c); });
+    if (vechi[CAMERE.length] !== acum[CAMERE.length]) marcheazaComutare('toata');
+  }, [stareBruta.sistem.lumini, stareBruta.sistem.relee]);
+
   const comanda = useCallback(async (cmd: string) => {
+    // aceeasi lumina, comutata adineauri: nu trimitem (butonul arata secundele ramase)
+    const lumina = luminaDinComanda(cmd);
+    if (lumina) {
+      if (pauzaRamasa(lumina) > 0) return false;
+      marcheazaComutare(lumina);
+    }
     if (sim.current) {
       sim.current.comanda(cmd);
       scrieJurnal(cmd === 'USA:DESCHIDE' ? 'Usa deschisa' : `Comanda ${cmd}`);
@@ -492,7 +527,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   }, [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, panaTest: panaDemo, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -606,7 +641,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
     trimiteMesaj,
-  }), [stare, panaDemo, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
+  }), [stare, panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
 
   return (
     <AcumCtx.Provider value={acum}>
