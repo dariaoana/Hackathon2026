@@ -17,7 +17,7 @@ function Valoare({ eticheta, valoare, unitate }: { eticheta: string; valoare?: n
   return (
     <div className="rounded-2xl bg-fond/70 p-3 ring-1 ring-scris/[.05]">
       <span className="block text-[10px] uppercase tracking-wider text-estompat">{eticheta}</span>
-      <span className="text-xl font-medium tracking-[-0.03em] tabular-nums">{valoare ?? '–'}</span>
+      <span className="cifre text-xl">{valoare ?? '–'}</span>
       {valoare !== undefined && unitate && <span className="ml-0.5 text-xs text-estompat">{unitate}</span>}
     </div>
   );

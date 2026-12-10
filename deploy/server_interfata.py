@@ -52,6 +52,7 @@ import urllib.request
 from pathlib import Path
 
 import acces
+import retea
 
 DIRECTOR = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/casa/interfata/out")
 PORT = int(os.environ.get("PORT_INTERFATA", "3000"))
@@ -212,6 +213,21 @@ def catre_viziune(metoda: str, cale: str, corp: dict | None = None, timeout: flo
         return 503, {"detail": f"Viziunea nu raspunde ({e.__class__.__name__})"}
 
 
+def rol_din_token(token: str | None) -> str | None:
+    """Rolul contului dupa backend ("admin" / "locatar"), nu dupa ce spune pagina. None = fara cont valid."""
+    if not token:
+        return None
+    for cale, rol in (("/admin/securitate", "admin"), ("/locatari", "locatar")):
+        cerere = urllib.request.Request(f"{BACKEND}{cale}", headers={"Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(cerere, timeout=4) as r:
+                if r.status == 200:
+                    return rol
+        except (urllib.error.URLError, OSError, ValueError):
+            continue
+    return None
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):   # fara token-uri in jurnal
         sys.stderr.write("%s %s\n" % (self.client_address[0], fmt % args))
@@ -341,8 +357,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except ValueError:
             return {}
 
+    # ------------------------------------------------------------ Wi-Fi si Bluetooth (deploy/retea.py)
+    def _retea(self, metoda: str) -> None:
+        """Doar ecranul casei. Starea (iconitele din antet) fara cont; lista si schimbarile cer PIN:
+        Bluetooth = locatar sau admin, Wi-Fi = doar admin (o retea gresita scoate casa de pe internet)."""
+        if not self._e_ecranul():
+            self._json(403, {"detail": "Wi-Fi si Bluetooth se schimba doar de pe ecranul casei"})
+            return
+        cale, _, query = self.path.partition("?")
+        if metoda == "GET" and cale == "/__retea":
+            self._json(200, {"wifi": retea.stare_wifi(), "bt": retea.stare_bt()})
+            return
+        antet = self.headers.get("Authorization", "")
+        rol = rol_din_token(antet[7:].strip() if antet.lower().startswith("bearer ") else None)
+        wifi = cale == "/__retea/wifi"
+        if cale not in ("/__retea/wifi", "/__retea/bt"):
+            self.send_error(404)
+            return
+        if rol is None or (wifi and rol != "admin"):
+            self._json(403, {"detail": "Wi-Fi-ul il schimba doar administratorul" if wifi and rol else "Deblocati cu PIN-ul"})
+            return
+        if metoda == "GET":
+            if wifi:
+                self._json(200, {"retele": retea.retele_wifi(rescan="rescan=1" in query)})
+            else:
+                self._json(200, {"dispozitive": retea.dispozitive_bt(cauta="cauta=1" in query)})
+            return
+        corp = self._corp()
+        if wifi:
+            parola = corp.get("parola")
+            ok, mesaj = retea.conecteaza_wifi(str(corp.get("ssid") or ""), str(parola) if parola else None)
+        else:
+            ok, mesaj = retea.actiune_bt(str(corp.get("mac") or ""), str(corp.get("actiune") or ""))
+        self._json(200 if ok else 409, {"ok": ok, "detail": mesaj})
+
     # ------------------------------------------------------------ GET
     def do_GET(self):
+        if self.path == "/__retea" or self.path.startswith(("/__retea/", "/__retea?")):
+            self._retea("GET")
+            return
         if self.path == "/urgenta" or self.path.startswith(("/urgenta/", "/urgenta?")):
             self._urgenta("GET")
             return
@@ -434,6 +487,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if cale != "/intern/viziune" and self._alt_site():
             self._json(403, {"detail": "Cerere de pe alta pagina"})
+            return
+        if cale.startswith("/__retea/"):
+            self._retea("POST")
             return
         if cale == "/__lumina":
             if not self._e_ecranul():

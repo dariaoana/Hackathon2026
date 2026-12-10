@@ -2,6 +2,7 @@
 
 // Bara de sus (logo, stare, ceas, SOS, setari, deblocare) si dock-ul de jos cu paginile.
 // Dock-ul: indicatorul aluneca sub fila activa; animatii doar transform/opacity (usor pe Pi).
+import Retea from './Retea';
 import { useNecitite } from './Chat';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -68,7 +69,7 @@ function Ceas() {
   const { acum } = useCasa();
   const d = new Date(acum);
   return (
-    <span className="px-1 font-mono text-base font-semibold tabular-nums tracking-tight text-scris sm:text-lg" suppressHydrationWarning>
+    <span className="cifre hidden px-1 text-lg text-scris min-[420px]:inline sm:text-xl" suppressHydrationWarning>
       {d.toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' })}
     </span>
   );
@@ -110,6 +111,8 @@ export function Antet() {
     <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4">
       {/* bara de sus: o pastila "de sticla" care pluteste (ca navigatia Paymark) */}
       <div className="sticla mx-auto flex min-h-14 max-w-7xl items-center gap-1 rounded-full border border-scris/[.07] py-1 pl-1.5 pr-1.5 shadow-[var(--umbra-card)] sm:gap-2 sm:pr-2 [@media(max-height:540px)]:min-h-12">
+        {/* stanga sus: Wi-Fi si Bluetooth (doar pe ecranul casei) */}
+        <Retea />
         <button
           type="button" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onClick={atingere}
           className="flex min-h-11 shrink-0 items-center gap-2 rounded-full pl-0.5 pr-1 select-none active:scale-95"

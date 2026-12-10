@@ -149,14 +149,14 @@ export default function Repaus() {
         style={{ background: 'radial-gradient(circle, color-mix(in srgb, var(--c-secundar) 18%, transparent), transparent 60%)', animation: 'plutire-2 17s ease-in-out infinite' }} />
 
       <span className="relative flex flex-col items-center" style={{ opacity: 1 - progres * 0.7, transform: `scale(${1 - progres * 0.06})` }}>
-        <span className="text-[clamp(5rem,21vw,11rem)] font-extralight leading-none tracking-[-0.05em] tabular-nums">{ora}</span>
+        <span className="cifre text-[clamp(5rem,21vw,11rem)] leading-none">{ora}</span>
         <span className="mt-3 text-lg capitalize text-estompat">{data}</span>
 
         <span className="mt-8 flex items-center gap-3 rounded-full bg-panou/70 px-6 py-3 shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06]">
           <svg viewBox="0 0 24 24" className="h-7 w-7 text-secundar" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z" /><path d="M12 10v6" />
           </svg>
-          <span className="text-3xl font-semibold tabular-nums">{tMedie !== undefined ? `${tMedie.toFixed(1)}°C` : '–'}</span>
+          <span className="cifre text-3xl">{tMedie !== undefined ? `${tMedie.toFixed(1)}°C` : '–'}</span>
           <span className="text-sm text-estompat">media in casa</span>
         </span>
       </span>

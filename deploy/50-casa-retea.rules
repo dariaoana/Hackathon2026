@@ -1,0 +1,16 @@
+// Interfata casei (serviciul casa-interfata, utilizatorul fourtrace) poate cauta si schimba reteaua
+// Wi-Fi din ecranul casei (deploy/retea.py). Fara regula, NetworkManager cere parola unui serviciu
+// din fundal si conectarea esueaza. Instalare, o singura data:
+//   sudo cp ~/casa/deploy/50-casa-retea.rules /etc/polkit-1/rules.d/
+// Doar actiunile de Wi-Fi, doar pentru acest utilizator.
+polkit.addRule(function (action, subject) {
+    var permise = [
+        "org.freedesktop.NetworkManager.network-control",
+        "org.freedesktop.NetworkManager.wifi.scan",
+        "org.freedesktop.NetworkManager.settings.modify.system",
+        "org.freedesktop.NetworkManager.settings.modify.own"
+    ];
+    if (subject.user === "fourtrace" && permise.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+});
