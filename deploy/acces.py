@@ -27,6 +27,8 @@ import struct
 import subprocess
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
@@ -38,6 +40,10 @@ VALABILITATE_PROVOCARE_S = 120
 VALABILITATE_COD_S = 300
 MAX_ESECURI, BLOCARE_S = 5, 120
 NUME_RP = "Casa Sigura"
+# Numele persoanelor sunt criptate in baza de date (cheia e pe stick): le cerem backend-ului.
+# Le seteaza server_interfata.py (din viziune/.env).
+BACKEND = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")
+CHEIE_INTERNA = ""
 
 
 class EroareAcces(Exception):
@@ -136,12 +142,31 @@ def _db() -> sqlite3.Connection:
     return con
 
 
-def locatar_dupa_nume(nume: str) -> sqlite3.Row:
-    with _db() as con:
-        r = con.execute("SELECT id, nume, rol FROM locatari WHERE lower(nume) = lower(?)", (nume.strip(),)).fetchone()
-    if r is None:
-        raise EroareAcces(f"{nume} nu e in baza de date a casei", 404)
-    return r
+def persoane() -> list[dict]:
+    """[{id, nume, rol, date_blocate}] de la backend (GET /intern/locatari, doar de pe Pi, cu cheia interna)."""
+    cerere = urllib.request.Request(f"{BACKEND}/intern/locatari", headers={"X-Cheie-Interna": CHEIE_INTERNA})
+    try:
+        with urllib.request.urlopen(cerere, timeout=3) as r:
+            return json.loads(r.read())
+    except (urllib.error.URLError, OSError, ValueError):
+        raise EroareAcces("Casa nu raspunde (backend oprit?)", 503) from None
+
+
+def locatar_dupa_id(locatar_id: int) -> dict:
+    for p in persoane():
+        if p["id"] == locatar_id:
+            return p
+    raise EroareAcces("Persoana nu mai e in baza de date a casei", 401)
+
+
+def locatar_dupa_nume(nume: str) -> dict:
+    lista = persoane()
+    if lista and all(p.get("date_blocate") for p in lista):
+        raise EroareAcces("Datele casei sunt criptate: introduceti stick-ul cu cheia in Raspberry Pi", 423)
+    for p in lista:
+        if p["nume"].strip().lower() == nume.strip().lower():
+            return p
+    raise EroareAcces(f"{nume} nu e in baza de date a casei", 404)
 
 
 def chei_locatar(nume: str) -> list[dict]:
@@ -255,7 +280,7 @@ class Acces:
             raise EroareAcces("Codul a expirat sau e gresit. Generati altul pe ecranul casei.", 404)
         with _db() as con:
             existente = [r["credential_id"] for r in con.execute("SELECT credential_id FROM chei_biometrice WHERE locatar_id = ?", (c["locatar_id"],))]
-        provocare = self._provocare(tip="creare", cod=cod, locatar_id=c["locatar_id"], rp_id=rp_id)
+        provocare = self._provocare(tip="creare", cod=cod, locatar_id=c["locatar_id"], nume=c["nume"], rp_id=rp_id)
         return {
             "nume": c["nume"],
             "publicKey": {
@@ -295,8 +320,7 @@ class Acces:
         with _db() as con:
             con.execute("INSERT INTO chei_biometrice (locatar_id, credential_id, cheie_publica, contor, dispozitiv, creat_la) VALUES (?,?,?,?,?,?)",
                         (p["locatar_id"], b64u(cred_id), cose_brut, contor, dispozitiv[:80], time.time()))
-            nume = con.execute("SELECT nume FROM locatari WHERE id = ?", (p["locatar_id"],)).fetchone()["nume"]
-        return {"ok": True, "nume": nume}
+        return {"ok": True, "nume": p["nume"]}
 
     # ---------------- deschiderea usii
     def usa_start(self, rp_id: str) -> dict:
@@ -315,9 +339,8 @@ class Acces:
         if not auth[32] & 0x01 or not auth[32] & 0x04:
             raise EroareAcces("Amprenta nu a fost verificata pe telefon", 401)
         with _db() as con:
-            r = con.execute("""SELECT k.id, k.cheie_publica, k.contor, l.id AS locatar_id, l.nume, l.rol
-                               FROM chei_biometrice k JOIN locatari l ON l.id = k.locatar_id
-                               WHERE k.credential_id = ?""", (raspuns["id"],)).fetchone()
+            r = con.execute("""SELECT id, cheie_publica, contor, locatar_id FROM chei_biometrice
+                               WHERE credential_id = ?""", (raspuns["id"],)).fetchone()
         if r is None:
             raise EroareAcces("Amprenta acestui telefon nu e inregistrata in casa", 401)
         verifica_semnatura(r["cheie_publica"], din_b64u(raspuns["response"]["signature"]),
@@ -327,7 +350,9 @@ class Acces:
             raise EroareAcces("Cheie suspecta (contor invalid). Inregistrati din nou amprenta.", 401)
         with _db() as con:
             con.execute("UPDATE chei_biometrice SET contor = ?, folosit_la = ? WHERE id = ?", (contor, time.time(), r["id"]))
-        return {"locatar_id": r["locatar_id"], "nume": r["nume"], "rol": r["rol"]}
+        # usa merge si fara stick (numele apare atunci "Locatar #id"); rolul e mereu cel actual
+        p = locatar_dupa_id(r["locatar_id"])
+        return {"locatar_id": p["id"], "nume": p["nume"], "rol": p["rol"]}
 
 
 def token_backend(secret: str, locatar_id: int, nume: str, rol: str, minute: int = 2) -> str:

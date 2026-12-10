@@ -12,7 +12,7 @@ Type=notify
 NotifyAccess=main
 User=pi
 WorkingDirectory=/home/pi/Hackathon2026/backend
-ExecStart=/home/pi/Hackathon2026/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+ExecStart=/home/pi/Hackathon2026/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=3
 # backend-ul trimite WATCHDOG=1 la fiecare secundă; 30 s de tăcere = blocat -> repornit
