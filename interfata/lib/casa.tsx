@@ -3,7 +3,7 @@
 // Starea aplicatiei: conexiunea la backend (WebSocket) sau simulatorul incorporat,
 // sesiunea (deblocare), remindere, persoane, jurnalul de acces si actiunile utilizatorului.
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
-import { reducer, stareInitiala, type Mesaj } from './stare';
+import { eAjutorDeschis, poateConfirmaAjutor, reducer, stareInitiala, type Mesaj } from './stare';
 import { Simulator, type Scenariu } from './simulator';
 import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
@@ -496,6 +496,9 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   }, [scrieJurnal]);
 
   const confirma = useCallback((id: number) => {
+    // cererea de ajutor: doar alt locatar (in live o refuza si backend-ul, cu 403)
+    const a = brutaRef.current.alerte.find((x) => x.id === id);
+    if (a && eAjutorDeschis(a) && !poateConfirmaAjutor(sesRef.current, a)) return;
     if (sim.current) { sim.current.confirma(id); scrieJurnal(`Alerta ${id} confirmata`); }
     else void cerere('POST', `alerte/${id}/confirma`, {}, sesRef.current?.token);
   }, [scrieJurnal]);
@@ -504,7 +507,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (sim.current) {
       const text = corp.text ?? CATALOG[parte].find((r) => r.id === corp.id)?.text ?? '';
       primeste({ tip: 'mesaj_chat', nr: Date.now(), de: parte, id: corp.id ?? 'liber', text, nume: sesRef.current?.nume ?? null, timp: Date.now() / 1000 });
-      if (corp.id === 'ajutor' || corp.id === 'doare') sim.current.ajutor();
+      if ((corp.id === 'ajutor' || corp.id === 'doare') && !brutaRef.current.alerte.some(eAjutorDeschis)) sim.current.ajutor();
       return null;
     }
     try {
@@ -523,6 +526,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   }, [primeste]);
 
   const ajutor = useCallback(() => {
+    if (brutaRef.current.alerte.some(eAjutorDeschis)) return;   // ajutorul e deja chemat: fara cereri noi
     if (sim.current) { sim.current.ajutor(); scrieJurnal('SOS / cerere de ajutor'); }
     else void cerere('POST', 'ajutor', {}, sesRef.current?.token); // merge fara PIN
   }, [scrieJurnal]);

@@ -7,7 +7,7 @@ import MesajeRapide from './MesajeRapide';
 import { useCasa, useAcum } from '@/lib/casa';
 import { TITLU } from '@/lib/instructiuni';
 import { facutAzi, momentAzi } from '@/lib/remindere';
-import { culoareCamera } from '@/lib/stare';
+import { culoareCamera, eAjutorDeschis } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA } from '@/lib/tipuri';
 import { useSlide } from '@/lib/slide';
 
@@ -97,7 +97,11 @@ export default function AcasaSimpla() {
       <ValoriDeBaza />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {alerta && !alerta.confirmata ? (
+        {alerta && !alerta.confirmata && eAjutorDeschis(alerta) ? (
+          <div className="grid min-h-24 place-items-center rounded-3xl border-2 border-accent bg-panou/70 px-6 text-center text-lg font-bold text-accent">
+            Ajutorul a fost chemat. Asteptam un alt locatar.
+          </div>
+        ) : alerta && !alerta.confirmata ? (
           <button type="button" onClick={() => confirma(alerta.id)}
             className="min-h-24 rounded-3xl bg-ok px-6 text-2xl font-extrabold text-pe-primar shadow-[0_8px_20px_-10px_var(--c-ok)] active:scale-[.97]">
             Sunt bine

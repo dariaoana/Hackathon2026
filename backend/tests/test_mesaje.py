@@ -54,14 +54,40 @@ def test_apartinatorul_scrie_de_pe_telefon_iar_vizitatorul_nu_are_acces():
     assert not any("Ajung" in str(i) for i in m.db.jurnal(200))
 
 
-def test_sunt_bine_confirma_alertele_si_ajutor_cheama_ajutorul():
+def _ajutoare(m):
+    return [a for a in m.app.state.nucleu.motor.alerte_active() if a.get("regula") == "ajutor"]
+
+
+def test_ajutor_cheama_ajutorul_o_singura_data_iar_sunt_bine_nu_il_inchide():
     m = Mediu(deblocat=True)
     with m.client(LOCAL) as c:
         assert c.post("/api/mesaje", json={"id": "ajutor"}).status_code == 200
-        active = m.app.state.nucleu.motor.alerte_active()
-        assert active and not all(a.get("confirmata") for a in active)
+        assert len(_ajutoare(m)) == 1 and not _ajutoare(m)[0]["confirmata"]
+        # „Sunt bine” de la persoana nu inchide cererea de ajutor
         assert c.post("/api/mesaje", json={"id": "bine"}).status_code == 200
-        assert all(a.get("confirmata") for a in m.app.state.nucleu.motor.alerte_active())
+        assert not _ajutoare(m)[0]["confirmata"]
+        # din nou „ajutor” / „Ma doare” / butonul de pe ecran: nicio cerere noua cat timp asteapta
+        assert c.post("/api/mesaje", json={"id": "doare"}).status_code == 200
+        assert c.post("/api/ajutor").json().get("deja_cerut") is True
+        assert len(_ajutoare(m)) == 1
+
+
+def test_cererea_de_ajutor_o_confirma_doar_alt_locatar():
+    m = Mediu(deblocat=True)
+    vasile = m.db.adauga_locatar("Vasile", "locatar", pin="444444", categorii=["scaun_rotile"])
+    with m.client(LOCAL) as c:
+        assert c.post("/api/ajutor", json={"locatar_id": m.ion}).status_code == 200
+        aid = _ajutoare(m)[0]["id"]
+        assert c.post(f"/api/alerte/{aid}/confirma").status_code == 403                        # ecranul fara PIN
+        assert c.post(f"/api/alerte/{aid}/confirma", headers=m.antet(c, "111111")).status_code == 403  # chiar Ion
+        assert c.post(f"/api/alerte/{aid}/confirma", headers=m.antet(c, "333333")).status_code == 403  # vizitator
+        assert c.post(f"/api/alerte/{aid}/confirma", headers=m.antet(c, "444444")).status_code == 403  # acces redus
+        assert not _ajutoare(m)[0]["confirmata"]
+        r = c.post(f"/api/alerte/{aid}/confirma", headers=m.antet(c, "222222"))                 # Maria
+        assert r.status_code == 200 and r.json()["confirmata_de"] == "Maria"
+        # dupa confirmare, o cerere noua se poate face iar
+        assert c.post("/api/ajutor").json().get("deja_cerut") is None
+    assert vasile
 
 
 def test_istoricul_vine_la_conectarea_websocket():

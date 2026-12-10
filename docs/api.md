@@ -175,8 +175,10 @@ Daca primesti pe WebSocket `cere_miscare_cap`, arata pe ecran „Intoarceti usor
 ### `POST /alerte/{id}/confirma` vizitator+
 → 200 cu alerta actualizata; toate ecranele primesc `alerta_confirmata`. 404 daca nu exista.
 
+**Cererea de ajutor** (`regula: "ajutor"`, neconfirmata) o confirma doar **alt locatar**, cu contul lui: adminul sau un locatar fara acces redus, altul decat `locatar_id` al alertei. Ecranul fara PIN, vizitatorul, locatarul cu acces redus si chiar persoana care a cerut ajutorul primesc 403. Pana atunci ecranul de urgenta ramane blocat.
+
 ### `POST /ajutor` afisaj+
-Butonul mare „Cheama ajutor”. Merge **fara PIN**, intentionat (pe display-ul de pe Pi si fara token). Corp optional: `{"locatar_id": 1, "camera": "baie"}`. → `{"ok": true}`, apoi o `alerta` de urgenta pe WebSocket.
+Butonul mare „Cheama ajutor”. Merge **fara PIN**, intentionat (pe display-ul de pe Pi si fara token). Corp optional: `{"locatar_id": 1, "camera": "baie"}`. → `{"ok": true}`, apoi o `alerta` de urgenta pe WebSocket. Daca o cerere de ajutor asteapta deja confirmarea, nu se deschide alta: → `{"ok": true, "deja_cerut": true}`.
 
 ### `GET /locatari` locatar+
 ```json
@@ -314,7 +316,7 @@ Doar in memorie (ultimele 60), continutul nu intra in jurnal. Cine scrie:
 | Ruta | Corp | Raspuns |
 |---|---|---|
 | `GET /mesaje` | - | `{"eu": "persoana"\|"apartinator", "poate_scrie", "max_text": 300, "catalog": {"persoana": [{"id","text"}], "apartinator": [{"id","text"}]}, "mesaje": [mesaj_chat]}` |
-| `POST /mesaje` | `{"id": "ajutor"}` sau `{"text": "Ajung in 10 minute"}` (exact unul) | `{"ok", "mesaj"}`; 422 id necunoscut pentru cel care trimite / gol / ambele; 403 text de la „persoana”; 429 peste 30/min. `ajutor` si `doare` cheama ajutorul (ca `POST /ajutor`), `bine` confirma alertele active |
+| `POST /mesaje` | `{"id": "ajutor"}` sau `{"text": "Ajung in 10 minute"}` (exact unul) | `{"ok", "mesaj"}`; 422 id necunoscut pentru cel care trimite / gol / ambele; 403 text de la „persoana”; 429 peste 30/min. `ajutor` si `doare` cheama ajutorul (ca `POST /ajutor`, o singura cerere deschisa), `bine` confirma alertele active, in afara de cererea de ajutor |
 
 Catalog: persoana `ajutor` Am nevoie de ajutor · `doare` Ma doare · `bine` Sunt bine · `vino` Vino la mine · `suna` Suna-ma · `mancare` Mi-e foame sau sete · `baie` Trebuie sa merg la baie · `da` · `nu` · `multumesc`; apartinator `vin` Vin acum · `te_sun` Te sun acum · `stai` Ramai pe loc, vin imediat · `112` Am sunat la 112 · `esti_bine` Esti bine? · `medicamente` Ai luat medicamentele? · `apa` Bea un pahar cu apa · `respira` Respira adanc, esti in siguranta · `ok` Am vazut, multumesc.
 

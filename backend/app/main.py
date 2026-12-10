@@ -616,8 +616,30 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             return autentifica(request)
         return cere("vizitator")(request)
 
+    def cerere_ajutor_deschisa(alerta_id: int) -> dict | None:
+        """Alerta, daca e o cerere de ajutor neconfirmata (din motor; altfel din baza de date)."""
+        a = next((x for x in nucleu.motor.alerte_active() if x.get("id") == alerta_id), None) or db.alerta(alerta_id)
+        return a if a and a.get("regula") == "ajutor" and not a.get("confirmata") else None
+
+    def exista_ajutor_deschis() -> bool:
+        """O cerere de ajutor asteapta deja confirmarea: alta nu se mai deschide (fara bucla
+        „Sunt bine” -> „Cheama ajutor” -> alerta noua)."""
+        return any(a.get("regula") == "ajutor" and not a.get("confirmata") for a in nucleu.motor.alerte_active())
+
+    def poate_confirma_ajutor(u: Utilizator, alerta: dict) -> bool:
+        """O cerere de ajutor o confirma doar ALT locatar (sau adminul), cu contul lui: nu cine a cerut
+        ajutorul, nu ecranul fara PIN, nu vizitatorul si nu un locatar cu acces redus. Altfel persoana
+        ar putea apasa „Sunt bine” si alerta ar disparea fara ca cineva sa fi verificat."""
+        if u.id is None or u.rol not in ("locatar", "admin") or acces_redus(u):
+            return False
+        return alerta.get("locatar_id") is None or int(alerta["locatar_id"]) != u.id
+
     @app.post("/alerte/{alerta_id}/confirma")
     async def confirma(alerta_id: int, request: Request, u: Utilizator = Depends(poate_confirma)):
+        ajutor_deschis = cerere_ajutor_deschisa(alerta_id)
+        if ajutor_deschis is not None and not poate_confirma_ajutor(u, ajutor_deschis):
+            jurnal(request, u, "refuzat (cererea de ajutor o confirma alt locatar)")
+            raise interzis("Cererea de ajutor o confirma un alt locatar, cu PIN-ul lui")
         alerta = db.confirma_alerta(alerta_id, u.nume)
         if alerta is None:
             raise HTTPException(status_code=404, detail="Alerta inexistenta")
@@ -636,6 +658,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         if cerere.camera is not None:
             verifica_camera(cerere.camera)
         jurnal(request, u, "permis")
+        if exista_ajutor_deschis():
+            return {"ok": True, "deja_cerut": True}   # ajutorul e deja chemat; ecranul ramane blocat
         await nucleu.distribuie(nucleu.motor.cere_ajutor(locatar_id=cerere.locatar_id, camera=cerere.camera))
         return {"ok": True}
 
@@ -1177,10 +1201,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, "permis", "MESAJ CHAT")
         mesaje = [m]
         if efect == "ajutor":
-            mesaje += nucleu.motor.cere_ajutor()
+            if not exista_ajutor_deschis():
+                mesaje += nucleu.motor.cere_ajutor()
         elif efect == "bine":
+            # „Sunt bine” vine de la persoana din casa: confirma alertele, dar nu si cererea de ajutor
+            # (pe aceea o confirma alt locatar, cu PIN-ul lui: vezi poate_confirma_ajutor)
             for a in nucleu.motor.alerte_active():
-                if not a.get("confirmata"):
+                if not a.get("confirmata") and a.get("regula") != "ajutor":
                     db.confirma_alerta(a["id"], u.nume)
                     mesaje += nucleu.motor.confirma(a["id"], utilizator=u.nume)
         await nucleu.distribuie(mesaje)

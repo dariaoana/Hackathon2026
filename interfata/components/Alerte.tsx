@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import { instructiuni, TITLU } from '@/lib/instructiuni';
+import { eAjutorDeschis, poateConfirmaAjutor } from '@/lib/stare';
 import { spune } from '@/lib/voce';
 import { NUME_CAMERA, type Alerta, type Cartela } from '@/lib/tipuri';
 import { Ecran } from './Ecran';
@@ -16,7 +17,7 @@ function textVoce(a: Alerta) {
 
 /** Urgentele: ecran pe tot display-ul, pe rand, citite cu voce la 20 s pana la "Sunt bine". */
 export function EcranUrgenta() {
-  const { stare, confirma, ajutor } = useCasa();
+  const { stare, confirma, ajutor, sesiune, deschide } = useCasa();
   const urgente = stare.alerte.filter((a) => a.nivel === 'urgenta' && !a.confirmata).sort((a, b) => a.timp - b.timp);
   const a = urgente[0];
   const [ajutorTrimis, setAjutor] = useState(false);
@@ -30,6 +31,7 @@ export function EcranUrgenta() {
   }, [a?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!a) return null;
+  const numeAjutor = (id: number | null | undefined) => (id != null ? stare.persoane[id]?.nume : undefined) ?? 'persoana';
   // deficiente de auz: fundalul alterneaza portocaliu / crem; textul inchis ramane lizibil pe ambele
   const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata);
   return (
@@ -46,6 +48,27 @@ export function EcranUrgenta() {
             <li key={p} className="flex gap-3"><span className="font-bold">{i + 1}.</span>{p}</li>
           ))}
         </ol>
+        {eAjutorDeschis(a) ? (
+          // cererea de ajutor: ecranul ramane blocat pana cand ALT locatar confirma, cu PIN-ul lui
+          // (cine a cerut ajutorul nu o poate inchide singur; backend-ul refuza si el, cu 403)
+          <div className="mt-2 space-y-3">
+            <div role="status" className="rounded-2xl border-2 border-fond/70 bg-fond/15 p-4">
+              <p className="text-xl font-bold">Ajutorul a fost chemat</p>
+              <p className="mt-1 text-lg">
+                Ecranul ramane blocat pana cand un alt locatar confirma ca {numeAjutor(a.locatarId)} este in siguranta.
+              </p>
+            </div>
+            {poateConfirmaAjutor(sesiune, a) ? (
+              <button type="button" onClick={() => confirma(a.id)} className="min-h-16 w-full rounded-2xl bg-fond px-4 text-xl font-bold text-scris active:scale-[.98]">
+                {sesiune?.nume}: confirm ca {numeAjutor(a.locatarId)} este in siguranta
+              </button>
+            ) : (
+              <button type="button" onClick={() => deschide('pin')} className="min-h-16 w-full rounded-2xl border-2 border-fond px-4 text-xl font-bold active:scale-[.98]">
+                Sunt alt locatar: confirm cu PIN-ul meu
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button type="button" onClick={() => confirma(a.id)} className="min-h-16 rounded-2xl bg-fond text-xl font-bold text-scris active:scale-[.98]">
             Sunt bine
@@ -58,6 +81,7 @@ export function EcranUrgenta() {
             {ajutorTrimis ? 'Ajutorul a fost chemat' : 'Cheama ajutor'}
           </button>
         </div>
+        )}
       </div>
     </Ecran>
   );
