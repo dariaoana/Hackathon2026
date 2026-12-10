@@ -25,6 +25,11 @@ docs/protocol_arduino_pi.md   ce trimite / primește Arduino (îl dai Persoanei 
 
 ## Pană de curent: ecranul de standby și interfața de urgență
 
+> **Acum (`PANA_DOAR_SEMNAL = true` în config.h):** placa doar comută releul de sursă pe baterie și
+> trimite `"curent":0` + procentul bateriei. Senzorii, luminile și Pi-ul merg mai departe; ecranul
+> casei arată doar bateria (procentul mare), cu lumina redusă. Ce urmează mai jos e comportamentul
+> vechi (`PANA_DOAR_SEMNAL = false`).
+
 Interfața de urgență e salvată **doar pe placă** (ESP8266, `casa_esp/`, stilul în `pagini.h`),
 fără JavaScript, ca să meargă pe orice telefon și fără Raspberry Pi.
 

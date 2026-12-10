@@ -73,6 +73,28 @@ mkdir -p ~/.config/autostart
 printf '[Desktop Entry]\nType=Application\nName=Casa Sigura (kiosk)\nExec=/home/fourtrace/casa/deploy/kiosk.sh\n' > ~/.config/autostart/casa-kiosk.desktop
 ```
 
+## Watchdog (repornire automata cand ceva se blocheaza)
+
+| Ce | Cum | Se reporneste |
+|---|---|---|
+| backend | `Type=notify`, `WatchdogSec=30`: bucla asyncio anunta systemd la 1 s (`app/systemd.py`) | backend-ul, dupa 30 s blocat |
+| interfata | `server_interfata.py` isi cere singur pagina la 5 s si anunta systemd doar daca a raspuns | serverul interfetei, dupa 30 s |
+| camera | timer-ul `casa-paznic-camera` (30 s): `/stare` fara imagini de 2 ori la rand (`paznic_camera.py`) | serviciul de viziune; cel mult 4 ori pe ora (apoi: cablul camerei) |
+| tot Pi-ul | watchdog-ul hardware (`casa-watchdog.conf`: `RuntimeWatchdogSec=15s`) | Pi-ul, daca sistemul ingheata 15 s |
+
+Instalare, o singura data (cere sudo: serviciile, watchdog-ul hardware si regula Wi-Fi):
+```bash
+sudo ~/casa/deploy/instaleaza_watchdog.sh
+```
+Paznicul camerei e al utilizatorului (fara sudo):
+```bash
+cp ~/casa/deploy/casa-paznic-camera.user.service ~/.config/systemd/user/casa-paznic-camera.service
+cp ~/casa/deploy/casa-paznic-camera.user.timer   ~/.config/systemd/user/casa-paznic-camera.timer
+systemctl --user daemon-reload && systemctl --user enable --now casa-paznic-camera.timer
+journalctl --user -u casa-paznic-camera -f        # ce a facut
+```
+Watchdog-ul Arduino -> Pi (releul 3) cere releul Pi/display montat; acum e montat doar releul bateriei.
+
 ## Comenzi utile
 
 ```bash
@@ -114,8 +136,9 @@ sudo nmcli connection add type wifi ifname wlan0 con-name casa-urgenta ssid Casa
 Fara internet, Tailscale nu merge: telefonul din afara casei nu mai ajunge la Pi. Local, pe
 Wi-Fi-ul casei sau in `CasaSigura-Urgenta`, pagina placii merge direct (http://192.168.4.1).
 
-`.env` din backend: `OPRIRE_LA_PANA=1`, `OPRIRE_BATERIE_PCT=55`, `OPRIRE_DUPA_S=480`. O valoare
-mica la `OPRIRE_DUPA_S` (vechiul 20) ar opri Pi-ul si ecranul imediat dupa pana.
+`.env` din backend: `OPRIRE_LA_PANA=0` (cu `PANA_DOAR_SEMNAL` din firmware Pi-ul ramane pornit si
+arata ecranul minimal cu bateria). Pentru oprirea controlata de altadata: `OPRIRE_LA_PANA=1`,
+`OPRIRE_BATERIE_PCT=55`, `OPRIRE_DUPA_S=480`.
 
 ## Iesirea din interfata (kiosk)
 

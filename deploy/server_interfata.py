@@ -662,6 +662,36 @@ def _acces(self: Handler, cale: str) -> None:
 Handler._acces = _acces
 
 
+# ---------------------------------------------------------------- watchdog (systemd)
+# deploy/casa-interfata.service: Type=notify, WatchdogSec=30. Un fir cere pagina de start de la
+# serverul insusi la 5 s si anunta systemd ("WATCHDOG=1") doar daca a primit raspuns: un server
+# blocat (toate firele agatate, portul mort) nu mai anunta si systemd il reporneste.
+def notifica_systemd(stare: str) -> None:
+    adresa = os.environ.get("NOTIFY_SOCKET")
+    if not adresa:
+        return   # pornit de mana / fara systemd
+    import socket
+    if adresa.startswith("@"):
+        adresa = "\0" + adresa[1:]
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+            s.connect(adresa)
+            s.sendall(stare.encode())
+    except OSError as e:
+        print(f"sd_notify a esuat: {e}", flush=True)
+
+
+def paza_server() -> None:
+    while True:
+        time.sleep(5)
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/", timeout=4) as r:
+                if r.status == 200:
+                    notifica_systemd("WATCHDOG=1")
+        except Exception as e:   # fara anunt: systemd reporneste serverul dupa WatchdogSec
+            print(f"watchdog: serverul nu raspunde ({e.__class__.__name__})", flush=True)
+
+
 if __name__ == "__main__":
     seteaza_lumina(ceruta="normal")   # Pi-ul oprit pe baterie reporneste cu lumina redusa salvata
     server = http.server.ThreadingHTTPServer((ASCULTA, PORT), functools.partial(Handler, directory=DIRECTOR))
@@ -669,4 +699,6 @@ if __name__ == "__main__":
     print(f"Interfata: {DIRECTOR} pe portul {PORT} | iesire din kiosk: {'DA' if IESIRE else 'nu'} | "
           f"viziune: {VIZIUNE} ({'secrete OK' if JWT_SECRET and CHEIE_INTERNA else 'FARA secrete in ' + str(ENV_VIZIUNE)})",
           flush=True)
+    threading.Thread(target=paza_server, name="watchdog", daemon=True).start()
+    notifica_systemd("READY=1")
     server.serve_forever()

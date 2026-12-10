@@ -1096,9 +1096,10 @@ def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c):
     # un ecran nou primește direct starea curentă
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws2:
         assert asteapta_ws(ws2, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
-    # pană de curent: luminile se sting și rămân stinse la revenire; pe baterie nu se aprind
+    # pană de curent (Arduino doar semnalează): luminile rămân cum erau și se pot comanda
     m.injecteaza(c, sistem(curent=0, relee="-1-0-", lumini="-0---"))
-    assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=m.antet(c, "111111")).status_code == 409
+    assert m.nucleu.mesaj_sistem()["lumini"] == "00010"      # living: cum raportează placa; baie: rămâne aprinsă
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:OFF"}, headers=m.antet(c, "111111")).status_code == 200
     m.injecteaza(c, sistem(relee="-1-0-", lumini="-0---"))
     assert m.nucleu.mesaj_sistem()["lumini"] == "00000"
 

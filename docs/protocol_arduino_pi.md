@@ -292,11 +292,20 @@ Fără divizoarele de tensiune, pana se simulează:
 
 - `PANA:ON` / `PANA:OFF` de la Pi → `ack` (`fara_simulare` dacă firmware-ul e compilat fără ea).
 - ESP-ul poate trimite doar `PANA:OFF`, și numai cât ține o pană simulată.
-- Cât ține: `"curent":0`, `"mod":"standby"`, `"baterie"` inventată (70%, -1% la 2 s, minim 45%)
-  și `"simulare":1` în mesajul `sistem`. Curentul revine singur după 5 minute.
+- Cât ține: `"curent":0`, `"baterie"` inventată (70%, -1% la 2 s, minim 45%) și `"simulare":1`
+  în mesajul `sistem`; `"mod"` rămâne `"normal"` cu `PANA_DOAR_SEMNAL` (altfel `"standby"`).
+  Releul de sursă (RELEU:5, dacă e montat) trece pe baterie. Curentul revine singur după 5 minute.
 - Backend: `POST /demo/scenariu {"nume":"pana"}` / `"pana_stop"`.
 
 ## La căderea curentului (pașii 2.16 și 2.17)
+
+**Cu `PANA_DOAR_SEMNAL = true` (config.h, implicit acum):** Arduino doar comută releul de sursă pe
+baterie și trimite `"curent":0` + `"baterie"`; `"mod"` rămâne `"normal"`. Senzorii, luminile,
+releele și Pi-ul merg ca de obicei (fără standby, fără tăierea Pi-ului), iar jurnalul EEPROM
+notează căderea, revenirea și o intrare pe minut. Pe Pi, interfața arată ecranul minimal (bateria
+și durata penei) cu lumina display-ului redusă; backend-ul nu mai oprește Pi-ul (`OPRIRE_LA_PANA=0`).
+
+Cu `PANA_DOAR_SEMNAL = false` (comportamentul vechi):
 
 1. Pi-ul primește `"curent":0` → salvează și trimite alerta. **Pi-ul și display-ul rămân
    pornite pe baterie:** interfața mută ecranul casei pe pagina de standby a ESP-ului
