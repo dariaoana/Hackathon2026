@@ -6,7 +6,8 @@
 ## Pe scurt
 
 1. **Toate datele personale sunt criptate pe Raspberry Pi**: nume, profiluri de risc, vârste, date medicale,
-   contacte, fețe, citirile senzorilor, alertele, jurnalul de acces, penele de curent, reminderele (medicamente).
+   contacte, fețe, citirile senzorilor, alertele, jurnalul de acces, penele de curent, reminderele (medicamente),
+   modelul rutinei (la ce ore e cineva acasă, cât stă fiecare în baie).
 2. **Cheia de citire stă pe un stick USB** (cheia fizică). Fără stick, nimeni (nici backend-ul) nu poate citi datele.
 3. **Fără stick, casa protejează mai departe**: alarmele de gaz / fum / CO, căderea, SOS-ul, luminile, ușa și
    PIN-ul merg. Ce se întâmplă se scrie criptat și se poate citi când revine stick-ul.
@@ -130,6 +131,8 @@ fără stick, pentru că rolul și hash-ul PIN-ului nu sunt criptate.
 3. **Scrie cheia pe stick**: se introduce un stick nou. Pagina arată stick-urile montate (doar folderele
    în care caută paza, niciodată o cale aleasă de client). Cheia se scrie legată de seria stick-ului.
 4. Tot pe această pagină: **Blochează datele acum** și **Parolă de recuperare nouă** (dacă a văzut-o altcineva).
+   Blocate din buton, datele rămân blocate chiar dacă cheia stă mereu în Pi (pe cardul SD sau un stick lăsat
+   acolo); se redeschid cu **Redeschide cu cheia**, cu stick-ul scos și pus la loc sau cu parola de recuperare.
 
 Cum e făcută:
 - Parola are 100 de biți (20 de semne din 32, fără `0/O/1/I`). Cheia privată stă în tabelul `meta`,
