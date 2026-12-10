@@ -129,7 +129,7 @@ CREATE TABLE IF NOT EXISTS chei_date (
 );
 
 CREATE TABLE IF NOT EXISTS meta (
-    cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare"
+    cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare" | "mod_simplu"
     valoare TEXT NOT NULL                          -- JSON; nimic secret în clar (vezi docs/securitate.md)
 );
 """
@@ -253,6 +253,17 @@ class BazaDate:
     def _scrie_meta(con: sqlite3.Connection, cheie: str, valoare) -> None:
         con.execute("INSERT INTO meta (cheie, valoare) VALUES (?, ?) "
                     "ON CONFLICT(cheie) DO UPDATE SET valoare = excluded.valoare", (cheie, json.dumps(valoare)))
+
+    # ------------------------------------------------------------ modul simplu (interfața)
+
+    def mod_simplu(self) -> bool:
+        """Modul simplu al ecranului (persoane cu dizabilități): setat de aparținător. Nu e secret."""
+        return self._meta("mod_simplu") is True
+
+    def seteaza_mod_simplu(self, activ: bool) -> None:
+        with self._lacat:
+            with self._tranzactie() as con:
+                self._scrie_meta(con, "mod_simplu", bool(activ))
 
     def _semnatura_publica(self, publica_b64: str) -> str:
         return semnatura_publica(self._secret_pin, publica_b64)

@@ -39,8 +39,12 @@ export function vedePersoaneSiJurnal(s: Pick<Sesiune, 'rol' | 'accesRedus'> | nu
   return s?.rol === 'admin' || (s?.rol === 'locatar' && !s.accesRedus);
 }
 
+/** Modul simplu: doar aceste patru pagini (primele din PAGINI). */
+export const PAGINI_SIMPLE: Pagina[] = PAGINI.slice(0, 4);
+
 /** Taburile din dock pentru sesiunea curenta (fara PIN: toate, paginile cer PIN-ul). */
-export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined): Pagina[] {
+export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined, simplu = false): Pagina[] {
+  if (simplu) return PAGINI_SIMPLE;
   if (!s) return PAGINI;
   if (s.rol === 'admin') return [...PAGINI, PAGINA_ADMIN];
   if (vedePersoaneSiJurnal(s)) return PAGINI;
@@ -189,9 +193,9 @@ export function Antet() {
 }
 
 export function Dock() {
-  const { stare, remindere, acum, sesiune } = useCasa();
+  const { stare, remindere, acum, sesiune, simplu } = useCasa();
   const cale = usePathname();
-  const pagini = paginiPentru(sesiune);
+  const pagini = paginiPentru(sesiune, simplu);
   const activ = indexPagina(cale, pagini);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const { marime } = useTema();
@@ -230,10 +234,10 @@ export function Dock() {
             <Link
               key={p.href} href={p.href} ref={(el) => { refs.current[i] = el; }}
               aria-current={esteActiva ? 'page' : undefined}
-              className={`relative z-10 flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors duration-200 active:scale-95 [@media(max-height:540px)]:min-h-12 ${esteActiva ? 'text-pe-primar' : 'text-estompat hover:text-scris'}`}
+              className={`relative z-10 flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors duration-200 active:scale-95 ${simplu ? 'min-h-20' : 'min-h-14 [@media(max-height:540px)]:min-h-12'} ${esteActiva ? 'text-pe-primar' : 'text-estompat hover:text-scris'}`}
             >
               <span key={esteActiva ? 'activ' : 'inactiv'} className={esteActiva ? 'salt' : ''}>{p.icon}</span>
-              <span className="max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.01em] max-[480px]:hidden">{p.nume}</span>
+              <span className={simplu ? 'text-sm font-bold leading-none' : 'max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.01em] max-[480px]:hidden'}>{p.nume}</span>
               {n > 0 && (
                 <span className={`absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold ${p.href === '/alerte' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
               )}

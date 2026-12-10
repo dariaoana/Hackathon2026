@@ -47,7 +47,7 @@ function useGlisare(activ: boolean, schimba: (dir: 1 | -1) => void) {
 }
 
 function Schelet({ children }: { children: ReactNode }) {
-  const { fereastra, stare, sesiune } = useCasa();
+  const { fereastra, stare, sesiune, simplu } = useCasa();
   const cale = usePathname();
   const router = useRouter();
 
@@ -57,8 +57,17 @@ function Schelet({ children }: { children: ReactNode }) {
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
-  const pagini = paginiPentru(sesiune);
+  const pagini = paginiPentru(sesiune, simplu);
   const index = indexPagina(cale, pagini);
+
+  // modul simplu: text mai mare peste tot, iar paginile scoase din meniu nu se pot deschide nici din adresa
+  useEffect(() => {
+    document.documentElement.classList.toggle('mod-simplu', simplu);
+    return () => document.documentElement.classList.remove('mod-simplu');
+  }, [simplu]);
+  useEffect(() => {
+    if (simplu && index === -1 && cale.replace(/\/$/, '') !== '') router.replace('/');
+  }, [simplu, index, cale, router]);
   const anterior = useRef(index);
   const [directie, setDirectie] = useState<1 | -1>(1);
   useEffect(() => {

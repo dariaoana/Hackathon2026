@@ -176,6 +176,10 @@ class Comanda(BaseModel):
     comanda: str = Field(min_length=1, max_length=40)
 
 
+class ModSimplu(BaseModel):
+    mod_simplu: bool
+
+
 def _text_afectiuni(date: dict | None) -> str:
     if not isinstance(date, dict):
         return ""
@@ -399,6 +403,15 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             return Utilizator(id=None, nume="Display", rol="afisaj")
         return cere("afisaj")(request)
 
+    NUME_SIMPLU = "Display (mod simplu)"
+
+    def locatar_sau_simplu(request: Request) -> Utilizator:
+        """Ca `locatar`, dar când aparținătorul a pornit MODUL SIMPLU, ecranul casei (și doar el)
+        poate folosi remindere și butoane de bază fără PIN. Alegerea e a aparținătorului."""
+        if token_din_cerere(request) is None and display_local(request) and db.mod_simplu():
+            return Utilizator(id=None, nume=NUME_SIMPLU, rol="locatar")
+        return cere("locatar")(request)
+
     def raspuns_ack(ack: dict | None, actiune: str) -> dict:
         if ack is None:
             if not cititor.conectat:
@@ -452,6 +465,18 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         if u.rol == "afisaj":
             raise interzis("Tokenul display-ului se cere cu /auth/dispozitiv")
         return raspuns_token(Utilizator(id=u.id, nume=u.nume, rol=u.rol))
+
+    @app.get("/setari/mod")
+    def mod_simplu_citeste(request: Request, _u: Utilizator = Depends(afisaj_sau_display_local)):
+        """Interfața întreabă ce mod are casa (nimic personal): {"mod_simplu": bool}."""
+        return {"mod_simplu": db.mod_simplu()}
+
+    @app.post("/setari/mod", dependencies=ECRAN)
+    def mod_simplu_seteaza(cerere: ModSimplu, request: Request, u: Utilizator = admin):
+        """Aparținătorul (admin, cu PIN, pe ecranul casei) pornește sau oprește modul simplu."""
+        db.seteaza_mod_simplu(cerere.mod_simplu)
+        jurnal(request, u, "permis", "mod simplu " + ("pornit" if cerere.mod_simplu else "oprit"))
+        return {"mod_simplu": db.mod_simplu()}
 
     @app.post("/auth/pin")
     @limiter.limit("5/minute")
@@ -518,6 +543,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         în pericol trebuie să poată opri alarma); de pe telefon cere un cont (vizitator+)."""
         if display_local(request):
             if token_din_cerere(request) is None:
+                if db.mod_simplu():
+                    return Utilizator(id=None, nume=NUME_SIMPLU, rol="vizitator")
                 return Utilizator(id=None, nume="Display", rol="afisaj")
             return autentifica(request)
         return cere("vizitator")(request)
@@ -721,10 +748,15 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return raspuns_ack(ack, "USA:DESCHIDE")
 
     @app.post("/comenzi")
-    async def comanda_text(cerere: Comanda, request: Request, u: Utilizator = locatar):
+    async def comanda_text(cerere: Comanda, request: Request, u: Utilizator = Depends(locatar_sau_simplu)):
         """Forma interfeței: {"comanda": "RELEU:2:ON" | "USA:DESCHIDE" | "LUMINA:BAIE:ON"}.
         Doar aceste trei comenzi; restul (WATCHDOG, SURSA, LOG...) rămân ale backend-ului."""
         cmd = cerere.comanda.strip().upper()
+        if u.nume == NUME_SIMPLU and u.id is None and not re.fullmatch(
+                r"RELEU:[12]:(ON|OFF)|LUMINA:[A-Z]+:(ON|OFF)", cmd):
+            # fără PIN, în modul simplu: doar lumini și ventilator (nu ușa, nu apa/gazul)
+            jurnal(request, u, "refuzat (mod simplu: cere PIN)", cmd)
+            raise interzis("În modul simplu fără PIN merg doar luminile și ventilatorul")
         if cmd == "USA:DESCHIDE":
             return await comanda_usa(request, u)
         releu = re.fullmatch(r"RELEU:([1-4]):(ON|OFF|CLIPESTE)", cmd)
@@ -741,11 +773,11 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     # ------------------------------------------------------------ remindere (interfața)
 
     @app.get("/remindere", dependencies=ECRAN)
-    def remindere(_u: Utilizator = locatar):
+    def remindere(_u: Utilizator = Depends(locatar_sau_simplu)):
         return db.remindere()
 
     @app.post("/remindere", dependencies=ECRAN_STICK)
-    async def salveaza_remindere(request: Request, u: Utilizator = locatar):
+    async def salveaza_remindere(request: Request, u: Utilizator = Depends(locatar_sau_simplu)):
         if len(await request.body()) > 200_000:
             raise HTTPException(status_code=413, detail="Lista e prea mare")
         try:

@@ -10,8 +10,14 @@ import PanouLateral from '@/components/PanouLateral';
 import Divertisment from '@/components/Divertisment';
 import Jocuri from '@/components/Jocuri';
 import { Card, StatCard } from '@/components/ui';
+import AcasaSimpla from '@/components/AcasaSimpla';
 
 export default function Acasa() {
+  const { simplu } = useCasa();
+  return simplu ? <AcasaSimpla /> : <AcasaCompleta />;
+}
+
+function AcasaCompleta() {
   const { stare, acum, sesiune, deschideCameraUsa } = useCasa();
   const [selectata, setSelectata] = useState<CameraId | null>(null);
 

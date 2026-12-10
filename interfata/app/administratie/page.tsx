@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
-import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
+import { Card, Pill, Titlu, Toggle, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
 interface StareSecuritate {
   date_deblocate: boolean;
@@ -44,7 +44,7 @@ function ParolaNoua({ parola, onGata }: { parola: string; onGata: () => void }) 
 }
 
 export default function Administratie() {
-  const { sesiune, reincarcaDate } = useCasa();
+  const { sesiune, reincarcaDate, modSimplu, seteazaModSimplu } = useCasa();
   const [s, setS] = useState<StareSecuritate | null>(null);
   const [eroare, setEroare] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<string | null>(null);
@@ -170,6 +170,7 @@ export default function Administratie() {
     cheie: 'M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4',
     stick: 'M8 3h8v6H8zM6 9h12v9a3 3 0 0 1-3 3H9a3 3 0 0 1-3-3zM10 5.5h.01M14 5.5h.01',
     parola: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
+    simplu: 'M12 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 9h14M12 9v12M8.5 21l3.5-6 3.5 6',
   };
 
   return (
@@ -181,6 +182,22 @@ export default function Administratie() {
       {eroare && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2 text-sm text-accent">{eroare}</p>}
 
       <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <Card className={caseta}>
+          <div className="flex items-start justify-between gap-3">
+            {titluCaseta(ICON.simplu, 'Mod simplu')}
+            <Toggle pornit={modSimplu} label="Mod simplu" onClick={async () => {
+              const ok = await seteazaModSimplu(!modSimplu);
+              if (ok) { setEroare(null); setMesaj(!modSimplu ? 'Mod simplu pornit.' : 'Mod simplu oprit.'); }
+              else { setMesaj(null); setEroare('Nu am putut schimba modul. Verificati conexiunea cu backend-ul.'); }
+            }} />
+          </div>
+          <p className="text-sm text-estompat">
+            Pentru persoane cu dizabilitati: ecranul casei arata doar Acasa, Remindere, Alerte si Dispozitive, cu text si butoane mari.
+            Remindere, &quot;Sunt bine&quot;, lumini si ventilator merg fara PIN; usa si apa cer in continuare PIN.
+            Ca sa iesiti din mod: deblocati cu contul de admin.
+          </p>
+        </Card>
+
         <Card className={caseta}>
           {titluCaseta(ICON.stare, 'Starea datelor')}
           {!s ? <p className="text-sm text-estompat">Incarc...</p> : (
