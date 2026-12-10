@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+from datetime import datetime
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
@@ -45,7 +46,7 @@ from app.db import DIZABILITATI, BazaDate, EroareDate
 from app.mesaje import MAX_TEXT, catalog_public
 from app.notificari import verifica_abonament
 from app.nucleu import Nucleu
-from app.santinela import Santinela
+from app.santinela import Santinela, firewall_ufw
 from app.stick import Schimbare
 from app.spotify import EroareSpotify, Spotify
 from app.seif import (NUME_FISIER_STICK, DateBlocate, EroareCriptare, EroareStick, Seif, continut_fisier_stick,
@@ -162,12 +163,26 @@ class CerereUsaFata(BaseModel):
     pornit: bool
 
 
+class CerereAsistenta(BaseModel):
+    valoare: bool | None = None    # True / False = alegerea adminului; null = automat (varsta si afectiuni)
+
+
+class CerereDeblocare(BaseModel):
+    ip: str = Field(min_length=3, max_length=45)
+
+
+class CerereCheckin(BaseModel):
+    ora: str | None = None         # "HH:MM" = pana la ce ora zice persoana „Sunt bine”; null = oprit
+
+
 class LocatarNou(BaseModel):
     nume: str = Field(min_length=1, max_length=60)
     rol: Literal["admin", "locatar", "vizitator"]
     pin: str | None = Field(default=None, max_length=16)
     categorii: list[str] = Field(default_factory=list, max_length=10)
     varsta: int | None = Field(default=None, ge=0, le=130)
+    # modul de asistenta cand ramane singur(a) acasa: null = automat; de la PRAG_VARSTA_ASISTENTA ani e mereu pornit
+    asistenta: bool | None = None
     date_medicale: dict | None = None
     contact_urgenta: dict | None = None
     # forma interfetei: text simplu (se pune in date_medicale / contact_urgenta, criptate)
@@ -279,6 +294,11 @@ class CerereStick(BaseModel):
 
 
 RECUPERARE_MAX_INCERCARI = 5
+# Cel mai mare corp de cerere acceptat de la telefoane / retea (ecranul casei nu are limita): opreste umplerea memoriei
+MAX_CORP_TELEFON = 1_000_000
+# Comenzi vocale de pe telefon: durata unei sesiuni si cel mai mare bloc de sunet (1 s la 16 kHz, 16 biti)
+MAX_VOCE_S = 300
+MAX_BLOC_VOCE = 32_000
 # Administratia de pe telefon / laptop: cu PIN-ul de admin SI cheia generata pe ecranul casei. Sesiunea
 # tine ADMIN_DISTANTA_S, apoi se inchide singura (interfata deconecteaza si telefonul).
 ADMIN_DISTANTA_S = 15 * 60
@@ -320,6 +340,11 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     limiter = Limiter(key_func=get_remote_address)
     proxy = httpx.AsyncClient(timeout=httpx.Timeout(5.0, read=None))
     santinela = Santinela()
+    santinela.blocare_automata = setari.blocare_automata
+    if setari.blocare_firewall:
+        # si in firewall-ul Pi-ului (ufw): atacatorul nu mai ajunge nici la SSH sau la alte porturi (sudoers: docs/securitate.md)
+        santinela.la_blocare = lambda ip, durata, motiv: asyncio.get_running_loop().create_task(firewall_ufw("blocheaza", ip))
+        santinela.la_deblocare = lambda ip: asyncio.get_running_loop().create_task(firewall_ufw("deblocheaza", ip))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -369,7 +394,23 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     @app.middleware("http")
     async def santinela_cereri(request: Request, call_next):
-        """Santinela vede fiecare cerere (si 404-urile scanerelor), dupa raspuns."""
+        """Santinela vede fiecare cerere (si 404-urile scanerelor), dupa raspuns. Adresele blocate automat
+        (prea multe semnale de atac) primesc 403 fara sa ajunga la aplicatie; display-ul casei nu se blocheaza."""
+        if not display_local(request):
+            ip = ip_real(request)
+            ramas = santinela.blocat_pentru(ip)
+            if ramas:
+                santinela.respinsa(ip, request.method, request.url.path, ramas)
+                return JSONResponse(status_code=403, content={"detail": "Adresa blocata temporar (activitate suspecta)"},
+                                    headers={"Retry-After": str(ramas)})
+            # corp prea mare (nicio ruta de pe telefon nu primeste mai mult de cateva KB): refuzat inainte de citire
+            try:
+                lungime = int(request.headers.get("content-length") or 0)
+            except ValueError:
+                lungime = 0
+            if lungime > MAX_CORP_TELEFON:
+                santinela.semnaleaza("limita_depasita", ip, f"corp de {lungime} octeti")
+                return JSONResponse(status_code=413, content={"detail": "Cerere prea mare"})
         raspuns = await call_next(request)
         try:
             santinela.cerere(ip_real(request), request.method, request.url.path, request.url.query,
@@ -839,6 +880,46 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                "USA CU FATA")
         return {"ok": True, "usa_fata": cerere.pornit, "eligibil": eligibil}
 
+    @app.post("/locatari/{locatar_id}/asistenta", dependencies=ECRAN)
+    async def asistenta_locatar(locatar_id: int, cerere: CerereAsistenta, request: Request, u: Utilizator = admin):
+        """Alegerea „Modul de asistenta cand ramane singur(a) acasa”: da / nu / automat. De la 65 de ani
+        modul porneste oricum, deci raspunsul spune si valoarea efectiva."""
+        if not db.seteaza_asistenta(locatar_id, cerere.valoare):
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        nucleu.locatari_schimbati()
+        await nucleu.retrimite_persoane()   # ecranul casei isi recalculeaza modul de asistenta
+        efectiv = bool((db.locatar(locatar_id) or {}).get("asistenta"))
+        jurnal(request, u, f"permis (mod asistenta {'automat' if cerere.valoare is None else 'da' if cerere.valoare else 'nu'} pentru #{locatar_id})",
+               "MOD ASISTENTA")
+        return {"ok": True, "asistenta_aleasa": cerere.valoare, "asistenta": efectiv}
+
+    @app.post("/locatari/{locatar_id}/checkin", dependencies=ECRAN)
+    async def seteaza_checkin(locatar_id: int, cerere: CerereCheckin, request: Request, u: Utilizator = admin):
+        """„Sunt bine” zilnic: ora pana la care persoana confirma (null = oprit). Fara confirmare, familia e anuntata."""
+        try:
+            gasit = db.seteaza_checkin(locatar_id, cerere.ora)
+        except EroareDate as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+        if not gasit:
+            raise HTTPException(status_code=404, detail="Locatar inexistent")
+        jurnal(request, u, f"permis (Sunt bine zilnic {cerere.ora or 'oprit'} pentru #{locatar_id})", "SUNT BINE")
+        return {"ok": True, "ora": cerere.ora}
+
+    @app.get("/checkin")
+    def lista_checkin(_u: Utilizator = Depends(afisaj_sau_display_local)):
+        """Cine are „Sunt bine” zilnic si daca a confirmat azi (doar id + ora; numele vin din /locatari)."""
+        miezul = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        return [{"locatar_id": c["locatar_id"], "ora": c["ora"], "confirmat_azi": (c["confirmat_la"] or 0) >= miezul}
+                for c in db.lista_checkin()]
+
+    @app.post("/checkin/{locatar_id}")
+    async def confirma_checkin(locatar_id: int, request: Request, u: Utilizator = Depends(afisaj_sau_display_local)):
+        """Butonul „Sunt bine” al zilei: merge fara PIN pe ecranul casei (ca „Cheama ajutor”)."""
+        if not await nucleu.confirma_checkin(locatar_id):
+            raise HTTPException(status_code=404, detail="Persoana nu are „Sunt bine” zilnic")
+        jurnal(request, u, "permis", "SUNT BINE")
+        return {"ok": True}
+
     @app.delete("/locatari/{locatar_id}", status_code=204, dependencies=ECRAN_STICK)
     @app.post("/locatari/{locatar_id}/sterge", status_code=204, dependencies=ECRAN_STICK)  # forma interfetei
     async def sterge_locatar(locatar_id: int, request: Request, u: Utilizator = admin):
@@ -1045,6 +1126,14 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     def admin_paza_trafic(dupa: int = Query(0, ge=0), _u: Utilizator = admin):
         """Captura live (ca in Wireshark): pachetele cu nr > dupa si traficul placilor de retea."""
         return santinela.captura(dupa)
+
+    @app.post("/admin/paza/deblocheaza", dependencies=ADMIN_ORIUNDE)
+    def admin_paza_deblocheaza(cerere: CerereDeblocare, request: Request, u: Utilizator = admin):
+        """Scoate o adresa din blocarea automata (de ex. un membru al familiei blocat din greseala)."""
+        if not santinela.deblocheaza(cerere.ip):
+            raise HTTPException(status_code=404, detail="Adresa nu e blocata")
+        jurnal(request, u, f"permis ({cerere.ip})", "PAZA: adresa deblocata")
+        return {"ok": True}
 
     @app.post("/admin/paza/sterge", dependencies=ADMIN_ORIUNDE)
     def admin_paza_sterge(request: Request, u: Utilizator = admin):
@@ -1466,6 +1555,53 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
 
     # ------------------------------------------------------------ WebSocket
 
+    voce_deschise: set[int] = set()   # o singura sesiune de voce pe persoana
+
+    @app.websocket("/voce")
+    async def voce_ws(websocket: WebSocket):
+        """Comenzi vocale de pe telefon: sunet PCM (16 kHz, 16 biti, mono) in, {"actiune","text"} inapoi.
+        Vosk ruleaza pe Pi, offline; doar locatar sau admin, o sesiune pe persoana, cel mult 5 minute."""
+        ip = ip_real(websocket)
+        utilizator = tokenuri.verifica(websocket.query_params.get("token"))
+        if utilizator is not None and (utilizator.id is None or db.rol_locatar(utilizator.id) != utilizator.rol
+                                       or utilizator.rol not in ("locatar", "admin")):
+            utilizator = None
+        if utilizator is None:
+            santinela.ws_refuzat(ip)
+            await websocket.close(code=4401)
+            return
+        if not display_local(websocket) and santinela.blocat_pentru(ip):
+            await websocket.close(code=4403)
+            return
+        await websocket.accept()
+        if not nucleu.voce.disponibil() or utilizator.id in voce_deschise:
+            await websocket.send_json({"eroare": "indisponibil" if not nucleu.voce.disponibil() else "deja_pornit"})
+            await websocket.close(code=4404)
+            return
+        voce_deschise.add(utilizator.id)
+        try:
+            sesiune = await asyncio.to_thread(nucleu.voce.sesiune)
+            await websocket.send_json({"gata": True})
+            inceput = time.monotonic()
+            while time.monotonic() - inceput < MAX_VOCE_S:
+                pcm = await asyncio.wait_for(websocket.receive_bytes(), timeout=30)
+                if not pcm or len(pcm) > MAX_BLOC_VOCE:
+                    continue
+                actiune = await asyncio.to_thread(sesiune.proceseaza, pcm)
+                if actiune:
+                    text = await nucleu.comanda_vocala(actiune, utilizator.id)
+                    await websocket.send_json({"actiune": actiune, "text": text})
+        except (WebSocketDisconnect, asyncio.TimeoutError, RuntimeError, KeyError):
+            pass
+        except Exception:
+            log.exception("Eroare la comenzile vocale")
+        finally:
+            voce_deschise.discard(utilizator.id)
+            try:
+                await websocket.close()
+            except Exception:
+                pass
+
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):
         token = websocket.query_params.get("token")
@@ -1477,6 +1613,9 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                              "refuzat (401)")
             santinela.ws_refuzat(ip_real(websocket))
             await websocket.close(code=4401)  # inainte de accept: conexiunea e refuzata
+            return
+        if not display_local(websocket) and santinela.blocat_pentru(ip_real(websocket)):
+            await websocket.close(code=4403)  # adresa blocata automat
             return
         await websocket.accept()
         client = nucleu.inscrie_ws(websocket, utilizator, telefon=not display_local(websocket))

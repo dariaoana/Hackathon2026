@@ -11,7 +11,7 @@ import { conecteazaCuAmprenta } from './amprenta';
 import { luminaDinComanda, marcheazaComutare, pauzaRamasa } from './lumini';
 import { CATALOG, type Parte } from './chat';
 import { notificaLocal, textAlerta, textChat, textReminder } from './notificari';
-import { CAMERE, DIZABILITATI, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
+import { CAMERE, nevoieDeAsistenta, type AlegereAsistenta, type CameraId, type CheckIn, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
 //   nesetat     -> `npm run dev`: simulator | `npm run build` (pe Pi): WebSocket-ul backend-ului, /ws pe aceeasi adresa
@@ -125,6 +125,14 @@ interface Context {
   /** null = adaugat; altfel mesajul de eroare (ex. PIN deja folosit). */
   adaugaLocatar: (l: Omit<Locatar, 'id'>) => Promise<string | null>;
   stergeLocatar: (id: number) => void;
+  /** Modul de asistenta al unei persoane: da / nu / automat (null). De la 65 de ani ramane pornit. Intoarce eroarea, daca e. */
+  seteazaAsistenta: (id: number, valoare: AlegereAsistenta) => Promise<string | null>;
+  /** „Sunt bine” zilnic: cine are ora aleasa si daca a confirmat azi. */
+  checkin: CheckIn[];
+  /** Persoana apasa „Sunt bine”. */
+  confirmaCheckin: (id: number) => void;
+  /** Adminul alege ora (HH:MM) sau opreste (null). Intoarce eroarea, daca e. */
+  seteazaCheckin: (id: number, ora: string | null) => Promise<string | null>;
   jurnal: IntrareJurnal[];
   // null = lant intact; numar = prima intrare compromisa; undefined = nu s-a putut verifica
   verificaJurnal: () => Promise<number | null | undefined>;
@@ -199,18 +207,25 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const [simulat, setSimulat] = useState(SIMULATOR);
   const [modSimplu, setModSimplu] = useState(false);   // live: citit de la backend; simulator: ?simplu in adresa
   const [remindere, setRemindere] = useState<Reminder[]>(() => (SIMULATOR ? remindereDemo() : []));
+  const [checkin, setCheckin] = useState<CheckIn[]>([]);
   const [reincarcari, setReincarcari] = useState(0);   // +1 = cere din nou remindere, persoane, jurnal
   const [locatari, setLocatari] = useState<Locatar[]>(() => (SIMULATOR ? LOCATARI_DEMO : []));
 
   // Modul de asistenta automat (doar pe ecranul casei): camerele si senzorii de la usi stiu cine e in ce
   // camera; daca toti cei prezenti au dizabilitati (locatarii fara dizabilitati au plecat), interfata
-  // trece singura pe modul simplu. Dizabilitatea: din mesaj (acces_redus) sau din profilul persoanei.
+  // trece singura pe modul simplu. „Au dizabilitati” inseamna aici nevoie de asistenta: varsta de 65+ de ani,
+  // o dizabilitate (care poate incurca telefonul sau cartela RFID) sau alegerea adminului. Vine din mesajul
+  // `persoana` (asistenta) sau, in simulator, din profilul persoanei.
   const [ecranCasa, setEcranCasa] = useState(false);
   useEffect(() => setEcranCasa(peEcranulCasei()), []);
   const asistentaAuto = useMemo(() => {
     if (!ecranCasa) return null;
     const prezenti = Object.values(stareBruta.persoane).filter((p) => p.camera);
-    const redus = (id: number, r?: boolean) => r ?? locatari.find((l) => l.id === id)?.categorii.some((c) => DIZABILITATI.includes(c));
+    const redus = (id: number, r?: boolean) => {
+      if (r !== undefined) return r;
+      const l = locatari.find((x) => x.id === id);
+      return l ? l.asistenta ?? nevoieDeAsistenta(l) : undefined;
+    };
     return prezenti.length > 0 && prezenti.every((p) => redus(p.id, p.redus) === true) ? prezenti.map((p) => p.nume) : null;
   }, [ecranCasa, stareBruta.persoane, locatari]);
   const simplu = (modSimplu || asistentaAuto !== null) && sesiune?.rol !== 'admin';
@@ -241,6 +256,11 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const primeste = useCallback((m: Mesaj) => {
     // reminderele s-au schimbat (adaugate de pe un telefon): cerem lista din nou (cu PIN-ul acestui ecran)
     if (m.tip === 'remindere') { setReincarcari((n) => n + 1); return; }
+    // „Sunt bine” zilnic confirmat (de pe un alt ecran sau cu vocea)
+    if (m.tip === 'checkin') {
+      setCheckin((v) => v.map((c) => (c.locatar_id === Number(m.id) ? { ...c, confirmat_azi: true } : c)));
+      return;
+    }
     // simulator: notificarile pe telefon le face chiar pagina (live le trimite Pi-ul, prin Web Push)
     if (sim.current) {
       if (m.tip === 'alerta' && !m.confirmata) {
@@ -395,6 +415,15 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     }
     return () => clearInterval(t);
   }, [live, sesiune, reincarcari, simplu]);
+
+  // „Sunt bine” zilnic: lista se cere din nou la un minut (ecranul casei o vede si fara PIN)
+  useEffect(() => {
+    if (!live) return;
+    const ia = () => cerere('GET', 'checkin', undefined, sesiune?.token).then((r) => Array.isArray(r) && setCheckin(r));
+    void ia();
+    const t = setInterval(ia, 60_000);
+    return () => clearInterval(t);
+  }, [live, sesiune?.token, reincarcari]);
 
   // TELEFONUL: blocare automata dupa 2 minute fara atingere.
   // ECRANUL CASEI: nu se blocheaza cat e cineva acasa (dupa 2 minute intra in repaus, components/Repaus.tsx);
@@ -654,7 +683,8 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     stergeReminder: (id) => modifica((l) => l.filter((r) => r.id !== id)),
     locatari,
     adaugaLocatar: async (l) => {
-      const { pin: _pin, ...fara } = l;   // PIN-ul nu ramane in memoria interfetei
+      const { pin: _pin, ...restul } = l;   // PIN-ul nu ramane in memoria interfetei
+      const fara = { ...restul, asistenta: nevoieDeAsistenta(restul) };
       if (sim.current) {
         setLocatari((v) => [...v, { ...fara, id: Math.max(0, ...v.map((x) => x.id)) + 1 }]);
         scrieJurnal(`Persoana adaugata: ${l.nume}`);
@@ -664,7 +694,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
         const r = await fetch(`${adresaApi()}/locatari`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sesRef.current?.token ?? ''}` },
-          body: JSON.stringify(l),
+          body: JSON.stringify({ ...l, asistenta: l.asistenta_aleasa ?? null }),   // null = automat; la 65+ ani porneste oricum
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok) return String(d.detail ?? `Eroare ${r.status}`);
@@ -673,6 +703,38 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       } catch {
         return 'Sistemul nu raspunde.';
       }
+    },
+    checkin,
+    confirmaCheckin: (id) => {
+      setCheckin((v) => v.map((c) => (c.locatar_id === id ? { ...c, confirmat_azi: true } : c)));
+      if (!sim.current) void cerere('POST', `checkin/${id}`, undefined, sesRef.current?.token);
+    },
+    seteazaCheckin: async (id, ora) => {
+      const aplica = () => setCheckin((v) => {
+        const fara = v.filter((c) => c.locatar_id !== id);
+        return ora ? [...fara, { locatar_id: id, ora, confirmat_azi: false }] : fara;
+      });
+      if (sim.current) { aplica(); return null; }
+      const r = await cerere('POST', `locatari/${id}/checkin`, { ora }, sesRef.current?.token);
+      if (!r) return 'Nu s-a putut schimba: doar adminul, de pe ecranul casei.';
+      aplica();
+      return null;
+    },
+    seteazaAsistenta: async (id, valoare) => {
+      const aplica = (efectiv?: boolean) => setLocatari((v) => v.map((x) => {
+        if (x.id !== id) return x;
+        const nou = { ...x, asistenta_aleasa: valoare };
+        return { ...nou, asistenta: efectiv ?? nevoieDeAsistenta(nou) };
+      }));
+      if (sim.current) {
+        aplica();
+        scrieJurnal(`Mod asistenta ${valoare === null ? 'automat' : valoare ? 'pornit' : 'oprit'}: persoana ${id}`);
+        return null;
+      }
+      const r = await cerere('POST', `locatari/${id}/asistenta`, { valoare }, sesRef.current?.token);
+      if (!r) return 'Nu s-a putut schimba: doar adminul, de pe ecranul casei.';
+      aplica(typeof r.asistenta === 'boolean' ? r.asistenta : undefined);
+      return null;
     },
     stergeLocatar: (id) => {
       setLocatari((v) => v.filter((x) => x.id !== id));

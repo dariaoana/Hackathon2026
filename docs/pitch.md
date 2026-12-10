@@ -10,10 +10,10 @@ Nu inventati cifre: juriul poate intreba de unde sunt.
 
 | # | Slide | Ce apare pe ecran |
 |---|---|---|
-| 1 | **Problema** | Cate o cifra mare pe slide: varstnici care locuiesc singuri in Romania **[DE COMPLETAT: Eurostat/INS]**; intoxicatii cu CO pe an **[DE COMPLETAT: IGSU]**; „1 ora pe podea dupa o cadere = risc major” (BMJ 2008) |
+| 1 | **Problema** | Cate o cifra mare pe slide: persoane vulnerabile (cu dizabilitati, in recuperare sau in varsta) care locuiesc singure in Romania **[DE COMPLETAT: Eurostat/INS]**; intoxicatii cu CO pe an **[DE COMPLETAT: IGSU]**; „1 ora pe podea dupa o cadere = risc major” (BMJ 2008) |
 | 2 | **Solutia intr-o fraza** | „O casa care stie cine locuieste in ea, ce o pune in pericol pe fiecare persoana, si care nu trimite nimic din casa.” |
 | 3 | **Cum functioneaza** | Diagrama: Senzori → Arduino (reflex) → Raspberry Pi (creier) → display + telefon prin VPN |
-| 4 | **Profiluri pentru persoane vulnerabile** | Tabelul cu 8 categorii, plus exemplul Ion: varstnic + mobilitate redusa → baie 15 min, temperatura 20-27°C, pondere 1,35 |
+| 4 | **Profiluri pentru persoane vulnerabile** | Tabelul cu 8 categorii, plus exemplul Ion: persoana in varsta + mobilitate redusa → baie 15 min, temperatura 20-27°C, pondere 1,35 |
 | 5 | **Siguranta: redundanta si fail-safe** | Tabelul „Ce se intampla daca cade...” (sectiunea 9.7) |
 | 6 | **Securitatea: datele stau acasa** | Criptare la nivel de camp, embedding-uri in loc de poze, RBAC, jurnal cu lant de hash-uri, Tailscale, zero porturi deschise |
 | 7 | **DEMO LIVE** | (comutati pe display) |
@@ -28,7 +28,7 @@ Nu inventati cifre: juriul poate intreba de unde sunt.
 > Bunicul Ion are 78 de ani si locuieste singur. Daca aluneca in baie, nimeni nu afla pana nu suna cineva si nu raspunde.
 > Studiile arata ca o ora petrecuta pe podea dupa o cadere creste dramatic riscul de complicatii grave.
 > Monoxidul de carbon nu are miros si omoara in fiecare iarna in Romania **[cifra IGSU]**.
-> Solutiile de azi sunt fie butoane de panica, pe care varstnicul trebuie sa si-l aminteasca, fie camere care trimit totul in cloud.
+> Solutiile de azi sunt fie butoane de panica, pe care persoana vulnerabila trebuie sa si-l aminteasca, fie camere care trimit totul in cloud.
 
 **[0:40 – Solutia, 30 s]**
 > Noi am construit o casa care intelege **cine** locuieste in ea si **ce inseamna pericol pentru fiecare**.

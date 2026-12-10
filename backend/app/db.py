@@ -43,7 +43,29 @@ CONT_TEHNIC = "cont_tehnic"
 # cronice nu intra aici. Le folosesc: accesul redus in interfata si usa deschisa cu fata.
 DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
                           "orb", "scaun_rotile", "amputat"})
+
+# Modul de asistenta (interfata simpla, text mare, doar valorile de baza) porneste singur pe ecranul casei
+# cand toti cei ramasi acasa au nevoie de el. Nu inseamna „acces redus”: acela ramane doar pentru DIZABILITATI.
+# O persoana are nevoie de asistenta daca (in aceasta ordine):
+#   1. datele sunt blocate (fara stick nu se stie: interfata simpla nu face rau);
+#   2. are cel putin PRAG_VARSTA_ASISTENTA ani, indiferent de alte afectiuni sau de alegerea facuta;
+#   3. adminul a ales explicit „da” sau „nu” la adaugare (coloana `asistenta`; NULL = automat);
+#   4. automat: are o categorie din ASISTENTA_CATEGORII (dizabilitati sau persoana in varsta fara varsta trecuta).
+PRAG_VARSTA_ASISTENTA = 65
+ASISTENTA_CATEGORII = DIZABILITATI | {"varstnic"}
 MESAJ_BLOCAT = "Detalii criptate: introdu stick-ul cu cheia in Raspberry Pi"
+
+
+def are_nevoie_de_asistenta(categorii, varsta, ales: bool | None) -> bool:
+    """Regula de mai sus, fara date blocate (pasul 1 se aplica in `_locatar_public`)."""
+    try:
+        if varsta is not None and int(varsta) >= PRAG_VARSTA_ASISTENTA:
+            return True
+    except (TypeError, ValueError):
+        pass
+    if ales is not None:
+        return bool(ales)
+    return bool(ASISTENTA_CATEGORII.intersection(categorii or ()))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS locatari (
@@ -58,7 +80,8 @@ CREATE TABLE IF NOT EXISTS locatari (
     pin_amprenta      TEXT UNIQUE,                 -- HMAC, pentru cautare si unicitate
     creat_la          REAL NOT NULL,
     pin_criptat       BLOB,                        -- CRIPTAT: PIN-ul, ca adminul sa-l poata vedea (doar cu stick)
-    usa_fata          INTEGER NOT NULL DEFAULT 1   -- usa se deschide la recunoasterea fetei (doar cu dizabilitate)
+    usa_fata          INTEGER NOT NULL DEFAULT 1,  -- usa se deschide la recunoasterea fetei (doar cu dizabilitate)
+    asistenta         INTEGER                      -- modul de asistenta: 1 = da, 0 = nu, NULL = automat (varsta / afectiuni)
 );
 
 CREATE TABLE IF NOT EXISTS fete (
@@ -146,6 +169,12 @@ CREATE TABLE IF NOT EXISTS abonamente_push (
     creat_la    REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS checkin (
+    locatar_id   INTEGER PRIMARY KEY REFERENCES locatari(id) ON DELETE CASCADE,
+    ora          TEXT NOT NULL,                    -- "HH:MM": pana atunci persoana apasa „Sunt bine” (zilnic)
+    confirmat_la REAL                              -- ultima confirmare (secunde epoch); nimic medical
+);
+
 CREATE TABLE IF NOT EXISTS meta (
     cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare" | "mod_simplu" | "acces_distanta"
     valoare TEXT NOT NULL                          -- JSON; nimic secret in clar (vezi docs/securitate.md)
@@ -220,6 +249,8 @@ class BazaDate:
                 self._con.execute("ALTER TABLE locatari ADD COLUMN pin_criptat BLOB")
             if "usa_fata" not in coloane:  # baze create inainte de usa deschisa cu fata
                 self._con.execute("ALTER TABLE locatari ADD COLUMN usa_fata INTEGER NOT NULL DEFAULT 1")
+            if "asistenta" not in coloane:  # baze create inainte de modul de asistenta ales la adaugare
+                self._con.execute("ALTER TABLE locatari ADD COLUMN asistenta INTEGER")
         seif.leaga_depozit(self)
         self._incarca_publica()
         self.migreaza()
@@ -420,6 +451,7 @@ class BazaDate:
         varsta: int | None = None,
         date_medicale: dict | None = None,
         contact_urgenta: dict | None = None,
+        asistenta: bool | None = None,
     ) -> int:
         if rol not in ROLURI:
             raise EroareDate(f"Rol invalid: {rol}")
@@ -438,8 +470,8 @@ class BazaDate:
 
         cur = self._exec(
             """INSERT INTO locatari (nume, rol, categorii, varsta, date_medicale,
-                                     contact_urgenta, pin_hash, pin_amprenta, creat_la, pin_criptat)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     contact_urgenta, pin_hash, pin_amprenta, creat_la, pin_criptat, asistenta)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 self._c(str(nume).strip(), "locatari.nume"), rol,
                 self._c(_lista_categorii(categorii), "locatari.categorii"),
@@ -448,25 +480,31 @@ class BazaDate:
                 self._c(contact_urgenta, "locatari.contact_urgenta"),
                 pin_hash, amprenta, time.time(),
                 self._c(pin, "locatari.pin") if pin is not None else None,
+                None if asistenta is None else int(bool(asistenta)),
             ),
         )
         return cur.lastrowid
 
     def _locatar_public(self, r: sqlite3.Row) -> dict:
         """Fara stick: persoana apare ca „Locatar #id”, fara profil (motorul foloseste profilul general)."""
+        ales = None if r["asistenta"] is None else bool(r["asistenta"])
         rezultat = {"id": r["id"], "rol": r["rol"], "are_fata": bool(r["are_fata"]),
-                    "are_cartela": bool(r["are_cartela"]), "usa_fata": bool(r["usa_fata"])}
+                    "are_cartela": bool(r["are_cartela"]), "usa_fata": bool(r["usa_fata"]),
+                    "asistenta_aleasa": ales}
         if not self.deblocat:
+            # fara stick nu se stie varsta si afectiunile: interfata simpla nu face rau, deci o pornim
             return {**rezultat, "nume": f"Locatar #{r['id']}", "categorii": [], "varsta": None,
-                    "date_blocate": True}
+                    "date_blocate": True, "asistenta": True}
+        categorii = self._d(r["categorii"], "locatari.categorii") or []
+        varsta = self._d(r["varsta"], "locatari.varsta")
         return {**rezultat, "nume": self._d(r["nume"], "locatari.nume"),
-                "categorii": self._d(r["categorii"], "locatari.categorii") or [],
-                "varsta": self._d(r["varsta"], "locatari.varsta")}
+                "categorii": categorii, "varsta": varsta,
+                "asistenta": are_nevoie_de_asistenta(categorii, varsta, ales)}
 
     def lista_locatari(self, cu_tehnice: bool = False) -> list[dict]:
         """Fara date sensibile. Conturile tehnice (cartela de casa) nu apar, daca nu se cer."""
         randuri = self._exec(
-            """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta, l.usa_fata,
+            """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta, l.usa_fata, l.asistenta,
                       EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata,
                       EXISTS(SELECT 1 FROM cartele c WHERE c.locatar_id = l.id) AS are_cartela
                FROM locatari l ORDER BY l.id"""
@@ -503,6 +541,35 @@ class BazaDate:
         """Comutatorul adminului: usa se deschide sau nu la recunoasterea fetei. False = nu exista."""
         return self._exec("UPDATE locatari SET usa_fata = ? WHERE id = ?",
                           (1 if pornit else 0, locatar_id)).rowcount > 0
+
+    def seteaza_asistenta(self, locatar_id: int, valoare: bool | None) -> bool:
+        """Alegerea adminului pentru modul de asistenta: True / False / None (automat). False = nu exista."""
+        return self._exec("UPDATE locatari SET asistenta = ? WHERE id = ?",
+                          (None if valoare is None else int(bool(valoare)), locatar_id)).rowcount > 0
+
+    # „Sunt bine” zilnic: ora pana la care persoana confirma; fara confirmare, familia e anuntata
+
+    def seteaza_checkin(self, locatar_id: int, ora: str | None) -> bool:
+        """Ora zilnica „Sunt bine” ("HH:MM") sau None = oprit. False = locatar inexistent. EroareDate daca ora e gresita."""
+        if ora is not None:
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", ora):
+                raise EroareDate("Ora trebuie sa fie HH:MM")
+        if self._exec("SELECT 1 FROM locatari WHERE id = ?", (locatar_id,)).fetchone() is None:
+            return False
+        if ora is None:
+            self._exec("DELETE FROM checkin WHERE locatar_id = ?", (locatar_id,))
+        else:
+            self._exec("INSERT INTO checkin (locatar_id, ora) VALUES (?, ?) "
+                       "ON CONFLICT(locatar_id) DO UPDATE SET ora = excluded.ora", (locatar_id, ora))
+        return True
+
+    def lista_checkin(self) -> list[dict]:
+        return [{"locatar_id": r["locatar_id"], "ora": r["ora"], "confirmat_la": r["confirmat_la"]}
+                for r in self._exec("SELECT locatar_id, ora, confirmat_la FROM checkin ORDER BY locatar_id").fetchall()]
+
+    def confirma_checkin(self, locatar_id: int, acum: float) -> bool:
+        """Persoana a spus „Sunt bine”. False = nu are „Sunt bine” zilnic."""
+        return self._exec("UPDATE checkin SET confirmat_la = ? WHERE locatar_id = ?", (acum, locatar_id)).rowcount > 0
 
     def schimba_pin(self, locatar_id: int, pin: str) -> None:
         """PIN nou pentru un cont (scripts/schimba_pin.py). EroareDate daca e invalid sau folosit."""

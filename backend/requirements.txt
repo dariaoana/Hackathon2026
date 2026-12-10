@@ -17,6 +17,9 @@ argon2-cffi==25.1.0         # hash pentru PIN-uri
 python-jose[cryptography]==3.5.0   # token-uri JWT
 slowapi==0.1.10             # limitarea incercarilor de login
 
+# --- Comenzi vocale offline (optional: fara model si microfon se opresc singure) ---
+vosk==0.3.45                # recunoastere vocala pe Pi, fara cloud (app/voce.py)
+
 # --- Teste ---
 httpx==0.29.0
 pytest==9.2.0

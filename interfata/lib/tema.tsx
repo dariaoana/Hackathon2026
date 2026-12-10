@@ -24,8 +24,21 @@ export interface Acces {
   daltonism: '' | 'rg' | 'ag';
   font: boolean;
   'fara-animatii': boolean;
+  /** Folosire cu o mana: interfata se aduna spre partea aleasa, unde ajunge degetul mare. */
+  mana: '' | 'stanga' | 'dreapta';
+  /** Anti-tremor: un buton se apasa doar daca il tii apasat ~0,45 s (atingerile intamplatoare nu fac nimic). */
+  tremor: boolean;
+  /** Mod calm: fara clipiri, animatii, sunete si vibratii; culori mai blande. */
+  calm: boolean;
+  /** Spatiere larga intre litere, cuvinte si randuri (dislexie). */
+  spatiat: boolean;
+  /** Scanare: evidentiaza pe rand butoanele; un singur buton / pedala / Space alege. */
+  scanare: boolean;
 }
-export const ACCES_IMPLICIT: Acces = { contrast: false, inversat: false, gri: false, daltonism: '', font: false, 'fara-animatii': false };
+export const ACCES_IMPLICIT: Acces = {
+  contrast: false, inversat: false, gri: false, daltonism: '', font: false, 'fara-animatii': false, mana: '',
+  tremor: false, calm: false, spatiat: false, scanare: false,
+};
 
 function aplicaAcces(a: Acces) {
   for (const [cheie, v] of Object.entries(a)) {
@@ -41,6 +54,8 @@ function accesValid(x: string): Acces | null {
       contrast: o.contrast === true, inversat: o.inversat === true, gri: o.gri === true,
       daltonism: o.daltonism === 'rg' || o.daltonism === 'ag' ? o.daltonism : '',
       font: o.font === true, 'fara-animatii': o['fara-animatii'] === true,
+      mana: o.mana === 'stanga' || o.mana === 'dreapta' ? o.mana : '',
+      tremor: o.tremor === true, calm: o.calm === true, spatiat: o.spatiat === true, scanare: o.scanare === true,
     };
   } catch {
     return null;

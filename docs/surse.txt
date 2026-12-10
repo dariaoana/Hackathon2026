@@ -144,17 +144,40 @@ Alerte vizuale: luminile clipesc + ecran care clipeste
   proiectare). Motorul primeste DOAR categoriile, nu diagnosticul, iar
   notificarea de pe telefon nu contine nume sau date medicale.
 
---------------------------------------------------------------------
+----------------------------------------------------------------------------------------------
 11. CATEGORII NOI: ORB, SCAUN CU ROTILE, AMPUTAT, HIPERTENSIUNE
 --------------------------------------------------------------------
-Pragurile sunt alese prudent, prin analogie cu regulile existente
-(baie: 15 min mobilitate redusa, 20 min cardiac). SURSELE MEDICALE SUNT
-DE COMPLETAT inainte de prezentare; pana atunci se spune onest ca sunt
-praguri de pornire, ajustabile.
+Spus onest juriului: NU exista in literatura praguri publicate in minute
+pentru „cat timp fara miscare in baie e periculos”. Sursele de mai jos
+sustin DIRECTIA fiecarei reguli (de ce categoria are risc mai mare), iar
+valorile in minute sunt praguri de pornire, ajustabile, nu valori clinice.
+In plus, pragurile se adapteaza rutinei fiecarei persoane (praguri adaptive,
+algoritm/), deci o baie obisnuit lunga nu da alarma falsa.
 
-- Orb: fumul/flacara nu se vad -> prag de gaz cu 20% mai mic, usa
-  deschisa semnalata dupa 5 min.
-- Scaun cu rotile / amputat: transferurile (pat, baie) sunt momentele de
-  risc -> inactivitate in baie 10 min.
-- Hipertensiune: ameteala si lesin, mai ales la caldura -> baie 8 min,
-  temperatura maxima 27 °C.
+- Limita de 60 min ziua (varstnic, amputat): „long lie” = 1 ora sau mai mult
+  pe podea. Fleming & Brayne, BMJ 2008;337:a2227 (cohorta, peste 90 de ani):
+  statul mult pe podea s-a asociat cu leziuni grave, internare si mutare in
+  institutie.
+- Scaun cu rotile: caderile au loc in special la transferuri, cel mai des in
+  baie (studii mici pe utilizatori cu leziune medulara, PMC7534352 si
+  PMC9214309; utilizatori cu scleroza multipla: toaleta si transferul sunt
+  principalele activitati la momentul caderii). Baie 10 min.
+- Amputat (membru inferior): 40-80% cad intr-un an (de ex. 57,6% intr-un
+  esantion de utilizatori de proteza, PMC6405319 si alte lucrari; urmarire pe
+  4 ani: 56% au cazut, 27% cu leziuni tratate medical). Peste media varstnicilor,
+  deci baie 10 min si inactivitate de zi 60 min.
+- Hipertensiune: hipotensiunea ortostatica si sincopa sunt frecvente la
+  varstnici, iar medicatia antihipertensiva e o cauza recunoscuta; ghidurile
+  clinice (de ex. NHS Highland, „Orthostatic hypotension guidelines”) recomanda
+  evitarea dusurilor/bailor fierbinti si a zilelor calde. O scadere a tensiunii
+  sistolice de 20 mmHg sau mai mult creste riscul de cadere. -> temperatura
+  maxima 27 °C, baie 8 min (stricta, pentru ca un lesin in apa calda e rapid).
+  Atentie: dusul obisnuit dureaza ~8 min (EPA) pana la ~12 min (sondaj Harris,
+  60-78 ani), deci 8 min fara NICIO miscare e mai strict decat un dus normal.
+- Orb: la persoanele cu deficit sever de vedere riscul de cadere creste de 3-4 ori
+  in case cu pericole (University of Michigan, NHATS, 4.648 varstnici); nu am gasit
+  date despre detectarea fumului la nevazatori, deci pragul de gaz mai mic (-20%) si
+  usa deschisa 5 min raman alegeri prudente, fara sursa directa.
+- Ponderile de risc (1,1 - 1,4) sunt alese de echipa pentru a ordona gravitatea,
+  nu sunt calculate din date. Autism si „nu vorbeste” (1,1 si 1,2) nu schimba nicio
+  alarma, doar interfata.

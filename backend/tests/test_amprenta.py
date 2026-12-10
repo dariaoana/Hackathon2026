@@ -121,6 +121,7 @@ def test_backend_da_token_dupa_amprenta_doar_puntii():
     with m.client(LOCAL) as c:
         assert c.post("/intern/auth/amprenta", json={"id": m.ion}).status_code == 403          # fara cheia interna
         assert c.post("/intern/auth/amprenta", json={"id": m.ion}, headers={**INTERN, **PROXY}).status_code == 403
+        c.app.state.santinela.deblocheaza("100.64.0.7")   # incercarea prin proxy a blocat telefonul (corect)
         assert c.post("/intern/auth/amprenta", json={"id": 999}, headers=INTERN).status_code == 404
         r = c.post("/intern/auth/amprenta", json={"id": m.ion}, headers=INTERN)
         assert r.status_code == 200 and r.json()["rol"] == "locatar" and r.json()["expira_in"] == 15 * 60

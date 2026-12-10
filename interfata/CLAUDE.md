@@ -25,7 +25,7 @@ python -m simulator.ws_simulator --scenariu demo
 
 - **Adresa serverului sta intr-un singur loc** (`interfata/config.js`), ca trecerea simulator → backend → Pi sa fie o singura linie schimbata.
 - Interfata va fi servita de backend la `/`, deci foloseste cai relative cand e posibil.
-- Display-ul e pentru **varstnici**: butoane mari, contrast puternic, text mare, alertele urgente imposibil de ratat.
+- Display-ul e pentru **toate persoanele vulnerabile** (dizabilitati, recuperare, varsta), nu doar pentru varstnici: butoane mari, contrast puternic, text mare, alertele urgente imposibil de ratat. Un utilizator tanar si priceput cu tehnologia trebuie sa se simta tot acasa (amprenta, fata, telefon); modul simplu de asistenta porneste doar cand persoana ramasa singura acasa are nevoie de el (vezi `docs/api.md`, „modul de asistenta”).
 - Reconectare automata la WebSocket (1 s, 2 s, 4 s... cel mult 10 s), cu un indicator vizibil „reconectare...”.
 - Nu salva date personale in `localStorage`. Token-ul tine doar in memorie.
 

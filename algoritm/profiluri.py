@@ -25,6 +25,7 @@ CATEGORII = (
     "varstnic", "imobilizat", "copil", "mobilitate_redusa",
     "astm", "cardiac", "deficiente_auz", "dementa",
     "orb", "scaun_rotile", "amputat", "hipertensiune",
+    "autism", "mut",
 )
 
 # Sinonime acceptate (din formularul de profil al Persoanei 5 / baza de date)
@@ -45,6 +46,8 @@ _ALIAS = {
     "carucior": "scaun_rotile", "carucior_cu_rotile": "scaun_rotile",
     "persoana_in_scaun_cu_rotile": "scaun_rotile",
     "amputat": "amputat", "amputare": "amputat", "proteza": "amputat",
+    "autism": "autism", "tulburare_de_spectru_autist": "autism", "tsa": "autism",
+    "mut": "mut", "muta": "mut", "fara_vorbire": "mut", "nu_vorbeste": "mut", "afazie": "mut",
     "hipertensiune": "hipertensiune", "hipertensiv": "hipertensiune",
     "tensiune": "hipertensiune", "hta": "hipertensiune",
     "hipertensiune_arteriala": "hipertensiune",
@@ -102,11 +105,17 @@ REGULI_CATEGORII = {
     # Risc la transferuri (pat/baie/toaleta): baia e locul cel mai periculos.
     "scaun_rotile": dict(inactivitate_baie_s=10 * 60, inactivitate_zi_s=2 * 3600),
     # Echilibru precar la trezire si la baie: baie scurta, inactivitate de zi mai scurta.
-    "amputat": dict(inactivitate_baie_s=10 * 60, inactivitate_zi_s=90 * 60,
+    "amputat": dict(inactivitate_baie_s=10 * 60, inactivitate_zi_s=60 * 60,
                     iesire_noapte="atentie"),
     # Ameteala/lesin (ortostatic, caldura): caderea in baie trebuie prinsa repede.
     "hipertensiune": dict(inactivitate_baie_s=8 * 60, inactivitate_zi_s=45 * 60,
                           temp_max=27.0, iesire_noapte="atentie"),
+    # Nu schimba pragurile senzorilor: conteaza cum i se vorbeste (interfata fara zgomot si surprize,
+    # panou de pictograme), nu cand se declanseaza o alarma.
+    "autism": dict(),
+    # Nu poate striga dupa ajutor: raspunde gestul cu mana ridicata si panoul de pictograme. Fara lumini
+    # care clipesc (ar putea deranja o persoana cu autism), deci pragurile raman cele de baza.
+    "mut": dict(),
 }
 
 # 3.7 - ponderea de vulnerabilitate pe categorie
@@ -114,6 +123,7 @@ PONDERI = {
     "varstnic": 1.2, "imobilizat": 1.4, "copil": 1.2, "mobilitate_redusa": 1.3,
     "astm": 1.2, "cardiac": 1.3, "deficiente_auz": 1.1, "dementa": 1.3,
     "orb": 1.2, "scaun_rotile": 1.3, "amputat": 1.3, "hipertensiune": 1.3,
+    "autism": 1.1, "mut": 1.2,
 }
 PONDERE_MAX = 1.5
 PONDERE_EXTRA = 0.05  # pentru fiecare categorie in plus (vulnerabilitati cumulate)

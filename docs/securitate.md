@@ -65,7 +65,7 @@
 | | recunoasterea faciala (fetele nu se pot decripta) |
 
 Fara stick la pornire, motorul de reguli foloseste **profilul general** pentru fiecare persoana (alarmele de
-camera si caderea merg); profilurile personale (varstnic, astm...) se incarca imediat ce e bagat stick-ul.
+camera si caderea merg); profilurile personale (persoana in varsta, astm...) se incarca imediat ce e bagat stick-ul.
 
 ## Telefonul (prin Tailscale)
 
@@ -181,6 +181,21 @@ pe PIN (5/minut, blocare pe fiecare telefon), SOS fals, evenimente false de la v
   4 cifre rezista la ~1 400 de incercari pe zi pe telefon: pentru admin, PIN de 6 cifre.
 - Viziunea scrie URL-urile cu token in log (Sebi): dupa repararea #1, token-ul nu mai e bun pe backend, dar
   deschide video-ul 10 minute. Mai bine: secret separat pentru viziune si fara `?token=` in log.
+
+## Blocarea automata a atacatorilor
+Santinela (`app/santinela.py`) nu doar vede atacurile, ci si raspunde:
+- **Blocare pe loc**: o tentativa clara de atac blocheaza adresa din prima cerere: traversare de foldere (`../`), injectie, cai de scanare (`/.env`, `/wp-admin`), rute interne si scanare de porturi.
+- **Puncte doar pentru semnale nesigure** (blocare la **10 puncte in 10 minute**): PIN-uri gresite dupa blocare si SSH esuat = 2, rafale de cereri si unelte tip curl/python-requests = 3.
+- **Spam**: peste 40 de scrieri pe minut, aceeasi ruta de peste 20 de ori pe minut, 10 raspunsuri 429 pe minut sau 10 conexiuni WebSocket refuzate pe minut blocheaza adresa.
+- **Durata creste la recidiva**: 15 minute, apoi 1 ora, apoi 24 de ore.
+- **Ce inseamna „blocata”**: orice cerere primeste 403 inainte sa ajunga la aplicatie, iar WebSocket-ul se inchide (4403). Cu `BLOCARE_FIREWALL=1` adresa intra si in `ufw` (`sudo -n ufw insert 1 deny from <ip>`), deci nu mai ajunge nici la SSH sau la alte porturi. Adresa se valideaza inainte, iar in sudoers se permite doar `ufw`.
+- **Ce NU se blocheaza**: Pi-ul si display-ul (adresa locala) si refuzurile obisnuite (token expirat, buton fara drept): un telefon cu sesiunea expirata trimite multe 401 si nu e un atac.
+- **Alte aparari**: corp de cerere peste 1 MB de la retea e refuzat (413); adminul vede lista blocarilor in Administratie → Paza si poate deblocha o adresa; blocarea apare ca eveniment critic (si in jurnalul de alerte).
+- **Limite**: blocarile stau in memorie (o repornire a serviciului le uita, dar firewall-ul le pastreaza daca e pornit); un atacator care schimba adresa IP o ia de la capat; DDoS-ul volumetric nu se opreste pe un Raspberry Pi (e treaba retelei).
+
+## Comenzi vocale si Tailscale (raspunsuri pentru juriu)
+- **Comenzile vocale** (optionale) folosesc microfonul **telefonului**: sunetul merge prin VPN-ul Tailscale pe WebSocket-ul `/voce` (doar dupa PIN) si e recunoscut cu Vosk pe Pi, local (model de ~45 MB, fara internet dupa descarcare). Nu se salveaza si nu ajunge la niciun serviciu extern. Gramatica e inchisa (doar cateva fraze), „ajutor” cere doua rostiri, iar usa si electrovalva de gaz nu se pot comanda cu vocea. Pi-ul nu are microfon.
+- **Tailscale nu e „cloud” pentru date.** E o retea privata (WireGuard) intre telefon si Pi, criptata cap-la-cap. Serverele Tailscale doar ajuta cele doua dispozitive sa se gaseasca; datele casei nu trec prin ele. Formularea de folosit: „datele nu ies din casa; Tailscale doar leaga telefonul de Pi”.
 
 ## Limite (spuse onest)
 

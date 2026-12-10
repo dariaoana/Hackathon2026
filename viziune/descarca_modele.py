@@ -16,7 +16,10 @@ MODELE = {
     "face_detection_yunet_2023mar.onnx": BAZA + "face_detection_yunet/face_detection_yunet_2023mar.onnx",
     "face_detection_yunet_2022mar.onnx": BAZA + "face_detection_yunet/face_detection_yunet_2022mar.onnx",
     "face_recognition_sface_2021dec.onnx": BAZA + "face_recognition_sface/face_recognition_sface_2021dec.onnx",
+    # pozitia corpului (gest de ajutor + persoana cazuta): MoveNet Lightning, ~9 MB. Optional: fara el, restul merge.
+    "movenet_lightning.onnx": "https://huggingface.co/Xenova/movenet-singlepose-lightning/resolve/main/onnx/model.onnx",
 }
+OPTIONALE = ("2022mar", "movenet")   # lipsa lor nu strica restul (2022mar: doar OpenCV < 4.8)
 
 
 def main() -> int:
@@ -33,14 +36,14 @@ def main() -> int:
             urllib.request.urlretrieve(url, cale)
         except Exception as e:   # ex. 404: modelul vechi (2022mar) nu mai e pe GitHub
             print(f"  GREȘIT: {e}")
-            gresite += 0 if "2022mar" in nume else 1   # 2022mar trebuie doar pentru OpenCV < 4.8
+            gresite += 0 if any(o in nume for o in OPTIONALE) else 1
             continue
         cap = cale.read_bytes()[:40]
         # dacă GitHub a dat pointerul Git LFS în loc de model, fișierul e mic și text
         if cale.stat().st_size < 100_000 or cap.startswith(b"version https://git-lfs"):
             print(f"  GREȘIT: {nume} nu e modelul (doar {cale.stat().st_size} bytes). Descarcă-l manual din {url}")
             cale.unlink()
-            gresite += 1
+            gresite += 0 if any(o in nume for o in OPTIONALE) else 1
         else:
             print(f"  ok ({cale.stat().st_size // 1024} KB)")
     gresite += descarca_arcface(d)

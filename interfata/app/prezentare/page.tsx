@@ -10,6 +10,7 @@ import Link from 'next/link';
 import Logo, { MOTO, NumeLogo } from '@/components/Logo';
 import { useTema } from '@/lib/tema';
 import { CasaErou, Flux, Iconita, Puls, ScutOrbita, Trepte, type NumeIconita } from './ilustratii';
+import Galerie from './Galerie';
 import './prezentare.css';
 
 /** Elementele .apare intra in pagina cand ajung pe ecran (o singura data). */
@@ -110,6 +111,37 @@ const REDUNDANTA: { daca: string; atunci: string; icon: NumeIconita }[] = [
   { daca: 'Nimeni nu confirma o urgenta', atunci: 'Dupa 2 minute alerta urca la contactul de urgenta.', icon: 'sos' },
 ];
 
+// Pragurile pe categorie: oglinda lui algoritm/profiluri.py (REGULI_CATEGORII) si algoritm/config.py.
+// Gaz / CO / aer: prag = baza + marja x factor (MQ-2: 150 + 150·f; MQ-7: 100 + 150·f; MQ-135: 150 + 200·f).
+// La conflict (mai multe categorii, sau mai multi oameni in casa) castiga regula cea mai stricta.
+const PRAGURI_BAZA = [
+  { senzor: 'Temperatura', val: '18 – 30 °C', efect: 'Iesirea din interval da puncte de risc si o alerta.' },
+  { senzor: 'Umiditate', val: '30 – 70 %', efect: 'Iesirea din interval da puncte de risc.' },
+  { senzor: 'Gaz / fum (MQ-2)', val: 'peste 300', efect: 'Alarma, ventilatorul porneste singur.' },
+  { senzor: 'Monoxid de carbon (MQ-7)', val: 'peste 250', efect: 'Alarma, ventilatorul porneste singur.' },
+  { senzor: 'Calitatea aerului (MQ-135)', val: 'peste 350', efect: 'Alerta de aer slab (cu curent la retea).' },
+  { senzor: 'Flacara / apa pe podea', val: 'detectata', efect: 'Alerta imediat; fum + flacara impreuna = incendiu probabil.' },
+  { senzor: 'Camera: mana ridicata', val: '2 secunde', efect: 'Mai sus de umar, antebratul in sus: cerere de ajutor, ca la butonul SOS.' },
+  { senzor: 'Camera: persoana pe jos', val: '8 s fara miscare', efect: 'Intinsa si nemiscata: urgenta. Daca se misca, dar nu se ridica, urgenta dupa 45 s.' },
+];
+
+const PRAGURI_DIZABILITATI: { nume: string; icon: NumeIconita; reguli: string[]; pondere: string }[] = [
+  { nume: 'Persoana in varsta (profil la 70+ ani)', icon: 'persoana', pondere: '1,2', reguli: ['Temperatura 20 – 27 °C', 'Fara miscare ziua: 60 min', 'Iesire din casa noaptea (23–06): atentie'] },
+  { nume: 'Imobilizat la pat', icon: 'rutina', pondere: '1,4', reguli: ['Pat gol noaptea (22–07, peste 1 min): urgenta', 'Fara miscare in pat: 2 ore'] },
+  { nume: 'Mobilitate redusa', icon: 'cadere', pondere: '1,3', reguli: ['Fara miscare in baie: 15 min'] },
+  { nume: 'Scaun cu rotile', icon: 'acces', pondere: '1,3', reguli: ['Fara miscare in baie: 10 min', 'Fara miscare ziua: 2 ore'] },
+  { nume: 'Amputat / proteza', icon: 'cadere', pondere: '1,3', reguli: ['Fara miscare in baie: 10 min', 'Fara miscare ziua: 60 min', 'Iesire noaptea: atentie'] },
+  { nume: 'Boli cardiace', icon: 'inima', pondere: '1,3', reguli: ['Fara miscare in baie: 20 min', 'Fara miscare ziua: 30 min', 'Temperatura maxima 27 °C'] },
+  { nume: 'Hipertensiune', icon: 'inima', pondere: '1,3', reguli: ['Fara miscare in baie: 8 min', 'Fara miscare ziua: 45 min', 'Temperatura maxima 27 °C', 'Iesire noaptea: atentie'] },
+  { nume: 'Astm / respirator', icon: 'flacara', pondere: '1,2', reguli: ['Gaz peste 255, CO peste 205, aer peste 290 (marja redusa cu 30%)', 'Umiditate 40 – 60 %', 'Ventilatorul porneste la aer slab'] },
+  { nume: 'Deficiente de vedere', icon: 'ochi', pondere: '1,2', reguli: ['Gaz peste 270, CO peste 220, aer peste 310 (marja redusa cu 20%)', 'Usa deschisa peste 5 min', 'Fara miscare in baie: 30 min', 'Iesire noaptea: atentie'] },
+  { nume: 'Deficiente de auz', icon: 'ureche', pondere: '1,1', reguli: ['Aceleasi praguri, dar alertele clipesc vizual pe ecran'] },
+  { nume: 'Dementa / Alzheimer', icon: 'aparinator', pondere: '1,3', reguli: ['Iesire din casa noaptea (23–06): urgenta', 'Usa deschisa peste 2 min', 'Ghid: cine sunt, ziua mea, „Sunt bine”'] },
+  { nume: 'Copil', icon: 'persoana', pondere: '1,2', reguli: ['Singur in bucatarie peste 1 min: alerta'] },
+  { nume: 'Autism', icon: 'persoana', pondere: '1,1', reguli: ['Aceleasi praguri de senzori', 'Interfata calma: fara clipiri, sunete sau surprize', 'Panou „Spune”: fraze scurte pe care ecranul le rosteste'] },
+  { nume: 'Nu vorbeste (mut)', icon: 'chat', pondere: '1,2', reguli: ['Aceleasi praguri de senzori', 'Ajutor cu mana ridicata (2 s) in fata camerei', 'Panou „Spune”: fraze scurte pe care ecranul le rosteste'] },
+];
+
 const BANDOU = ['FARA CLOUD', 'FARA ABONAMENT', 'CRIPTAT AES-256', 'PROFIL PE PERSOANA', 'MERGE SI FARA CURENT', 'ZERO PORTURI DESCHISE', 'RECUNOASTERE FACIALA LOCALA'];
 
 export default function Prezentare() {
@@ -154,6 +186,7 @@ export default function Prezentare() {
             <div className="mt-6 flex flex-wrap gap-3">
               <a href="#pentru-cine" className="trepte pixel bg-primar px-5 py-3 text-[12px] text-pe-primar transition-transform active:scale-95">PENTRU CINE E</a>
               <a href="#securitate" className="trepte pixel bg-panou px-5 py-3 text-[12px] text-scris transition-transform active:scale-95">CUM PROTEJEAZA</a>
+              <a href="#tur" className="trepte pixel bg-panou px-5 py-3 text-[12px] text-scris transition-transform active:scale-95">APLICATIA IN IMAGINI</a>
             </div>
           </div>
           <div className="apare apare-dreapta"><CasaErou /></div>
@@ -209,18 +242,22 @@ export default function Prezentare() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Cutie icon="flacara" titlu="Vede pericolul inainte" ton="accent">Gaz, monoxid de carbon, fum, temperatura si umiditate in fiecare camera, cu grafice in timp real si alarme locale.</Cutie>
             <Cutie icon="fata" titlu="Stie cine e in camera" ton="secundar" intarziere={80}>Camerele de la usi si senzorii de usa recunosc cine intra si cine iese din fiecare camera. Fata nu se salveaza: doar o amprenta numerica, criptata.</Cutie>
-            <Cutie icon="cadere" titlu="Detecteaza caderile" ton="primar" intarziere={160}>Prea mult timp fara miscare in baie sau pe hol, pentru o persoana vulnerabila, devine urgenta: buzzer, lumini, telefon.</Cutie>
+            <Cutie icon="cadere" titlu="Detecteaza caderile" ton="primar" intarziere={160}>Prea mult timp fara miscare in baie sau pe hol devine urgenta: buzzer, lumini, telefon. Camera de la intrare vede si o persoana intinsa pe jos, fara miscare.</Cutie>
             <Cutie icon="usa" titlu="Usa inteligenta" ton="atentie">Soneria arata cine e la usa; locatarii intra cu fata, cartela, PIN-ul sau amprenta de pe telefon.</Cutie>
             <Cutie icon="calendar" titlu="Remindere si rutine" ton="secundar" intarziere={80}>Medicamentele si activitatile se programeaza de pe telefon, cu sau fara alarma, si apar pe ecranul casei ca un calendar pe ore.</Cutie>
-            <Cutie icon="sos" titlu="SOS dintr-o atingere" ton="accent" intarziere={160}>Un buton SOS mare pe ecran si pe telefon, cu mesaje rapide catre familie si contactul de urgenta.</Cutie>
+            <Cutie icon="sos" titlu="Ajutor fara sa atingi nimic" ton="accent" intarziere={160}>Buton SOS pe ecran si pe telefon, sau pur si simplu mana ridicata in fata camerei: aceeasi urgenta, cu mesaje rapide catre familie si contactul de urgenta.</Cutie>
           </div>
+        </Sectiune>
+
+        <Sectiune id="tur" eticheta="IN IMAGINI" titlu="Cum arata aplicatia">
+          <Galerie />
         </Sectiune>
 
         <Sectiune eticheta="BENEFICII" titlu="De ce conteaza">
           <div className="grid gap-4 md:grid-cols-3">
             {[
               { icon: 'ceas' as NumeIconita, t: 'Ajutor mai repede', d: 'O ora petrecuta pe podea dupa o cadere creste mult riscul de complicatii. Dome anunta familia in cateva minute, nu dupa ore.', ton: 'accent' as Ton },
-              { icon: 'persoana' as NumeIconita, t: 'Independenta', d: 'Varstnicii si persoanele cu dizabilitati pot locui singuri mai mult timp, fara un buton de panica pe care trebuie sa si-l aminteasca.', ton: 'primar' as Ton },
+              { icon: 'persoana' as NumeIconita, t: 'Independenta', d: 'Persoanele cu dizabilitati, in recuperare sau in varsta pot locui singure cat mai mult timp, fara un buton de panica pe care trebuie sa si-l aminteasca. Cine e tanar si se descurca cu tehnologia are la dispozitie amprenta, fata si telefonul.', ton: 'primar' as Ton },
               { icon: 'inima' as NumeIconita, t: 'Liniste pentru familie', d: 'Familia vede starea casei de oriunde, fara diagnostice sau imagini: doar „totul e in regula” sau „alerta in baie”.', ton: 'secundar' as Ton },
             ].map((b, i) => (
               <div key={b.t} className="apare" style={{ transitionDelay: `${i * 100}ms` }}>
@@ -310,6 +347,7 @@ export default function Prezentare() {
                     { icon: 'calendar', text: <><b>Remindere</b> create de pe telefon, afisate ca un calendar pe ore.</> },
                     { icon: 'chat', text: <><b>Chat si mesaje rapide</b> intre membrii familiei.</> },
                     { icon: 'grafic', text: <><b>Grafice</b> pentru temperatura, umiditate, gaz, CO si aer.</> },
+                    { icon: 'ureche', text: <><b>Comenzi vocale optionale</b> de pe telefon, recunoscute offline pe Pi (Vosk): „aprinde lumina”, „sunt bine”, „ajutor”; usa si gazul nu se comanda cu vocea.</> },
                   ]} />
                 </div>
               </div>
@@ -331,15 +369,73 @@ export default function Prezentare() {
                   <Lista elemente={[
                     { icon: 'rutina', text: <><b>Rutina invatata</b>: casa invata din senzori cand se trezeste fiecare, cat sta in baie, cand iese, si observa abaterile.</> },
                     { icon: 'cadere', text: <><b>Praguri personale</b>: pentru mobilitate redusa, 15 minute fara miscare in baie inseamna urgenta; pentru astm, pragul de gaz e mai mic.</> },
-                    { icon: 'casa', text: <><b>Modul de asistenta</b> porneste singur cand in casa raman doar persoane cu dizabilitati: meniu simplu, text mare, doar valorile de baza.</> },
+                    { icon: 'casa', text: <><b>Modul de asistenta</b> porneste singur cand persoana ramasa singura acasa are nevoie de el: o dizabilitate care incurca telefonul sau cartela, <b>de la 65 de ani</b> (indiferent de alte afectiuni) sau alegerea administratorului. Meniu simplu, text mare, doar valorile de baza.</> },
                     { icon: 'ureche', text: <><b>Alerte pe mai multe simturi</b>: lumini care clipesc pentru deficiente de auz, contrast mare pentru vederea slaba.</> },
-                    { icon: 'ochi', text: <><b>Accesibilitate</b>: font usor de citit, text marit, butoane mari, fara animatii.</> },
+                    { icon: 'ochi', text: <><b>Accesibilitate</b>: text marit, contrast, spatiere pentru dislexie, <b>mod calm</b>, <b>anti-tremor</b>, <b>scanare cu un singur buton</b>, citire cu voce, folosire cu o singura mana (stanga sau dreapta).</> },
+                    { icon: 'aparinator', text: <><b>Ghid adaptat</b>: pentru dementa — repere (cine sunt, ziua mea, „Sunt bine”); pentru autism sau persoane care nu vorbesc — doar „Spune”, un panou de fraze scurte rostite de ecran; combinatiile primesc sectiunile ambelor. Nimeni nu vede ce nu e pentru el.</> },
+                    { icon: 'inima', text: <><b>„Sunt bine” zilnic</b>: cine locuieste singur confirma pana la o ora aleasa; altfel familia e anuntata.</> },
                     { icon: 'aparinator', text: <><b>Familia este anuntata</b> automat daca o urgenta nu e confirmata.</> },
                   ]} />
                 </div>
               </div>
             </div>
           </div>
+        </Sectiune>
+
+        <Sectiune id="praguri" eticheta="PRAGURI" titlu="Cand se declanseaza o alarma, pentru fiecare persoana">
+          <p className="apare max-w-3xl leading-relaxed text-estompat">
+            Fiecare senzor are un prag de baza, valabil pentru oricine. Cand in casa e o persoana cu o dizabilitate, pragurile se strang:
+            durata de inactivitate devine mai scurta, iar pragul de gaz mai mic. Daca in aceeasi camera sau casa sunt mai multi oameni,
+            ori o persoana are mai multe afectiuni, castiga <b className="text-scris">regula cea mai stricta</b>.
+            Fiecare alarma se declanseaza abia dupa 3 citiri consecutive, ca un senzor care da gres o data sa nu sperie casa.
+          </p>
+
+          <h3 className="apare mt-8 flex items-center gap-2 text-lg font-bold"><Iconita nume="senzor" className="h-5 w-5 text-primar" />Pragurile de baza (orice locatar)</h3>
+          <div className="apare mt-3 overflow-x-auto">
+            <table className="trepte w-full min-w-[34rem] bg-panou text-left text-[15px]">
+              <thead>
+                <tr className="pixel text-[11px] text-estompat">
+                  <th className="px-4 py-3 font-normal">SENZOR</th>
+                  <th className="px-4 py-3 font-normal">PRAG</th>
+                  <th className="px-4 py-3 font-normal">CE SE INTAMPLA</th>
+                </tr>
+              </thead>
+              <tbody>
+                {PRAGURI_BAZA.map((r) => (
+                  <tr key={r.senzor} className="border-t border-scris/10">
+                    <td className="px-4 py-2.5 font-semibold">{r.senzor}</td>
+                    <td className="cifre px-4 py-2.5 text-primar">{r.val}</td>
+                    <td className="px-4 py-2.5 text-estompat">{r.efect}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3 className="apare mt-10 flex items-center gap-2 text-lg font-bold"><Iconita nume="persoana" className="h-5 w-5 text-secundar" />Cum se schimba pragurile pentru fiecare dizabilitate</h3>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {PRAGURI_DIZABILITATI.map((d, i) => (
+              <div key={d.nume} className="apare" style={{ transitionDelay: `${(i % 3) * 80}ms` }}>
+                <div className="ridica-hover h-full">
+                  <div className="trepte h-full bg-panou p-5">
+                    <div className="flex items-center gap-3">
+                      <span className="hexagon grid h-11 w-12 shrink-0 place-items-center bg-primar/15 text-primar"><Iconita nume={d.icon} className="h-5 w-5" /></span>
+                      <h4 className="font-bold leading-tight">{d.nume}</h4>
+                    </div>
+                    <ul className="mt-3 space-y-1.5 text-[14px] leading-snug text-estompat">
+                      {d.reguli.map((r) => <li key={r} className="flex gap-2"><span className="font-bold text-primar">›</span>{r}</li>)}
+                    </ul>
+                    <p className="pixel mt-3 text-[11px] text-secundar">PONDERE DE RISC ×{d.pondere}</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="apare mt-5 max-w-3xl text-sm leading-relaxed text-estompat">
+            Pragurile de gaz, CO si aer se calculeaza la nivelul intregii case (gazul se raspandeste), cu cea mai stricta marja dintre persoanele de acasa.
+            Pe langa ele, casa invata rutina fiecaruia: pragurile personale se adapteaza din ultimele observatii, ramanand intre 0,5× si 1,5× fata de valorile de mai sus.
+            Daca nimeni nu confirma o urgenta, dupa 2 minute alerta urca la contactul de urgenta.
+          </p>
         </Sectiune>
 
         <footer className="apare mt-20">

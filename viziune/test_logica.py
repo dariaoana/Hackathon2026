@@ -16,6 +16,7 @@ from arduino import crc8, cu_crc, parseaza_linie  # noqa: E402
 from baza_fete import BazaFete, emb_in_text, text_in_emb  # noqa: E402
 from clipuri import Clipuri, despacheteaza, impacheteaza  # noqa: E402
 from fete import Vivacitate, media_embedding, potriveste  # noqa: E402
+from pozitie import AnalizaPoza  # noqa: E402
 from urmarire import Urmarire  # noqa: E402
 
 
@@ -76,7 +77,109 @@ class TestVivacitate(unittest.TestCase):
         self.assertTrue(v.viu())
 
 
+def corp(mana_dr_sus=False, culcat=False, zgomot=0.0, deplasare=0.0, scor=0.9):
+    """Cele 17 puncte MoveNet (x, y, scor) ale unei persoane in picioare; `culcat` o intinde pe jos."""
+    p = np.zeros((17, 3), np.float32)
+    p[:, 2] = scor
+    p[0, :2] = (130, 60)                              # nas
+    p[1, :2], p[2, :2] = (122, 52), (138, 52)         # ochi
+    p[3, :2], p[4, :2] = (112, 58), (148, 58)         # urechi
+    p[5, :2], p[6, :2] = (100, 100), (160, 100)       # umeri
+    p[7, :2], p[8, :2] = (95, 140), (165, 140)        # coate
+    p[9, :2], p[10, :2] = (95, 180), (165, 180)       # maini
+    p[11, :2], p[12, :2] = (108, 200), (152, 200)     # solduri
+    p[13, :2], p[14, :2] = (108, 270), (152, 270)     # genunchi
+    p[15, :2], p[16, :2] = (108, 340), (152, 340)     # glezne
+    if mana_dr_sus:
+        p[8, :2], p[10, :2] = (170, 80), (172, 40)    # cotul si mana dreapta in sus, mai sus de umar
+    if culcat:
+        p[:, [0, 1]] = p[:, [1, 0]]                   # transpusa: trunchiul devine orizontal
+    p[:, :2] += deplasare + np.random.default_rng(1).normal(0, zgomot, (17, 2)).astype(np.float32)
+    return p
+
+
+def ruleaza(analiza, secunde, cadru, pas=0.4, start=0.0):
+    """Hrănește analiza cu `cadru` (o functie de timp) cate un pas; intoarce [(t, eveniment), ...]."""
+    ev, t = [], start
+    while t <= start + secunde + 1e-9:
+        for e in analiza.actualizeaza(cadru(t), t):
+            ev.append((round(t, 1), e))
+        t += pas
+    return ev
+
+
+class TestPozitie(unittest.TestCase):
+    def test_in_picioare_nu_da_nimic(self):
+        self.assertEqual(ruleaza(AnalizaPoza(), 60, lambda t: corp(zgomot=1.0)), [])
+
+    def test_mana_ridicata_tinuta_cheama_ajutor_o_data(self):
+        ev = ruleaza(AnalizaPoza(), 10, lambda t: corp(mana_dr_sus=True))
+        self.assertEqual([e for _, e in ev], ["gest_sos"])
+        self.assertGreaterEqual(ev[0][0], 2.0)               # abia dupa MANA_TINUTA_S
+
+    def test_mana_ridicata_scurt_nu_conteaza(self):
+        a = AnalizaPoza()
+        ev = ruleaza(a, 1.2, lambda t: corp(mana_dr_sus=True)) + ruleaza(a, 6, lambda t: corp(), start=1.6)
+        self.assertEqual(ev, [])
+
+    def test_gestul_se_poate_repeta_dupa_ce_mana_coboara(self):
+        a = AnalizaPoza()
+        ev = ruleaza(a, 3, lambda t: corp(mana_dr_sus=True))
+        ev += ruleaza(a, 3, lambda t: corp(), start=3.2)
+        ev += ruleaza(a, 3, lambda t: corp(mana_dr_sus=True), start=6.4)
+        self.assertEqual([e for _, e in ev], ["gest_sos", "gest_sos"])
+
+    def test_gestul_poate_fi_oprit(self):
+        self.assertEqual(ruleaza(AnalizaPoza(gest=False), 10, lambda t: corp(mana_dr_sus=True)), [])
+
+    def test_persoana_intinsa_si_nemiscata_da_alarma(self):
+        ev = ruleaza(AnalizaPoza(), 30, lambda t: corp(culcat=True, zgomot=3.0))
+        self.assertEqual([e for _, e in ev], ["cazut"])
+        self.assertTrue(8.0 <= ev[0][0] <= 10.0)
+
+    def test_aplecarea_scurta_nu_e_cadere(self):
+        a = AnalizaPoza()
+        ev = ruleaza(a, 5, lambda t: corp(culcat=True))
+        ev += ruleaza(a, 20, lambda t: corp(), start=5.4)
+        self.assertEqual(ev, [])
+
+    def test_intinsa_dar_se_misca_alarma_abia_dupa_mult_timp(self):
+        # se misca vizibil (cativa pixeli pe fiecare cadru): nu e „inconstienta”, dar nici nu se ridica
+        miscare = lambda t: corp(culcat=True, deplasare=np.array([22 * np.sin(t * 3), 16 * np.cos(t * 3)], np.float32))
+        ev = ruleaza(AnalizaPoza(), 60, miscare)
+        self.assertEqual([e for _, e in ev], ["cazut_miscare"])
+        self.assertGreaterEqual(ev[0][0], 45.0)
+
+    def test_alarma_o_singura_data_pana_se_ridica(self):
+        a = AnalizaPoza()
+        ev = ruleaza(a, 30, lambda t: corp(culcat=True))
+        ev += ruleaza(a, 6, lambda t: corp(), start=30.4)                 # s-a ridicat
+        ev += ruleaza(a, 20, lambda t: corp(culcat=True), start=36.8)     # a cazut din nou
+        self.assertEqual([e for _, e in ev], ["cazut", "cazut"])
+
+    def test_iese_din_cadru_inainte_de_alarma_nu_ramane_pe_jumatate(self):
+        a = AnalizaPoza()
+        ev = ruleaza(a, 4, lambda t: corp(culcat=True))
+        ev += ruleaza(a, 5, lambda t: None, start=4.4)                    # nu se mai vede
+        ev += ruleaza(a, 5, lambda t: corp(culcat=True), start=9.8)       # reapare intinsa: socoteala reincepe
+        self.assertEqual(ev, [])
+
+    def test_cadere_oprita_pentru_camera_din_dormitor(self):
+        self.assertEqual(ruleaza(AnalizaPoza(cadere=False), 60, lambda t: corp(culcat=True)), [])
+
+    def test_puncte_nesigure_nu_declanseaza_nimic(self):
+        self.assertEqual(ruleaza(AnalizaPoza(), 30, lambda t: corp(mana_dr_sus=True, culcat=True, scor=0.1)), [])
+
+
 class TestUrmarire(unittest.TestCase):
+    def test_recunoscut_recent(self):
+        u = Urmarire(lambda ev: None, 1800)
+        self.assertIsNone(u.recunoscut_recent(120))
+        u.identificat(3, "Ion", "hol")
+        self.assertEqual(u.recunoscut_recent(120), 3)
+        u.persoana = (3, "Ion", time.time() - 500)
+        self.assertIsNone(u.recunoscut_recent(120))   # a plecat de mult: alarma nu se pune pe numele lui
+
     def test_traseu(self):
         ev = []
         u = Urmarire(ev.append, 1800)

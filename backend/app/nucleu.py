@@ -20,9 +20,11 @@ import sys
 import time
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from app.config import BACKEND_DIR, Setari
+from app.voce import ModelVosk
 from app.db import DIZABILITATI, BazaDate
 from app.mesaje import Conversatie
 from app.notificari import Notificari, vapid_din_setari
@@ -161,6 +163,7 @@ class Nucleu:
         self._persoana_demo: tuple[int, str | None] | None = None  # (id, camera de dinainte)
 
         self._nume: dict[int, str] = {}
+        self._asistenta: dict[int, bool] = {}   # id -> are nevoie de modul de asistenta (db.are_nevoie_de_asistenta)
         self._pozitii_trimise: dict[int, str | None] = {}
         self._coada: asyncio.Queue | None = None
         self._bucla: asyncio.AbstractEventLoop | None = None
@@ -173,6 +176,8 @@ class Nucleu:
         self._cartele_gresite: deque[float] = deque()
         self._cartele_blocate_pana = 0.0
         self._fundal: set[asyncio.Task] = set()
+        self._checkin_alertat: set[tuple[int, str]] = set()   # (locatar, ziua): alerta „Sunt bine” data o singura data pe zi
+        self.voce = ModelVosk(setari.vosk_model)   # comenzi vocale de pe telefon (WebSocket /voce)
         self.reincarca_locatari()
 
     # ------------------------------------------------------------ pornire / oprire
@@ -241,6 +246,8 @@ class Nucleu:
                 self._inchide_ws_expirate()
                 if secunde % 30 == 0 and self.notificari.activ:
                     self.in_fundal(self._notifica_remindere())
+                if secunde % 30 == 0:
+                    await self._verifica_checkin()
                 if secunde % SALVARE_MODEL_S == 0:
                     await asyncio.to_thread(self.salveaza_model)
                 if secunde % 3600 == 0:
@@ -285,6 +292,9 @@ class Nucleu:
         return {"tip": "securitate", "date_deblocate": self.db.deblocat,
                 "stick_gresit": bool(s and s.eveniment == "gresit" and not self.db.deblocat),
                 "deblocat_prin": self.db.seif.deblocat_prin}
+
+    async def retrimite_persoane(self) -> None:
+        await self._retrimite_persoane()
 
     async def _retrimite_persoane(self) -> None:
         pozitii = self.motor.pozitii()
@@ -765,10 +775,93 @@ class Nucleu:
         elif tip == "camera_stare":
             self.camera_video = ev
             await self.difuzeaza(ev)
+        elif tip in ("gest_sos", "cazut"):
+            await self._ajutor_de_la_camera(ev)
         elif tip in ("sonerie", "prezenta_usa", "cere_miscare_cap", "clip_salvat", "miscare_camera"):
             await self.difuzeaza(ev)
         else:
             log.info("Eveniment de viziune necunoscut: %s", tip)
+
+    async def _ajutor_de_la_camera(self, ev: dict) -> None:
+        """Camera a vazut o mana ridicata (`gest_sos`) sau o persoana intinsa pe jos, fara miscare (`cazut`):
+        aceeasi urgenta ca butonul „Cheama ajutor”. Ecranul ramane blocat pana confirma ALT locatar.
+        Textul nu cuprinde nimic medical (nici „inconstient”): doar ce a vazut camera."""
+        if any(a.get("regula") == "ajutor" and not a.get("confirmata") for a in self.motor.alerte_active()):
+            return   # ajutorul e deja chemat: fara cereri noi (si fara a suna iar familia)
+        camera = ev.get("camera") if ev.get("camera") in self.motor.cfg.camere else None
+        pid = ev.get("id")
+        pid = int(pid) if isinstance(pid, int) and pid in self._nume else None
+        if ev["tip"] == "gest_sos":
+            mesaj, actiune = "{nume} a cerut ajutor cu mana ridicata ({camera}).", "GEST SOS (mana ridicata)"
+        elif ev.get("miscare"):
+            mesaj, actiune = "{nume} e jos si nu se ridica ({camera}).", "CADERE (camera: persoana pe jos)"
+        else:
+            mesaj, actiune = "{nume} a cazut si nu misca ({camera}).", "CADERE (camera: persoana pe jos, fara miscare)"
+        self.db.adauga_jurnal(self._nume.get(pid, "camera"), actiune, "alerta urgenta")
+        await self.distribuie(self.motor.cere_ajutor(locatar_id=pid, camera=camera, mesaj=mesaj))
+
+    # ------------------------------------------------------------ „Sunt bine” zilnic si comenzi vocale
+
+    async def _verifica_checkin(self, acum: float | None = None) -> None:
+        """Persoana acasa care nu a apasat „Sunt bine” pana la ora aleasa: urgenta + familia anuntata.
+        O singura data pe zi si pe persoana, in cele 6 ore de dupa ora aleasa."""
+        acum = time.time() if acum is None else acum
+        d = datetime.fromtimestamp(acum)
+        azi = d.strftime("%Y-%m-%d")
+        miezul_noptii = d.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        self._checkin_alertat = {x for x in self._checkin_alertat if x[1] == azi}
+        acasa = self.motor.pozitii()
+        for c in self.db.lista_checkin():
+            pid = c["locatar_id"]
+            h, m = (int(x) for x in c["ora"].split(":"))
+            limita = d.replace(hour=h, minute=m, second=0, microsecond=0).timestamp()
+            if not (limita <= acum < limita + 6 * 3600) or pid not in acasa or (pid, azi) in self._checkin_alertat:
+                continue
+            if (c["confirmat_la"] or 0) >= miezul_noptii:
+                continue
+            if any(a.get("regula") == "ajutor" and not a.get("confirmata") for a in self.motor.alerte_active()):
+                return   # o cerere de ajutor e deja deschisa; reincercam la urmatorul control
+            self._checkin_alertat.add((pid, azi))
+            self.db.adauga_jurnal(self._nume.get(pid, f"Locatar {pid}"), "SUNT BINE zilnic", "neconfirmat: familia anuntata")
+            await self.distribuie(self.motor.cere_ajutor(
+                locatar_id=pid, mesaj='{nume} nu a confirmat "Sunt bine" pana la ' + c["ora"] + "."))
+
+    async def confirma_checkin(self, pid: int, acum: float | None = None) -> bool:
+        """„Sunt bine” apasat (sau rostit). False = persoana nu are „Sunt bine” zilnic."""
+        acum = time.time() if acum is None else acum
+        if not self.db.confirma_checkin(pid, acum):
+            return False
+        self.db.adauga_jurnal(self._nume.get(pid, f"Locatar {pid}"), "SUNT BINE zilnic", "confirmat")
+        await self.difuzeaza({"tip": "checkin", "id": pid, "confirmat_la": acum})
+        return True
+
+    async def comanda_vocala(self, actiune: str, pid: int | None = None) -> str:
+        """O comanda rostita pe telefon (app/voce.py). Doar lumini, ventilator, „sunt bine” si ajutor: niciodata
+        usa sau gaz. `pid` = persoana conectata pe telefon. Intoarce textul de raspuns pentru telefon."""
+        cine = self._nume.get(pid, "voce") if pid is not None else "voce"
+        if actiune == "ajutor":
+            if any(a.get("regula") == "ajutor" and not a.get("confirmata") for a in self.motor.alerte_active()):
+                return "Ajutorul e deja chemat."
+            self.db.adauga_jurnal(cine, "AJUTOR (comanda vocala)", "alerta urgenta")
+            await self.distribuie(self.motor.cere_ajutor(
+                locatar_id=pid, mesaj="{nume} a cerut ajutor cu vocea." if pid is not None else "Cineva a cerut ajutor cu vocea."))
+            return "Am chemat ajutorul."
+        if actiune == "bine":
+            acasa = self.motor.pozitii()
+            candidati = [pid] if pid is not None else [c["locatar_id"] for c in self.db.lista_checkin() if c["locatar_id"] in acasa]
+            confirmati = [p for p in candidati if await self.confirma_checkin(p)]
+            return "Bine, am notat." if confirmati else "Te-am auzit."
+        cmd, text = {
+            "lumina_on": ("RELEU:2:ON", "Am aprins luminile."),
+            "lumina_off": ("RELEU:2:OFF", "Am stins luminile."),
+            "ventilator_on": ("RELEU:1:ON", "Am pornit ventilatorul."),
+            "ventilator_off": ("RELEU:1:OFF", "Am oprit ventilatorul."),
+        }.get(actiune, (None, None))
+        if cmd is None:
+            return ""
+        ack = await self.comanda(cmd)
+        self.db.adauga_jurnal(cine, cmd + " (voce)", "permis" if ack and ack.get("ok") else "esuat")
+        return text if ack and ack.get("ok") else "Nu am reusit."
 
     async def _identificare(self, ev: dict) -> None:
         pid = ev.get("id")
@@ -898,7 +991,9 @@ class Nucleu:
         return True
 
     def reincarca_locatari(self) -> None:
-        self._nume = {l["id"]: l["nume"] for l in self.db.lista_locatari()}
+        lista = self.db.lista_locatari()
+        self._nume = {l["id"]: l["nume"] for l in lista}
+        self._asistenta = {l["id"]: bool(l.get("asistenta")) for l in lista}
 
     def locatari_schimbati(self) -> None:
         self.reincarca_locatari()
@@ -914,8 +1009,10 @@ class Nucleu:
                     await self.difuzeaza(self.mesaj_persoana(pid, camera))
 
     def mesaj_persoana(self, pid: int, camera: str | None) -> dict:
+        # `asistenta`: persoana are nevoie de modul de asistenta; ecranul casei trece singur pe interfata simpla
+        # cand toti cei ramasi acasa au `asistenta: true` (doar un da/nu, fara varsta sau afectiuni)
         return {"tip": "persoana", "id": pid, "nume": self._nume.get(pid, f"Locatar {pid}"), "camera": camera,
-                "avatar": f"/avatar/{pid}"}
+                "avatar": f"/avatar/{pid}", "asistenta": self._asistenta.get(pid, False)}
 
     # ------------------------------------------------------------ WebSocket
 

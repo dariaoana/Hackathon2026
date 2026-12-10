@@ -25,9 +25,12 @@ interface Raport {
   rezumat: { ultimele_24h: number; pe_scop: Record<Scop, number>; adrese_vazute: number };
   adrese: Adresa[];
   evenimente: Eveniment[];
+  blocare_automata?: boolean;
+  blocate?: Blocata[];
 }
+interface Blocata { ip: string; clasa_ip: ClasaIp; motiv: string; ramas_s: number; nr: number }
 
-type Cere = (metoda: 'GET' | 'POST', cale: string) => Promise<{ ok: boolean; status: number; date: Record<string, unknown> }>;
+type Cere = (metoda: 'GET' | 'POST', cale: string, corp?: unknown) => Promise<{ ok: boolean; status: number; date: Record<string, unknown> }>;
 
 const SCOPURI: { id: Scop; nume: string; icon: string }[] = [
   { id: 'spargere', nume: 'Spargere', icon: 'M7 11V7a5 5 0 0 1 9.9-1M5 11h14v10H5zM12 15v2' },
@@ -104,6 +107,26 @@ export default function Santinela({ cere }: { cere: Cere }) {
             className="rounded-full bg-panou px-3 py-1.5 text-xs font-semibold text-scris shadow-[var(--umbra-pastila)] disabled:opacity-50">Goleste</button>
         </span>
       </div>
+
+      {r?.blocate && r.blocate.length > 0 && (
+        <Card className="overflow-hidden p-0" >
+          <div className="border-b border-scris/10 px-4 py-2.5 text-sm font-semibold">Adrese blocate automat ({r.blocate.length})</div>
+          <ul className="divide-y divide-scris/[.06]">
+            {r.blocate.map((b) => (
+              <li key={b.ip} className="flex flex-wrap items-center gap-3 px-4 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono text-sm font-semibold">{b.ip}</span>
+                  <span className="block text-[11px] text-estompat">{b.motiv} · inca {Math.ceil(b.ramas_s / 60)} min{b.nr > 1 ? ` · a ${b.nr}-a oara` : ''}</span>
+                </span>
+                <Pill ton={CLASA[b.clasa_ip].ton}>{CLASA[b.clasa_ip].text}</Pill>
+                <button type="button" disabled={lucrez}
+                  onClick={async () => { setLucrez(true); try { await cere('POST', 'admin/paza/deblocheaza', { ip: b.ip }); } finally { setLucrez(false); void incarca(); } }}
+                  className="rounded-full bg-panou px-3 py-1.5 text-xs font-semibold text-scris shadow-[var(--umbra-pastila)] disabled:opacity-50">Deblocheaza</button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Captura cere={cere} />
 

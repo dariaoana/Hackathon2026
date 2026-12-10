@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
-import { CATEGORII, DIZABILITATI, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
+import { CATEGORII, DIZABILITATI, NUME_CAMERA, PRAG_VARSTA_ASISTENTA, nevoieDeAsistenta, type AlegereAsistenta, type Locatar, type Rol } from '@/lib/tipuri';
 import { NUME_FEL, SFATURI, type FelSfat } from '@/lib/sfaturi';
 import ChatMesaje from '@/components/ChatMesaje';
 import Blocat from '@/components/Blocat';
@@ -333,6 +333,84 @@ function UsaCuFata({ l, areFata }: { l: Locatar; areFata: boolean }) {
   );
 }
 
+const ALEGERI_ASISTENTA: { v: AlegereAsistenta; nume: string }[] = [
+  { v: null, nume: 'Automat' }, { v: true, nume: 'Da' }, { v: false, nume: 'Nu' },
+];
+
+/** Explicatia, in cuvinte: de ce porneste (sau nu) modul de asistenta pentru aceasta persoana. */
+function textAsistenta(l: Pick<Locatar, 'categorii' | 'varsta' | 'asistenta_aleasa'>): string {
+  if (l.varsta != null && l.varsta >= PRAG_VARSTA_ASISTENTA) return `De la ${PRAG_VARSTA_ASISTENTA} de ani porneste mereu, indiferent de alte afectiuni.`;
+  if (l.asistenta_aleasa === true) return 'Ales de administrator: porneste.';
+  if (l.asistenta_aleasa === false) return 'Ales de administrator: nu porneste.';
+  return nevoieDeAsistenta(l) ? 'Automat: porneste (dizabilitate sau varsta).' : 'Automat: nu porneste (fara dizabilitate si sub 65 de ani).';
+}
+
+/** Modul de asistenta: cand persoana ramane SINGURA acasa, ecranul casei trece pe interfata simpla (text mare,
+ *  doar valorile de baza). Pentru cine ar putea avea probleme cu telefonul sau cartela RFID: varsta, dizabilitati.
+ *  Adminul il poate schimba, pe ecranul casei; ceilalti vad doar starea. */
+function ModAsistenta({ l }: { l: Locatar }) {
+  const { sesiune, seteazaAsistenta, stare } = useCasa();
+  const [mesaj, setMesaj] = useState<string | null>(null);
+  const [ecran, setEcran] = useState(false);
+  useEffect(() => setEcran(peEcranulCasei()), []);
+  // live: cu token (backend-ul verifica); in simulator contul de admin n-are token, dar poate schimba
+  const admin = ecran && sesiune?.rol === 'admin' && (stare.sursa === 'simulator' || !!sesiune.token);
+  const pornit = l.asistenta ?? nevoieDeAsistenta(l);
+  const alege = async (v: AlegereAsistenta) => { setMesaj(await seteazaAsistenta(l.id, v)); };
+  return (
+    <div className="rounded-xl bg-fond/60 p-3 text-sm">
+      <div className="flex items-center gap-3">
+        <span className="block min-w-0 flex-1 font-semibold">Mod de asistenta cand ramane singur(a)</span>
+        <Pill ton={pornit ? 'ok' : 'gri'}>{pornit ? 'pornit' : 'oprit'}</Pill>
+      </div>
+      <p className="mt-1 text-xs text-estompat">{textAsistenta(l)}</p>
+      {admin && (
+        <div role="group" aria-label={`Mod de asistenta pentru ${l.nume}`} className="mt-2 flex gap-1.5">
+          {ALEGERI_ASISTENTA.map((a) => {
+            const on = (l.asistenta_aleasa ?? null) === a.v;
+            return (
+              <button key={String(a.v)} type="button" aria-pressed={on} onClick={() => void alege(a.v)}
+                className={`min-h-10 flex-1 rounded-full px-3 text-xs font-semibold transition-colors ${on ? 'bg-primar text-pe-primar' : 'bg-panou text-estompat ring-1 ring-scris/10'}`}>{a.nume}</button>
+            );
+          })}
+        </div>
+      )}
+      {mesaj && <p role="alert" className="mt-1 text-xs text-accent">{mesaj}</p>}
+    </div>
+  );
+}
+
+/** „Sunt bine” zilnic: persoana apasa un buton pana la ora aleasa; altfel familia primeste o alerta.
+ *  Util cand traieste singura. Adminul alege ora, pe ecranul casei. */
+function SuntBine({ l }: { l: Locatar }) {
+  const { sesiune, checkin, seteazaCheckin, stare } = useCasa();
+  const [mesaj, setMesaj] = useState<string | null>(null);
+  const [ecran, setEcran] = useState(false);
+  useEffect(() => setEcran(peEcranulCasei()), []);
+  const admin = ecran && sesiune?.rol === 'admin' && (stare.sursa === 'simulator' || !!sesiune.token);
+  const c = checkin.find((x) => x.locatar_id === l.id);
+  const alege = async (ora: string | null) => { setMesaj(await seteazaCheckin(l.id, ora)); };
+  return (
+    <div className="rounded-xl bg-fond/60 p-3 text-sm">
+      <div className="flex items-center gap-3">
+        <span className="block min-w-0 flex-1 font-semibold">„Sunt bine” zilnic</span>
+        <Pill ton={c ? 'ok' : 'gri'}>{c ? `pana la ${c.ora}` : 'oprit'}</Pill>
+      </div>
+      <p className="mt-1 text-xs text-estompat">Persoana apasa „Sunt bine” (sau spune „sunt bine”) o data pe zi. Daca e acasa si nu o face pana la ora aleasa, familia primeste o alerta.</p>
+      {admin && (
+        <div className="mt-2 flex items-center gap-2">
+          <input type="time" aria-label={`Ora „Sunt bine” pentru ${l.nume}`} defaultValue={c?.ora ?? '10:00'} id={`checkin-${l.id}`}
+            className="min-h-10 rounded-xl bg-panou px-3 ring-1 ring-scris/10" />
+          <button type="button" className="min-h-10 rounded-full bg-primar px-4 text-xs font-semibold text-pe-primar"
+            onClick={() => void alege((document.getElementById(`checkin-${l.id}`) as HTMLInputElement).value || null)}>Porneste</button>
+          {c && <button type="button" className="min-h-10 rounded-full bg-panou px-4 text-xs font-semibold text-estompat ring-1 ring-scris/10" onClick={() => void alege(null)}>Opreste</button>}
+        </div>
+      )}
+      {mesaj && <p role="alert" className="mt-1 text-xs text-accent">{mesaj}</p>}
+    </div>
+  );
+}
+
 function CardPersoana({ l }: { l: Locatar }) {
   const { sesiune, stare, stergeLocatar, stergeFata } = useCasa();
   const [confirm, setConfirm] = useState(false);
@@ -364,6 +442,8 @@ function CardPersoana({ l }: { l: Locatar }) {
       ) : (
         <p className="text-xs text-estompat/80">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
       )}
+      <ModAsistenta l={l} />
+      <SuntBine l={l} />
       <UsaCuFata l={l} areFata={areFata} />
       <SfaturiIngrijire l={l} />
       {sesiune?.rol === 'admin' && sesiune.token && <PinPersoana l={l} token={sesiune.token} />}
@@ -403,6 +483,7 @@ function Adauga({ onGata }: { onGata: () => void }) {
   const [afectiuni, setAfectiuni] = useState('');
   const [contact, setContact] = useState('');
   const [gdpr, setGdpr] = useState(false);
+  const [asistenta, setAsistenta] = useState<AlegereAsistenta>(null);   // modul de asistenta: automat / da / nu
   const [pin, setPin] = useState('');
   const [eroare, setEroare] = useState<string | null>(null);
   const [salvez, setSalvez] = useState(false);
@@ -412,7 +493,7 @@ function Adauga({ onGata }: { onGata: () => void }) {
     e.preventDefault();
     if (!bun || salvez) return;
     setSalvez(true);
-    const err = await adaugaLocatar({ nume: nume.trim(), varsta: varsta ? Number(varsta) : undefined, rol, categorii: cat, afectiuni, contact, fata: false, pin });
+    const err = await adaugaLocatar({ nume: nume.trim(), varsta: varsta ? Number(varsta) : undefined, rol, categorii: cat, afectiuni, contact, fata: false, asistenta_aleasa: asistenta, pin });
     setSalvez(false);
     if (err) { setEroare(err); return; }
     onGata();
@@ -438,6 +519,19 @@ function Adauga({ onGata }: { onGata: () => void }) {
             );
           })}
         </div>
+        <fieldset className="rounded-xl bg-fond/50 p-3">
+          <legend className="px-1 text-xs font-semibold text-estompat">Mod de asistenta cand ramane singur(a) acasa</legend>
+          <div role="group" className="flex gap-1.5">
+            {ALEGERI_ASISTENTA.map((a) => (
+              <button key={String(a.v)} type="button" aria-pressed={asistenta === a.v} onClick={() => setAsistenta(a.v)}
+                className={`min-h-10 flex-1 rounded-full px-3 text-xs font-semibold transition-colors ${asistenta === a.v ? 'bg-primar text-pe-primar' : 'bg-panou text-estompat ring-1 ring-scris/10'}`}>{a.nume}</button>
+            ))}
+          </div>
+          <p className="mt-2 text-[11px] text-estompat">
+            Interfata simpla (text mare, doar valorile de baza) pentru cine ar avea greutati cu telefonul sau cu cartela RFID.{' '}
+            {textAsistenta({ categorii: cat, varsta: varsta ? Number(varsta) : undefined, asistenta_aleasa: asistenta })}
+          </p>
+        </fieldset>
         <input className={`${camp} w-full font-mono tracking-widest`} placeholder="PIN (exact 6 cifre)" inputMode="numeric" autoComplete="off"
           type="password" maxLength={6} value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 6)); setEroare(null); }} aria-label="PIN, 6 cifre" />
         <input className={camp} placeholder="Afectiuni (se cripteaza pe server)" value={afectiuni} onChange={(e) => setAfectiuni(e.target.value)} />

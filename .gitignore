@@ -42,3 +42,6 @@ node_modules/
 out/
 *.tsbuildinfo
 next-env.d.ts
+
+# --- Modele de recunoastere vocala (se descarca cu backend/scripts/descarca_model_vosk.py) ---
+backend/modele/

@@ -35,6 +35,13 @@ class Urmarire:
         # același format ca în planul (pasul 0.4) pentru WebSocket
         self.publica({"tip": "persoana", "id": pid, "nume": nume, "camera": camera})
 
+    def recunoscut_recent(self, cel_mult_s: float):
+        """ID-ul ultimei persoane recunoscute, doar daca a fost vazuta in ultimele `cel_mult_s` secunde
+        (altfel o alarma ar fi pusa pe numele cuiva care a plecat); altfel None."""
+        with self._lacat:
+            p = self.persoana
+        return p[0] if p and time.time() - p[2] <= cel_mult_s else None
+
     def stare(self) -> dict:
         with self._lacat:
             if not self.persoana:

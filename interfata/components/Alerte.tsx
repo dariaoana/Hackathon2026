@@ -26,14 +26,19 @@ export function EcranUrgenta() {
     if (!a) return;
     setAjutor(false);
     spune(textVoce(a));
-    const t = setInterval(() => spune(textVoce(a)), REPETA_MS);
-    return () => clearInterval(t);
+    // alerta pe mai multe simturi: pe telefon vibreaza (nu in modul calm); sub 3 Hz, deci sigur
+    const vibreaza = () => {
+      if (!document.documentElement.hasAttribute('data-calm')) navigator.vibrate?.([600, 300, 600]);
+    };
+    vibreaza();
+    const t = setInterval(() => { spune(textVoce(a)); vibreaza(); }, REPETA_MS);
+    return () => { clearInterval(t); navigator.vibrate?.(0); };
   }, [a?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!a) return null;
   const numeAjutor = (id: number | null | undefined) => (id != null ? stare.persoane[id]?.nume : undefined) ?? 'persoana';
   // deficiente de auz: fundalul alterneaza portocaliu / crem; textul inchis ramane lizibil pe ambele
-  const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata);
+  const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata) && !document.documentElement.hasAttribute('data-calm');
   return (
     <Ecran eticheta="Alerta de urgenta" className={`ecran-urgenta bg-accent ${clipeste ? 'animate-[clipire_1s_steps(2)_infinite]' : ''}`}>
       <div className="flex w-full max-w-3xl flex-col gap-5 text-pe-atentie">

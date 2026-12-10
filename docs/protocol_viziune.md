@@ -60,7 +60,11 @@ Antet `X-Cheie-Interna`. Fiecare eveniment are si campul `"timp"`.
 | `{"tip":"prezenta_usa","camera":"hol","identificat":null}` | senzorul de prezenta de la usa (`prezenta` de la Arduino) a pornit camera; al doilea mesaj vine cu `"identificat":"Ion"`. Interfata deschide singura fereastra camerei |
 | `{"tip":"miscare_camera","camera":"hol"}` | a treia sursa de prezenta, dupa PIR si FSR (pas 9.4) |
 | `{"tip":"camera_stare","functioneaza":false,"mod":"intrare","intuneric":true}` | camera cazuta → login doar cu PIN, tracking doar pe PIR (tabelul 9.7) |
+| `{"tip":"gest_sos","camera":"hol","id":3}` | **mana ridicata** (mai sus de umar, antebratul in sus) tinuta cel putin 2 s. Backend-ul ridica aceeasi urgenta ca butonul „Cheama ajutor” (`regula: "ajutor"`, ecranul ramane blocat pana confirma alt locatar), cu textul „… a cerut ajutor cu mana ridicata”. `id` = ultima persoana recunoscuta in ultimele 2 minute, altfel `null` (textul spune „Cineva”). Nu verifica palma deschisa |
+| `{"tip":"cazut","camera":"hol","id":null,"miscare":false}` | **persoana intinsa pe jos** (trunchiul orizontal) si **fara miscare** cel putin 8 s (`miscare:false`), sau intinsa cel putin 45 s chiar daca se misca (`miscare:true`: nu s-a putut ridica). Aceeasi urgenta ca mai sus: „… a cazut si nu misca” / „… e jos si nu se ridica”. Textul nu spune nimic medical |
 | `{"tip":"clip_salvat","id":"1765300000_ab12cd34","alerta_camera":"baie","expira_ore":24}` | ataseaza clipul la alerta |
+
+Gestul si caderea vin din `viziune/pozitie.py` (MoveNet Lightning ONNX, ~9 MB, `descarca_modele.py`). Modelul e optional: fara el viziunea porneste fara aceste doua evenimente. Nu se salveaza nici imaginea, nici punctele corpului. Backend-ul trimite oricum clipul de 10 s al urgentei (`POST /intern/alerta`). Aceeasi alarma nu se retrimite mai des de 60 s, iar daca un ajutor e deja chemat si neconfirmat, backend-ul nu mai ridica altul. Limite: o singura persoana in cadru, doar zona camerei de la intrare (`CADERE_ACTIV=0` pentru o camera din dormitor).
 
 ## Rutele pentru utilizator (prin proxy-ul backend-ului)
 

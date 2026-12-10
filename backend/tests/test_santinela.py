@@ -52,7 +52,7 @@ def test_acelasi_atac_se_numara_nu_se_repeta():
     scanari = [e for e in s.evenimente if e.tip == "scanare_cai"]
     assert len(scanari) == 1 and scanari[0].numar == 3
     r = s.raport()
-    assert r["nivel"] == "atentie"
+    assert r["nivel"] == "atac"                       # prima cale de scanare a blocat adresa (eveniment critic)
     assert r["adrese"][0]["ip"] == "203.0.113.5" and r["adrese"][0]["clasa"] == "public"
 
 
@@ -80,9 +80,11 @@ def test_conexiuni_tcp_noi_publice_si_scanare_porturi(tmp_path):
     t = tipuri(s)
     assert {"conexiune_noua", "conexiune_publica", "scanare_porturi"} <= t
     assert all(e.ip != "1.1.1.1" for e in s.evenimente)
-    n = len(s.evenimente)
+    n = len([e for e in s.evenimente if e.tip != "ip_blocat"])
     s.verifica_tcp()                    # aceleasi conexiuni: conexiune_noua nu se repeta
-    assert len(s.evenimente) == n and all(e.numar == 1 for e in s.evenimente if e.tip == "conexiune_noua")
+    # scanarea repetata duce adresa peste prag: apare doar blocarea in plus (ip_blocat); nimic altceva nu se dubleaza
+    assert len([e for e in s.evenimente if e.tip != "ip_blocat"]) == n
+    assert all(e.numar == 1 for e in s.evenimente if e.tip == "conexiune_noua")
 
 
 def test_ssh_si_firewall_din_jurnal():
@@ -154,3 +156,137 @@ def test_ruta_capturii_doar_admin_pe_ecran():
         r = c.get("/api/admin/paza/trafic", headers=maria).json()
         assert any(x["info"].startswith("GET /wp-login.php") and x["culoare"] == "suspect" for x in r["pachete"])
         assert r["ultimul"] >= len(r["pachete"])
+
+
+# ---------------------------------------------------------------- blocarea automata
+
+def _scan(s, ip, n, acum=1000.0):
+    for i in range(n):
+        s.cerere(ip, "GET", f"/wp-admin/{i}", "", 404, acum=acum + i)
+
+
+def test_prima_tentativa_clara_de_atac_blocheaza_pe_loc():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    apelat = []
+    s.la_blocare = lambda ip, durata, motiv: apelat.append((ip, durata))
+    _scan(s, "203.0.113.9", 1)                                   # o singura cale de scanare
+    assert s.blocat_pentru("203.0.113.9", 1001) > 0
+    assert apelat == [("203.0.113.9", 900)]
+    assert any(e["tip"] == "ip_blocat" for e in s.raport(1001)["evenimente"])
+    assert s.raport(1001)["blocate"][0]["ip"] == "203.0.113.9"
+
+
+def test_traversarea_injectia_si_rutele_interne_blocheaza_pe_loc():
+    from app.santinela import Santinela
+    for cale, query, status in [("/../../etc/passwd", "", 404), ("/x", "q=union select 1", 404), ("/intern/viziune", "", 401)]:
+        s = Santinela(sistem=False)
+        s.cerere("198.51.100.5", "GET", cale, query, status, acum=1000)
+        assert s.blocat_pentru("198.51.100.5", 1001) > 0, cale
+
+
+def test_scanarea_de_porturi_blocheaza_pe_loc():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    s.semnaleaza("scanare_porturi", "203.0.113.4", "porturi 21,22,23", 1000)
+    assert s.blocat_pentru("203.0.113.4", 1001) > 0
+
+
+def test_pinurile_gresite_se_aduna_si_unealta_curl_nu_blocheaza_singura():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    s.cerere("192.168.1.30", "GET", "/health", "", 200, agent="curl/8.0", acum=1000)      # 3 puncte, doar unealta
+    assert s.blocat_pentru("192.168.1.30", 1001) == 0
+    for i in range(4):                                                                     # + 4 x 2 puncte
+        s.cerere("192.168.1.30", "POST", "/auth/pin", "", 423, acum=1002 + i)
+    assert s.blocat_pentru("192.168.1.30", 1010) > 0
+
+
+def test_blocarea_expira_si_recidiva_dureaza_mai_mult():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    b1 = s.blocheaza("203.0.113.1", "test", 1000)
+    assert b1.pana - 1000 == 900
+    assert s.blocat_pentru("203.0.113.1", 1000 + 901) == 0     # a expirat
+    b2 = s.blocheaza("203.0.113.1", "test", 3000)
+    assert b2.pana - 3000 == 3600                              # a doua oara: 1 h
+    assert s.blocheaza("203.0.113.1", "test", 9000).pana - 9000 == 86400
+
+
+def test_pi_ul_si_display_ul_nu_se_blocheaza():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    assert s.blocheaza("127.0.0.1", "test") is None
+    _scan(s, "127.0.0.1", 10)
+    assert s.blocat_pentru("127.0.0.1") == 0
+
+
+def test_puncte_putine_in_timp_lung_nu_blocheaza():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    for i in range(6):                                          # un semnal mic la 15 minute: fereastra le uita
+        s.semnaleaza("token_invalid", "192.168.1.50", "", 1000 + i * 900)
+    assert s.blocat_pentru("192.168.1.50", 7000) == 0
+
+
+def test_deblocare_manuala_si_dezactivarea():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    scoase = []
+    s.la_deblocare = scoase.append
+    s.blocheaza("203.0.113.2", "test", 1000)
+    assert s.deblocheaza("203.0.113.2") is True and scoase == ["203.0.113.2"]
+    assert s.deblocheaza("203.0.113.2") is False
+    s.blocare_automata = False
+    _scan(s, "203.0.113.3", 10)
+    assert s.blocat_pentru("203.0.113.3") == 0
+
+
+def test_demonstratia_nu_cheama_firewall_ul():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    apelat = []
+    s.la_blocare = lambda *a: apelat.append(a)
+    s.demonstratie()
+    assert apelat == []
+
+
+# ---------------------------------------------------------------- spam
+
+def test_spam_de_scrieri_blocheaza_adresa():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    for i in range(41):
+        s.cerere("192.168.1.80", "POST", f"/comenzi/{i}", "", 200, acum=1000 + i * 0.5)
+    assert s.blocat_pentru("192.168.1.80", 1030) > 0
+    assert any(e["tip"] == "spam" for e in s.raport(1030)["evenimente"])
+
+
+def test_aceeasi_ruta_repetata_si_limita_lovita_mereu_sunt_spam():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    for i in range(21):
+        s.cerere("100.101.5.5", "POST", "/ajutor", "", 200, acum=1000 + i)
+    assert s.blocat_pentru("100.101.5.5", 1030) > 0
+    t = Santinela(sistem=False)
+    for i in range(10):
+        t.cerere("100.101.6.6", "POST", "/auth/pin", "", 429, acum=1000 + i)
+    assert t.blocat_pentru("100.101.6.6", 1030) > 0
+
+
+def test_conexiuni_ws_refuzate_in_serie_sunt_spam():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    for _ in range(10):
+        s.ws_refuzat("100.101.7.7")
+    assert s.blocat_pentru("100.101.7.7") > 0
+
+
+def test_folosirea_normala_nu_e_spam():
+    from app.santinela import Santinela
+    s = Santinela(sistem=False)
+    for i in range(30):                                   # 30 de scrieri pe minut, pe rute diferite
+        s.cerere("100.101.8.8", "POST", f"/ruta{i % 6}", "", 200, acum=1000 + i * 2)
+    for i in range(50):                                   # citiri multe: nu sunt scrieri
+        s.cerere("100.101.8.8", "GET", "/stare", "", 200, acum=1000 + i * 1.1)
+    assert s.blocat_pentru("100.101.8.8", 1100) == 0

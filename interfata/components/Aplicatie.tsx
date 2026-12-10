@@ -9,10 +9,13 @@ import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { sonerieMare } from '@/lib/stare';
 import { TemaProvider } from '@/lib/tema';
-import { Antet, Dock, SosFlotant, indexPagina, paginiPentru } from './Navigare';
+import { useProfilGhid } from '@/lib/ghid';
+import { AccesibilitateFlotant, Antet, Dock, SubsolDespre, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import ComutareStandby from './Standby';
+import AjutorAcces from './AjutorAcces';
+import VoceTelefon from './VoceTelefon';
 import Repaus from './Repaus';
 import { ToastChat } from './Chat';
 import { Accesibilitate, Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
@@ -59,7 +62,8 @@ function Schelet({ children }: { children: ReactNode }) {
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
-  const pagini = paginiPentru(sesiune, simplu);
+  const ghid = useProfilGhid();
+  const pagini = paginiPentru(sesiune, simplu, ghid);
   const index = indexPagina(cale, pagini);
   // pagina „Despre” (prezentarea proiectului): fara bara de sus si dock, dar casa ramane conectata,
   // iar urgentele, soneria si reminderele apar si peste ea
@@ -129,9 +133,11 @@ function Schelet({ children }: { children: ReactNode }) {
       )}
       <main className={`sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pt-3 pb-44 sm:px-5 sm:pt-4`}>
         <div key={cale} className={directie > 0 ? 'intra-dreapta' : 'intra-stanga'}>{children}</div>
+        <SubsolDespre />
       </main>
       <Dock />
-      <SosFlotant />
+      <AccesibilitateFlotant />
+      <VoceTelefon />
 
       <ToastAtentie />
       <ToastCartela />
@@ -146,7 +152,7 @@ function Schelet({ children }: { children: ReactNode }) {
       {fereastra === 'pin' && <Deblocare />}
       {fereastra === 'setari' && <Setari />}
       {fereastra === 'accesibilitate' && <Accesibilitate />}
-
+      <AjutorAcces />
     </div>
   );
 }
