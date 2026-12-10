@@ -1,10 +1,10 @@
-"""Watchdog-ul systemd (sd_notify), fără pachete în plus.
+"""Watchdog-ul systemd (sd_notify), fara pachete in plus.
 
-Pe Pi, serviciul rulează cu Type=notify și WatchdogSec=30 (deploy/backend.service):
-backend-ul anunță „READY=1” la pornire și „WATCHDOG=1” la fiecare secundă, din bucla
-asyncio. Dacă bucla se blochează, systemd repornește backend-ul.
+Pe Pi, serviciul ruleaza cu Type=notify si WatchdogSec=30 (deploy/backend.service):
+backend-ul anunta „READY=1” la pornire si „WATCHDOG=1” la fiecare secunda, din bucla
+asyncio. Daca bucla se blocheaza, systemd reporneste backend-ul.
 
-Pe Windows sau fără systemd (NOTIFY_SOCKET lipsește) funcțiile nu fac nimic.
+Pe Windows sau fara systemd (NOTIFY_SOCKET lipseste) functiile nu fac nimic.
 """
 from __future__ import annotations
 
@@ -27,5 +27,5 @@ def notifica(stare: str) -> bool:
             s.sendall(stare.encode())
         return True
     except OSError as e:
-        log.warning("sd_notify a eșuat: %s", e)
+        log.warning("sd_notify a esuat: %s", e)
         return False

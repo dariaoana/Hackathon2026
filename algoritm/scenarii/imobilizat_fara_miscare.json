@@ -1,5 +1,5 @@
 {
-  "nume": "Imobilizat: în pat fără mișcare peste 2 ore ziua -> verificare (atenție)",
+  "nume": "Imobilizat: in pat fara miscare peste 2 ore ziua -> verificare (atentie)",
   "ora_start": "2026-12-10T09:00:00",
   "config": {"mod_demo": false},
   "pas_tick": 10,

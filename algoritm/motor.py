@@ -1,20 +1,20 @@
-"""Motorul de reguli (pașii 3.5 - 3.10, 3.14).
+"""Motorul de reguli (pasii 3.5 - 3.10, 3.14).
 
 INTRARE (de la Persoana 2):
-  analizeaza(citire)                 - fiecare linie JSON validată de la Arduino
+  analizeaza(citire)                 - fiecare linie JSON validata de la Arduino
   actualizeaza_persoana(id, camera)  - evenimentele de tracking de la Persoana 4
-  eveniment_usa(deschisa)            - la USA:DESCHIDE sau de la un senzor de ușă
-  tick()                             - o dată pe secundă (reguli bazate pe timp)
-  confirma(id) / cere_ajutor(...)    - butoanele „Sunt OK” / „Cheamă ajutor” (Persoana 5)
+  eveniment_usa(deschisa)            - la USA:DESCHIDE sau de la un senzor de usa
+  tick()                             - o data pe secunda (reguli bazate pe timp)
+  confirma(id) / cere_ajutor(...)    - butoanele „Sunt OK” / „Cheama ajutor” (Persoana 5)
 
-IEȘIRE: listă de mesaje gata de trimis, după câmpul "tip":
-  "alerta", "alerta_rezolvata", "alerta_confirmata", "stare_camera" -> WebSocket (interfața)
-  "comanda"    -> serial către Arduino (câmpul "comanda", ex. "BUZZER:ON")
-  "escaladare" -> notificare contact de urgență (Telegram etc., Persoana 2)
+IESIRE: lista de mesaje gata de trimis, dupa campul "tip":
+  "alerta", "alerta_rezolvata", "alerta_confirmata", "stare_camera" -> WebSocket (interfata)
+  "comanda"    -> serial catre Arduino (campul "comanda", ex. "BUZZER:ON")
+  "escaladare" -> notificare contact de urgenta (Telegram etc., Persoana 2)
 
-Eficiență (Raspberry Pi 4): doar biblioteca standard, O(camere + persoane) pe
-citire, memorie constantă, fără thread-uri proprii. Un RLock face apelurile
-sigure din thread-ul serialului și din handler-ele FastAPI.
+Eficienta (Raspberry Pi 4): doar biblioteca standard, O(camere + persoane) pe
+citire, memorie constanta, fara thread-uri proprii. Un RLock face apelurile
+sigure din thread-ul serialului si din handler-ele FastAPI.
 """
 from __future__ import annotations
 
@@ -31,35 +31,35 @@ from .rutina import Rutina
 log = logging.getLogger("algoritm.motor")
 
 RANG = {"info": 0, "atentie": 1, "urgenta": 2}
-NIVEL_TEXT = {"info": "INFO", "atentie": "ATENȚIE", "urgenta": "URGENȚĂ"}
+NIVEL_TEXT = {"info": "INFO", "atentie": "ATENTIE", "urgenta": "URGENTA"}
 # 3.8 escaladarea pe canale
 CANALE = {
     "info": ("display",),
     "atentie": ("display", "buzzer_scurt"),
     "urgenta": ("display", "buzzer", "telefon"),
 }
-AFISARE = {"hol": "hol", "living": "living", "bucatarie": "bucătărie",
-           "baie": "baie", "dormitor": "dormitor", None: "casă"}
+AFISARE = {"hol": "hol", "living": "living", "bucatarie": "bucatarie",
+           "baie": "baie", "dormitor": "dormitor", None: "casa"}
 
-# senzor -> câmpurile din JSON-ul Arduino
+# senzor -> campurile din JSON-ul Arduino
 SENZORI = {"dht": ("t", "h"), "mq2": ("gaz",), "mq7": ("co",), "mq135": ("aer",),
            "flacara": ("flacara",), "pir": ("pir",), "apa": ("apa",), "fsr": ("pat",)}
 CAMP_SENZOR = {c: s for s, cs in SENZORI.items() for c in cs}
-NUME_SENZOR = {"dht": "DHT22 (temperatură/umiditate)", "mq2": "MQ-2 (gaz/fum)",
+NUME_SENZOR = {"dht": "DHT22 (temperatura/umiditate)", "mq2": "MQ-2 (gaz/fum)",
                "mq7": "MQ-7 (CO)", "mq135": "MQ-135 (calitatea aerului)",
-               "flacara": "de flacără", "pir": "PIR (mișcare)", "apa": "de apă",
+               "flacara": "de flacara", "pir": "PIR (miscare)", "apa": "de apa",
                "fsr": "FSR (pat)"}
 ALIAS_SENZOR = {"gaz": "mq2", "fum": "mq2", "co": "mq7", "aer": "mq135", "t": "dht",
                 "h": "dht", "dht22": "dht", "pat": "fsr", "mq-2": "mq2",
                 "mq-7": "mq7", "mq-135": "mq135"}
 SENZORI_CRITICI = {"mq2", "mq7", "flacara"}
-# 10.7 - intervale plauzibile; în afara lor senzorul e considerat defect
+# 10.7 - intervale plauzibile; in afara lor senzorul e considerat defect
 INTERVALE = {"t": (-20.0, 80.0), "h": (0.0, 100.0), "gaz": (0, 1023), "co": (0, 1023),
              "aer": (0, 1023), "flacara": (0, 1023), "pir": (0, 1), "apa": (0, 1023),
              "pat": (0, 1023)}
 
-# 3.7 - punctele fiecărei reguli (scor = puncte x ponderea de vulnerabilitate)
-# >= 71 la pondere 1.0 înseamnă URGENȚĂ indiferent de persoană.
+# 3.7 - punctele fiecarei reguli (scor = puncte x ponderea de vulnerabilitate)
+# >= 71 la pondere 1.0 inseamna URGENTA indiferent de persoana.
 PUNCTE = {
     "ajutor": 100, "incendiu": 100, "co": 90, "flacara": 90, "senzori_offline": 90,
     "gaz": 80, "inactivitate_baie": 85, "pat_gol_noapte": 85,
@@ -73,7 +73,7 @@ REGULI_DEFECT = {"senzor_defect", "camera_offline"}
 
 
 def nivel_din_scor(scor: float) -> str:
-    """0-30 info | 31-70 atenție | 71-100 urgență"""
+    """0-30 info | 31-70 atentie | 71-100 urgenta"""
     if scor >= 71:
         return "urgenta"
     if scor >= 31:
@@ -113,11 +113,11 @@ def _erori(e) -> set:
 
 
 def desparte_citire(citire: dict) -> List[dict]:
-    """Acceptă ambele formate de la Arduino:
-      a) o linie pe cameră:   {"camera":"baie","t":23.4,"pir":1,...}
-      b) o linie pentru toată casa, cu dicționare pe cameră:
+    """Accepta ambele formate de la Arduino:
+      a) o linie pe camera:   {"camera":"baie","t":23.4,"pir":1,...}
+      b) o linie pentru toata casa, cu dictionare pe camera:
          {"pir":{"hol":0,"baie":1},"gaz":{"bucatarie":180},"camera":"living","t":22}
-    și întoarce o listă de citiri pe cameră."""
+    si intoarce o lista de citiri pe camera."""
     campuri_dict = [k for k, v in citire.items() if isinstance(v, dict)]
     if not campuri_dict:
         return [citire]
@@ -147,8 +147,8 @@ class MotorReguli:
         self._ultima_citire: Dict[str, float] = {}
         self._ultima_citire_glob: Optional[float] = None
         self._numar: Dict[str, list] = {}        # cheie -> [consecutive DA, consecutive NU]
-        self._cheie_id: Dict[str, int] = {}      # cheie -> id alertă activă
-        self._active: Dict[int, dict] = {}       # id -> alertă
+        self._cheie_id: Dict[str, int] = {}      # cheie -> id alerta activa
+        self._active: Dict[int, dict] = {}       # id -> alerta
         self._la_rezolvare: Dict[int, list] = {} # id -> comenzi trimise la rezolvare
         self._stare: Dict[str, tuple] = {}       # camera -> (scor, nivel, culoare)
         self._timere: Dict[str, float] = {}
@@ -174,8 +174,8 @@ class MotorReguli:
     # ================================================================ API public
     def seteaza_locatari(self, locatari: Iterable[dict], acum: Optional[float] = None) -> None:
         """locatari = [{"id":3,"nume":"Ion","rol":"locatar","categorii":["varstnic"],
-                        "varsta":78, "camera":"dormitor"(opțional, dacă e deja acasă)}]
-        Câmpul "categorie" din baza de date (text cu virgule) e acceptat și el."""
+                        "varsta":78, "camera":"dormitor"(optional, daca e deja acasa)}]
+        Campul "categorie" din baza de date (text cu virgule) e acceptat si el."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             noi = {}
@@ -194,7 +194,7 @@ class MotorReguli:
             self._cache.clear()
 
     def sterge_locatar(self, pid: int, acum: Optional[float] = None) -> List[dict]:
-        """Dreptul de a fi uitat (5.12): șterge tot ce motorul știe despre persoană."""
+        """Dreptul de a fi uitat (5.12): sterge tot ce motorul stie despre persoana."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             self._out = []
@@ -214,7 +214,7 @@ class MotorReguli:
             return self._scoate()
 
     def seteaza_calibrare(self, **valori) -> None:
-        """Ex.: seteaza_calibrare(gaz_baza=162, gaz_prag=312) după pasul 1.5."""
+        """Ex.: seteaza_calibrare(gaz_baza=162, gaz_prag=312) dupa pasul 1.5."""
         with self._lock:
             for k, v in valori.items():
                 if hasattr(self.cfg, k):
@@ -222,9 +222,9 @@ class MotorReguli:
 
     def analizeaza(self, citire: dict, locatari_prezenti=None,
                    acum: Optional[float] = None) -> List[dict]:
-        """3.5 - analizeaza(citire, locatari_prezenti) -> listă de mesaje.
-        locatari_prezenti (opțional): {id: camera} sau [{"id":3,"camera":"baie"}];
-        dacă lipsește, se folosește tracking-ul primit prin actualizeaza_persoana()."""
+        """3.5 - analizeaza(citire, locatari_prezenti) -> lista de mesaje.
+        locatari_prezenti (optional): {id: camera} sau [{"id":3,"camera":"baie"}];
+        daca lipseste, se foloseste tracking-ul primit prin actualizeaza_persoana()."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             self._out = []
@@ -237,7 +237,7 @@ class MotorReguli:
             tip = citire.get("tip")
             if tip is not None:
                 # Mesajele de control ale Arduino (sistem, config, ack, log, pornire...)
-                # nu sunt citiri de cameră. Din "sistem" folosim doar curentul și bateria.
+                # nu sunt citiri de camera. Din "sistem" folosim doar curentul si bateria.
                 if tip == "sistem":
                     self._sistem(citire, acum)
                     self._temporale(acum)
@@ -269,7 +269,7 @@ class MotorReguli:
             return self._scoate()
 
     def tick(self, acum: Optional[float] = None) -> List[dict]:
-        """Se apelează o dată pe secundă: inactivitate, offline, escaladare."""
+        """Se apeleaza o data pe secunda: inactivitate, offline, escaladare."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             self._out = []
@@ -278,8 +278,8 @@ class MotorReguli:
 
     def confirma(self, alerta_id: int, utilizator: Optional[str] = None,
                  acum: Optional[float] = None) -> List[dict]:
-        """Butonul „Sunt OK” / POST /alerte/{id}/confirma. Oprește escaladarea și
-        semnalizarea; alerta rămâne pe hartă până dispare cauza."""
+        """Butonul „Sunt OK” / POST /alerte/{id}/confirma. Opreste escaladarea si
+        semnalizarea; alerta ramane pe harta pana dispare cauza."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             self._out = []
@@ -298,7 +298,7 @@ class MotorReguli:
 
     def cere_ajutor(self, locatar_id: Optional[int] = None, camera: Optional[str] = None,
                     acum: Optional[float] = None) -> List[dict]:
-        """Butonul „Cheamă ajutor”: urgență + escaladare imediată."""
+        """Butonul „Cheama ajutor”: urgenta + escaladare imediata."""
         acum = time.time() if acum is None else float(acum)
         with self._lock:
             self._out = []
@@ -319,22 +319,22 @@ class MotorReguli:
             return [dict(a) for a in self._active.values()]
 
     def stare_camere(self) -> List[dict]:
-        """Starea completă a hărții (Persoana 2 o trimite la conectarea unui client WS)."""
+        """Starea completa a hartii (Persoana 2 o trimite la conectarea unui client WS)."""
         with self._lock:
             return [self._mesaj_camera(cam, *self._calculeaza_camera(cam))
                     for cam in self.cfg.camere]
 
     @property
     def buzzer_pornit(self) -> bool:
-        """True cât timp o urgență neconfirmată ține buzzerul pornit. Persoana 2 o
-        verifică înainte să trimită BUZZER:OFF la finalul unui bip scurt."""
+        """True cat timp o urgenta neconfirmata tine buzzerul pornit. Persoana 2 o
+        verifica inainte sa trimita BUZZER:OFF la finalul unui bip scurt."""
         return self._buzzer
 
     def pozitii(self) -> Dict[int, str]:
         with self._lock:
             return {pid: p[0] for pid, p in self._pozitie.items()}
 
-    # ============================================================ intern: intrări
+    # ============================================================ intern: intrari
     def _scoate(self) -> List[dict]:
         out, self._out = self._out, []
         return out
@@ -361,13 +361,13 @@ class MotorReguli:
         return "zi" if _in_interval(self._ora(acum), self.cfg.ore_zi) else "noapte"
 
     def _scala(self) -> float:
-        """În MOD_DEMO timpul scenariului e comprimat; învățăm durate „reale”."""
+        """In MOD_DEMO timpul scenariului e comprimat; invatam durate „reale”."""
         return self.cfg.demo_factor if self.cfg.mod_demo else 1.0
 
     def _invata(self, pid: int, tip: str, durata: float, acum: float,
                 baza_s: Optional[float]) -> None:
-        """Memorează o durată obișnuită, dacă nu vine dintr-un episod de alertă
-        neconfirmat (altfel o cădere reală ar deveni „normală”)."""
+        """Memoreaza o durata obisnuita, daca nu vine dintr-un episod de alerta
+        neconfirmat (altfel o cadere reala ar deveni „normala”)."""
         cfg = self.cfg
         if not cfg.adaptiv_activ or not baza_s:
             return
@@ -382,18 +382,18 @@ class MotorReguli:
         self.adaptiv.inregistreaza(pid, tip, self._perioada(acum), real)
 
     def _limita(self, pid: int, tip: str, baza_s: Optional[float], acum: float):
-        """Pragul de inactivitate (secunde reale) pentru persoană: cel învățat,
-        între 0.5x și 1.5x pragul din profil, sau chiar pragul din profil."""
+        """Pragul de inactivitate (secunde reale) pentru persoana: cel invatat,
+        intre 0.5x si 1.5x pragul din profil, sau chiar pragul din profil."""
         if not self.cfg.adaptiv_activ:
             return baza_s
         return self.adaptiv.limita(pid, tip, self._perioada(acum), baza_s)
 
     def _nota_obisnuit(self, pid: int, acum: float) -> str:
         o = self.adaptiv.obisnuit_s(pid, "baie", self._perioada(acum))
-        return f" (de obicei stă cel mult {_durata_text(o)})" if o else ""
+        return f" (de obicei sta cel mult {_durata_text(o)})" if o else ""
 
     def praguri_invatate(self) -> dict:
-        """{id: {"baie_zi": {"observatii", "obisnuit_s", "activ"}, ...}} pentru interfață."""
+        """{id: {"baie_zi": {"observatii", "obisnuit_s", "activ"}, ...}} pentru interfata."""
         with self._lock:
             return {pid: self.adaptiv.descrie(pid) for pid in self._locatari}
 
@@ -405,8 +405,8 @@ class MotorReguli:
         with self._lock:
             self.adaptiv.importa(d)
 
-    # Modelul învățat întreg (rutina casei + pragurile fiecărei persoane), ca backend-ul
-    # să-l salveze criptat și să nu-l piardă la repornire.
+    # Modelul invatat intreg (rutina casei + pragurile fiecarei persoane), ca backend-ul
+    # sa-l salveze criptat si sa nu-l piarda la repornire.
     def exporta_model(self) -> dict:
         with self._lock:
             r = self.rutina.exporta()
@@ -430,7 +430,7 @@ class MotorReguli:
             self._pozitie.pop(pid, None)
             return
         if pid not in self._locatari or camera not in self._camere:
-            return  # vizitatori/necunoscuți nu au profil de risc
+            return  # vizitatori/necunoscuti nu au profil de risc
         if poz is None or poz[0] != camera:
             self._pozitie[pid] = [camera, acum]
 
@@ -439,14 +439,14 @@ class MotorReguli:
             self._curent = 1 if c["curent"] else 0
             self._evalueaza("curent", self._curent == 0, True, lambda: dict(
                 regula="pana_curent", puncte=PUNCTE["pana_curent"], camera=None,
-                mesaj="Pană de curent – sistemul merge pe baterie (mod standby)."),
+                mesaj="Pana de curent – sistemul merge pe baterie (mod standby)."),
                 acum, n_rez=1)
         b = c.get("baterie")
-        # -1 = bateria nu e măsurată încă (firmware): nu e „baterie critică”
+        # -1 = bateria nu e masurata inca (firmware): nu e „baterie critica”
         if isinstance(b, (int, float)) and not isinstance(b, bool) and b >= 0:
             self._evalueaza("baterie", b < self.cfg.baterie_critica, True, lambda: dict(
                 regula="baterie_critica", puncte=PUNCTE["baterie_critica"], camera=None,
-                mesaj=f"Baterie critică ({b:.0f}%) – doar alarma de gaz/CO rămâne activă."),
+                mesaj=f"Baterie critica ({b:.0f}%) – doar alarma de gaz/CO ramane activa."),
                 acum, n_rez=1)
 
     def _citire_camera(self, c: dict, acum: float) -> None:
@@ -454,13 +454,13 @@ class MotorReguli:
         cam = c.get("camera")
         if cam not in self._camere:
             self.statistici["invalide"] += 1
-            log.warning("Citire cu cameră necunoscută: %r", cam)
+            log.warning("Citire cu camera necunoscuta: %r", cam)
             return
         self._ultima_citire[cam] = acum
         self._ultima_citire_glob = acum
         A = AFISARE[cam]
 
-        # ---- validare + 3.9 FAIL-SAFE: senzor defect = alertă, niciodată tăcere
+        # ---- validare + 3.9 FAIL-SAFE: senzor defect = alerta, niciodata tacere
         erori = _erori(c.get("eroare"))
         vals = {}
         for camp, (lo, hi) in INTERVALE.items():
@@ -482,10 +482,10 @@ class MotorReguli:
                 regula="senzor_defect",
                 puncte=PUNCTE["senzor_defect_critic" if critic else "senzor_defect"],
                 camera=cam,
-                mesaj=f"Senzorul {NUME_SENZOR.get(s, s)} din {A} nu funcționează – "
-                      f"camera nu e monitorizată complet."), acum)
+                mesaj=f"Senzorul {NUME_SENZOR.get(s, s)} din {A} nu functioneaza – "
+                      f"camera nu e monitorizata complet."), acum)
 
-        # ---- prezență
+        # ---- prezenta
         if vals.get("pir") == 1:
             if _in_interval(self._ora(acum), cfg.ore_zi):
                 for q in self._in_camera(cam):
@@ -500,7 +500,7 @@ class MotorReguli:
             self.rutina.miscare(cam)
             if "rutina" in self._cheie_id:
                 self._rezolva("rutina", acum)
-            if len(self._pozitie) == 1:  # tracking de rezervă: o singură persoană acasă
+            if len(self._pozitie) == 1:  # tracking de rezerva: o singura persoana acasa
                 pid = next(iter(self._pozitie))
                 self._muta(pid, cam, acum)
         if "pat" in vals:
@@ -510,7 +510,7 @@ class MotorReguli:
         if "usa" in c:
             self._seteaza_usa(bool(c["usa"]), acum)
 
-        # ---- pericole (profilul întregii case: gazul se răspândește)
+        # ---- pericole (profilul intregii case: gazul se raspandeste)
         pcasa = self._profil_ids(self._ids_casa())
         f = pcasa.factor_marja_gaz
         V = cfg.releu_ventilator
@@ -520,39 +520,39 @@ class MotorReguli:
             gaz_peste = vals["gaz"] >= pr
             self._evalueaza(f"gaz:{cam}", gaz_peste, True, lambda: dict(
                 regula="gaz", puncte=PUNCTE["gaz"], camera=cam,
-                mesaj=f"Gaz/fum detectat în {A} (valoare {vals['gaz']:.0f}, prag {pr:.0f}).",
+                mesaj=f"Gaz/fum detectat in {A} (valoare {vals['gaz']:.0f}, prag {pr:.0f}).",
                 comenzi=[f"RELEU:{V}:ON"], la_rezolvare=[f"RELEU:{V}:OFF"]), acum)
         if "co" in vals:
             pr_co = cfg.co_baza + (cfg.co_prag - cfg.co_baza) * f
             self._evalueaza(f"co:{cam}", vals["co"] >= pr_co, True, lambda: dict(
                 regula="co", puncte=PUNCTE["co"], camera=cam,
-                mesaj=f"Monoxid de carbon în {A} (valoare {vals['co']:.0f}, prag {pr_co:.0f}). "
-                      f"Aerisiți și ieșiți din cameră!",
+                mesaj=f"Monoxid de carbon in {A} (valoare {vals['co']:.0f}, prag {pr_co:.0f}). "
+                      f"Aerisiti si iesiti din camera!",
                 comenzi=[f"RELEU:{V}:ON"], la_rezolvare=[f"RELEU:{V}:OFF"]), acum)
         if "flacara" in vals:
             fl = vals["flacara"] >= cfg.prag_flacara
             self._evalueaza(f"flacara:{cam}", fl, True, lambda: dict(
                 regula="flacara", puncte=PUNCTE["flacara"], camera=cam,
-                mesaj=f"Flacără detectată în {A}!"), acum)
-            if "gaz" in vals:  # 9.4: MQ-2 și flacăra se confirmă reciproc
+                mesaj=f"Flacara detectata in {A}!"), acum)
+            if "gaz" in vals:  # 9.4: MQ-2 si flacara se confirma reciproc
                 self._evalueaza(f"incendiu:{cam}", fl and gaz_peste, True, lambda: dict(
                     regula="incendiu", puncte=PUNCTE["incendiu"], camera=cam,
-                    mesaj=f"INCENDIU PROBABIL în {A} (fum + flacără)! Evacuați casa."), acum)
+                    mesaj=f"INCENDIU PROBABIL in {A} (fum + flacara)! Evacuati casa."), acum)
         if "apa" in vals:
             self._evalueaza(f"apa:{cam}", vals["apa"] >= cfg.prag_apa, False, lambda: dict(
                 regula="apa", puncte=PUNCTE["apa"], camera=cam,
-                mesaj=f"Apă pe podea în {A} – posibilă inundație."), acum)
+                mesaj=f"Apa pe podea in {A} – posibila inundatie."), acum)
         if "aer" in vals and self._curent:
             pr_aer = cfg.aer_baza + (cfg.aer_prag - cfg.aer_baza) * f
             astm = pcasa.ventilator_aer_prost
             self._evalueaza(f"aer:{cam}", vals["aer"] >= pr_aer, False, lambda: dict(
                 regula="aer", puncte=PUNCTE["aer_astm" if astm else "aer"], camera=cam,
-                mesaj=f"Calitate slabă a aerului în {A}"
+                mesaj=f"Calitate slaba a aerului in {A}"
                       + (" – pornesc ventilatorul." if astm else "."),
                 comenzi=[f"RELEU:{V}:ON"] if astm else [],
                 la_rezolvare=[f"RELEU:{V}:OFF"] if astm else []), acum)
 
-        # ---- confort (profilul persoanelor din cameră)
+        # ---- confort (profilul persoanelor din camera)
         ocupanti = self._in_camera(cam)
         pc = self._profil_ids(ocupanti) if ocupanti else PROFIL_BAZA
         pond = pc.pondere if ocupanti else 1.0
@@ -561,12 +561,12 @@ class MotorReguli:
             self._evalueaza(f"temp:{cam}", t < lo or t > hi, False, lambda: dict(
                 regula="temperatura", camera=cam, pondere=pond,
                 puncte=min(70, PUNCTE["temperatura"] + 8 * max(lo - t, t - hi)),
-                mesaj=f"Temperatura în {A}: {t:.1f}°C (recomandat {lo:.0f}-{hi:.0f}°C)."), acum)
+                mesaj=f"Temperatura in {A}: {t:.1f}°C (recomandat {lo:.0f}-{hi:.0f}°C)."), acum)
         if "h" in vals and self._curent:
             h, lo_h, hi_h = vals["h"], pc.umid_min, pc.umid_max
             self._evalueaza(f"umid:{cam}", h < lo_h or h > hi_h, False, lambda: dict(
                 regula="umiditate", camera=cam, pondere=pond, puncte=PUNCTE["umiditate"],
-                mesaj=f"Umiditatea în {A}: {h:.0f}% (recomandat {lo_h:.0f}-{hi_h:.0f}%)."), acum)
+                mesaj=f"Umiditatea in {A}: {h:.0f}% (recomandat {lo_h:.0f}-{hi_h:.0f}%)."), acum)
 
     def _seteaza_usa(self, deschisa: bool, acum: float) -> None:
         if not deschisa:
@@ -585,7 +585,7 @@ class MotorReguli:
                 self._eveniment(f"iesire_noapte:{pid}", acum, regula="iesire_noapte",
                                 puncte=PUNCTE["iesire_noapte_" + p.iesire_noapte],
                                 camera="hol", locatar_id=pid, pondere=p.pondere,
-                                mesaj=f"{L['nume']} pare să iasă din casă la ora {ora:02d}.")
+                                mesaj=f"{L['nume']} pare sa iasa din casa la ora {ora:02d}.")
         copii = [pid for pid in self._pozitie
                  if pid in self._locatari and self._locatari[pid]["profil"].copil]
         if copii and not any(self._adult(q) for q in self._pozitie):
@@ -593,9 +593,9 @@ class MotorReguli:
             self._eveniment("usa_copil", acum, regula="usa_fara_adult",
                             puncte=PUNCTE["usa_fara_adult"], camera="hol",
                             locatar_id=copii[0], pondere=self._profil_ids(copii).pondere,
-                            mesaj=f"Ușa de la intrare s-a deschis, iar {nume} e acasă fără un adult.")
+                            mesaj=f"Usa de la intrare s-a deschis, iar {nume} e acasa fara un adult.")
 
-    # ======================================================= intern: reguli în timp
+    # ======================================================= intern: reguli in timp
     def _temporale(self, acum: float) -> None:
         cfg = self.cfg
 
@@ -607,20 +607,20 @@ class MotorReguli:
             self._evalueaza("offline", glob, True, lambda: dict(
                 regula="senzori_offline", puncte=PUNCTE["senzori_offline"], camera=None,
                 mesaj=f"SENZORI OFFLINE – nu mai sosesc date de la Arduino de peste {lim:.0f} s. "
-                      f"Verificați alimentarea și cablul USB."), acum, n_rez=1)
+                      f"Verificati alimentarea si cablul USB."), acum, n_rez=1)
             lim_c = cfg.offline_camera_s * factor
             for cam, t in self._ultima_citire.items():
                 self._evalueaza(f"offline:{cam}", not glob and acum - t > lim_c, True,
                                 lambda cam=cam: dict(
                     regula="camera_offline", puncte=PUNCTE["camera_offline"], camera=cam,
-                    mesaj=f"Nu mai sosesc date din {AFISARE[cam]} – camera nu e monitorizată."),
+                    mesaj=f"Nu mai sosesc date din {AFISARE[cam]} – camera nu e monitorizata."),
                     acum, n_rez=1)
 
         ora = self._ora(acum)
         zi = _in_interval(ora, cfg.ore_zi)
         somn = _in_interval(ora, cfg.ore_somn)
 
-        # 3.6 + reguli pe persoană
+        # 3.6 + reguli pe persoana
         for pid, (cam, din) in list(self._pozitie.items()):
             L = self._locatari.get(pid)
             if L is None:
@@ -641,10 +641,10 @@ class MotorReguli:
                             lambda: dict(
                 regula=regula, puncte=PUNCTE[regula], camera=cam, locatar_id=pid,
                 pondere=p.pondere,
-                mesaj=(f"{nume} nu s-a mai mișcat în baie de {_durata_text(inactiv)} – "
-                       f"posibilă cădere!" + self._nota_obisnuit(pid, acum))
+                mesaj=(f"{nume} nu s-a mai miscat in baie de {_durata_text(inactiv)} – "
+                       f"posibila cadere!" + self._nota_obisnuit(pid, acum))
                       if cam == "baie" else
-                      f"{nume} nu s-a mai mișcat în {A} de {_durata_text(inactiv)}."),
+                      f"{nume} nu s-a mai miscat in {A} de {_durata_text(inactiv)}."),
                 acum, n_rez=1)
 
             if p.pat_noapte_gol:
@@ -653,7 +653,7 @@ class MotorReguli:
                 self._evalueaza(f"pat_gol:{pid}", gol, True, lambda: dict(
                     regula="pat_gol_noapte", puncte=PUNCTE["pat_gol_noapte"],
                     camera=self._pat[1], locatar_id=pid, pondere=p.pondere,
-                    mesaj=f"{nume} nu este în pat la ora {ora:02d} – posibilă cădere!"),
+                    mesaj=f"{nume} nu este in pat la ora {ora:02d} – posibila cadere!"),
                     acum, n_rez=1)
             if p.pat_fara_miscare_s:
                 nemiscat = (zi and in_pat and acum - max(ultima, self._pat[2])
@@ -661,9 +661,9 @@ class MotorReguli:
                 self._evalueaza(f"pat_nemiscat:{pid}", nemiscat, True, lambda: dict(
                     regula="pat_fara_miscare", puncte=PUNCTE["pat_fara_miscare"],
                     camera=cam, locatar_id=pid, pondere=p.pondere,
-                    mesaj=f"{nume} stă în pat fără nicio mișcare de peste "
-                          f"{_durata_text(cfg.durata(p.pat_fara_miscare_s))} – verificați "
-                          f"(repoziționare)."), acum, n_rez=1)
+                    mesaj=f"{nume} sta in pat fara nicio miscare de peste "
+                          f"{_durata_text(cfg.durata(p.pat_fara_miscare_s))} – verificati "
+                          f"(repozitionare)."), acum, n_rez=1)
             if p.copil:
                 singur = cam == "bucatarie" and not any(
                     self._adult(q) for q in self._in_camera("bucatarie"))
@@ -672,40 +672,40 @@ class MotorReguli:
                 self._evalueaza(f"copil_buc:{pid}", gata, True, lambda: dict(
                     regula="copil_singur_bucatarie", puncte=PUNCTE["copil_singur_bucatarie"],
                     camera="bucatarie", locatar_id=pid, pondere=p.pondere,
-                    mesaj=f"{nume} este singur(ă) în bucătărie."), acum, n_rez=1)
+                    mesaj=f"{nume} este singur(a) in bucatarie."), acum, n_rez=1)
 
-        # demență: ușa deschisă prea mult
+        # dementa: usa deschisa prea mult
         lim_usa = [cfg.durata(self._locatari[q]["profil"].usa_deschisa_max_s)
                    for q in self._ids_casa()
                    if self._locatari[q]["profil"].usa_deschisa_max_s]
         prea = bool(lim_usa) and self._usa_deschisa and acum - self._usa_din > min(lim_usa)
         self._evalueaza("usa_deschisa", prea, True, lambda: dict(
             regula="usa_deschisa", puncte=PUNCTE["usa_deschisa"], camera="hol",
-            mesaj=f"Ușa de la intrare e deschisă de {_durata_text(acum - self._usa_din)}."),
+            mesaj=f"Usa de la intrare e deschisa de {_durata_text(acum - self._usa_din)}."),
             acum, n_rez=1)
 
-        # 3.8 - urgență neconfirmată -> contactul de urgență
+        # 3.8 - urgenta neconfirmata -> contactul de urgenta
         lim_e = cfg.escalare_efectiva
         for a in list(self._active.values()):
             if (a["nivel"] == "urgenta" and not a["confirmata"] and not a["escaladata"]
                     and acum - a["_t"] >= lim_e):
                 self._escaladeaza(a, acum)
 
-        # 3.14 - abateri de la rutină
+        # 3.14 - abateri de la rutina
         if cfg.rutina_activa:
             r = self.rutina.tick(acum, ora)
             if r and r[0] and self._ids_casa():
                 self._eveniment("rutina", acum, regula="rutina", puncte=PUNCTE["rutina"],
                                 camera=None,
-                                mesaj=f"Nicio mișcare în casă între orele {r[1]:02d}-"
-                                      f"{(r[1] + 1) % 24:02d}, deși de obicei există.")
+                                mesaj=f"Nicio miscare in casa intre orele {r[1]:02d}-"
+                                      f"{(r[1] + 1) % 24:02d}, desi de obicei exista.")
 
     # ========================================================== intern: alerte
     def _evalueaza(self, cheie: str, adevarat: bool, imediat: bool,
                    fabrica: Callable[[], dict], acum: float, n_rez: Optional[int] = None) -> None:
-        """Mașina de stare a unei reguli:
-        - se declanșează imediat (gaz/CO/flacără) sau după N citiri consecutive (3.10);
-        - se rezolvă după N citiri consecutive normale (fără „pâlpâire”)."""
+        """Masina de stare a unei reguli:
+        - se declanseaza imediat (gaz/CO/flacara) sau dupa N citiri consecutive (3.10);
+        - se rezolva dupa N citiri consecutive normale (fara „palpaire”)."""
         n = self._numar.get(cheie)
         if adevarat:
             if n is None:
@@ -724,7 +724,7 @@ class MotorReguli:
                 self._rezolva(cheie, acum)
 
     def _eveniment(self, cheie: str, acum: float, **kw) -> None:
-        """Alertă de tip eveniment: rămâne activă până la confirmare."""
+        """Alerta de tip eveniment: ramane activa pana la confirmare."""
         if cheie not in self._cheie_id:
             self._ridica(cheie, acum, eveniment=True, **kw)
 
@@ -746,9 +746,9 @@ class MotorReguli:
             "tip": "alerta", "id": aid, "regula": regula, "cheie": cheie,
             "nivel": nivel, "scor": scor, "camera": camera, "locatar_id": locatar_id,
             "mesaj": mesaj,
-            # 10.9: notificarea de pe telefon NU conține nume sau date medicale
-            "mesaj_telefon": f"{NIVEL_TEXT[nivel]}: alertă în {AFISARE.get(camera, camera)}. "
-                             f"Deschideți aplicația casei.",
+            # 10.9: notificarea de pe telefon NU contine nume sau date medicale
+            "mesaj_telefon": f"{NIVEL_TEXT[nivel]}: alerta in {AFISARE.get(camera, camera)}. "
+                             f"Deschideti aplicatia casei.",
             "canale": canale, "vizual": vizual, "eveniment": eveniment,
             "timp": round(acum, 1), "confirmata": False, "escaladata": False,
         }
@@ -790,8 +790,8 @@ class MotorReguli:
         self._out.append({
             "tip": "escaladare", "alerta_id": a["id"], "catre": "contact_urgenta",
             "locatar_ids": ids, "nivel": a["nivel"], "camera": a["camera"],
-            "mesaj": f"URGENȚĂ NECONFIRMATĂ în {AFISARE.get(a['camera'], a['camera'])}. "
-                     f"Vă rugăm verificați persoana sau sunați la 112.",
+            "mesaj": f"URGENTA NECONFIRMATA in {AFISARE.get(a['camera'], a['camera'])}. "
+                     f"Va rugam verificati persoana sau sunati la 112.",
             "timp": round(acum, 1)})
 
     def _opreste_semnalizari(self) -> None:
@@ -852,8 +852,8 @@ class MotorReguli:
         return time.localtime(acum).tm_hour
 
     def _ids_casa(self) -> List[int]:
-        """Cine e acasă; dacă tracking-ul nu știe nimic, presupunem toți locatarii
-        (varianta prudentă: pragurile cele mai stricte)."""
+        """Cine e acasa; daca tracking-ul nu stie nimic, presupunem toti locatarii
+        (varianta prudenta: pragurile cele mai stricte)."""
         ids = [p for p in self._pozitie if p in self._locatari]
         return ids or list(self._locatari)
 

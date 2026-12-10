@@ -1,13 +1,13 @@
-"""Adaugă un locatar direct în baza de date (de ex. primul admin, care nu se poate crea din API).
+"""Adauga un locatar direct in baza de date (de ex. primul admin, care nu se poate crea din API).
 
     python scripts/adauga_locatar.py --nume Maria --rol admin --pin 222222
     python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 111111 --categorii varstnic --varsta 78
     python scripts/adauga_locatar.py --nume Ion --rol locatar --pin 111111 --cartela 04A1B2C3
     python scripts/adauga_locatar.py --tehnic --nume "Cartela casa" --cartela 136F9BFA
-        # cont tehnic: cartela deschide ușa, dar „persoana” nu apare în listă, pe plan sau în reguli
-    python scripts/adauga_locatar.py --demo      # Ion (locatar, vârstnic, cartela 04A1B2C3) + Maria (admin)
+        # cont tehnic: cartela deschide usa, dar „persoana” nu apare in lista, pe plan sau in reguli
+    python scripts/adauga_locatar.py --demo      # Ion (locatar, varstnic, cartela 04A1B2C3) + Maria (admin)
 
-Cu --demo, `python -m simulator.arduino_fals --cartela 04A1B2C3` deschide ușa la sonerie.
+Cu --demo, `python -m simulator.arduino_fals --cartela 04A1B2C3` deschide usa la sonerie.
 """
 import argparse
 import sys
@@ -35,37 +35,37 @@ def main() -> int:
     p.add_argument("--nume")
     p.add_argument("--rol", choices=["admin", "locatar", "vizitator"])
     p.add_argument("--pin")
-    p.add_argument("--categorii", default="", help="separate prin virgulă, ex. varstnic,astm")
+    p.add_argument("--categorii", default="", help="separate prin virgula, ex. varstnic,astm")
     p.add_argument("--varsta", type=int)
-    p.add_argument("--cartela", help="UID-ul cartelei RFID, în hex (ex. 04A1B2C3)")
+    p.add_argument("--cartela", help="UID-ul cartelei RFID, in hex (ex. 04A1B2C3)")
     p.add_argument("--tehnic", action="store_true",
-                   help="cont tehnic pentru o cartelă de casă (rol locatar, fără PIN, invizibil în aplicație)")
+                   help="cont tehnic pentru o cartela de casa (rol locatar, fara PIN, invizibil in aplicatie)")
     p.add_argument("--demo", action="store_true")
     a = p.parse_args()
 
     setari = incarca_setari()
-    # doar scrie: merge și fără stick (cheia publică ajunge pentru criptare)
+    # doar scrie: merge si fara stick (cheia publica ajunge pentru criptare)
     db = BazaDate(setari.db_path, Seif(setari.cheie_publica, setari.fernet_key or None), secret_pin=setari.jwt_secret)
     if a.tehnic:
         if not (a.nume and a.cartela):
-            p.error("--tehnic cere --nume și --cartela")
+            p.error("--tehnic cere --nume si --cartela")
         a.rol, a.pin, a.categorii = "locatar", None, CONT_TEHNIC
     persoane = DEMO if a.demo else [dict(nume=a.nume, rol=a.rol, pin=a.pin, categorii=a.categorii, varsta=a.varsta,
                                           cartela=a.cartela)]
     if not a.demo and not (a.nume and a.rol):
-        p.error("--nume și --rol sunt obligatorii (sau folosește --demo)")
+        p.error("--nume si --rol sunt obligatorii (sau foloseste --demo)")
 
     for persoana in persoane:
         persoana = dict(persoana)
         cartela = persoana.pop("cartela", None)
         try:
             lid = db.adauga_locatar(**persoana)
-            print(f"Adăugat: {persoana['nume']} ({persoana['rol']}), id {lid}")
+            print(f"Adaugat: {persoana['nume']} ({persoana['rol']}), id {lid}")
             if cartela:
                 db.adauga_cartela(lid, cartela)
-                print("  + cartelă RFID")
+                print("  + cartela RFID")
         except EroareDate as e:
-            print(f"Nu am adăugat {persoana['nume']}: {e}")
+            print(f"Nu am adaugat {persoana['nume']}: {e}")
     db.inchide()
     return 0
 

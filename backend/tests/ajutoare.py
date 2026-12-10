@@ -24,7 +24,7 @@ def asteapta(conditie, timeout: float = 5.0, pas: float = 0.02) -> bool:
 
 
 class ArduinoInFundal:
-    """Pornește Arduino-ul fals într-un fir separat."""
+    """Porneste Arduino-ul fals intr-un fir separat."""
 
     def __init__(self, port: int = 0, scenariu: str = "demo", interval: float = 0.05, **kwargs):
         self.arduino = ArduinoFals(Casa(scenariu, seed=1), interval=interval, seed=1, **kwargs)
@@ -50,7 +50,7 @@ class ArduinoInFundal:
         self._loop.run_forever()
 
     def opreste(self):
-        """Oprește serverul și închide conexiunile, ca la scoaterea cablului USB."""
+        """Opreste serverul si inchide conexiunile, ca la scoaterea cablului USB."""
         oprit = threading.Event()
 
         def _stop():

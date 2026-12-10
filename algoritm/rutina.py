@@ -1,9 +1,9 @@
-"""Învățarea rutinei (3.14, opțional).
+"""Invatarea rutinei (3.14, optional).
 
-Pentru fiecare oră din zi (0-23) ține probabilitatea ca în casă să existe
-mișcare (medie exponențială, 24 de numere pe cameră, adică memorie neglijabilă).
-Anomalie = o oră în care de obicei există mișcare (p >= prag), dar acum nu a
-fost nimic. Devine activă doar după `min_zile` zile de observații.
+Pentru fiecare ora din zi (0-23) tine probabilitatea ca in casa sa existe
+miscare (medie exponentiala, 24 de numere pe camera, adica memorie neglijabila).
+Anomalie = o ora in care de obicei exista miscare (p >= prag), dar acum nu a
+fost nimic. Devine activa doar dupa `min_zile` zile de observatii.
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ class Rutina:
         self._activ.add(camera)
 
     def tick(self, acum: float, ora_locala: int) -> Optional[Tuple[bool, int, float]]:
-        """Apelat des; lucrează doar la schimbarea orei.
-        Întoarce (anomalie, ora_incheiata, probabilitatea_asteptata) sau None."""
+        """Apelat des; lucreaza doar la schimbarea orei.
+        Intoarce (anomalie, ora_incheiata, probabilitatea_asteptata) sau None."""
         idx = int(acum // 3600)
         if self._idx is None:
             self._idx, self._ora = idx, ora_locala
@@ -40,7 +40,7 @@ class Rutina:
         asteptat = self.p_casa[h]
         anomalie = (self.observatii[h] >= self.min_zile and asteptat >= self.prag
                     and not observat)
-        # medie cumulativă la început, apoi exponențială
+        # medie cumulativa la inceput, apoi exponentiala
         a = max(self.alfa, 1.0 / (self.observatii[h] + 1))
         for c, v in self.p_camera.items():
             v[h] += a * ((1.0 if c in self._activ else 0.0) - v[h])
@@ -49,7 +49,7 @@ class Rutina:
         self._idx, self._ora, self._activ = idx, ora_locala, set()
         return anomalie, h, asteptat
 
-    # Persistență (Persoana 2 o poate salva în baza de date, ca JSON)
+    # Persistenta (Persoana 2 o poate salva in baza de date, ca JSON)
     def exporta(self) -> dict:
         return {"p_camera": self.p_camera, "p_casa": self.p_casa,
                 "observatii": self.observatii}

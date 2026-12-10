@@ -1,5 +1,5 @@
 {
-  "nume": "Vârstnic: inactivitate peste 60 min ziua (timp real)",
+  "nume": "Varstnic: inactivitate peste 60 min ziua (timp real)",
   "ora_start": "2026-12-10T10:00:00",
   "config": {"mod_demo": false},
   "pas_tick": 5,

@@ -1,12 +1,12 @@
-"""Creează backend/.env din .env.example și completează secretele lipsă.
+"""Creeaza backend/.env din .env.example si completeaza secretele lipsa.
 
-Rulează o singură dată pe fiecare mașină (laptop, Pi):
+Ruleaza o singura data pe fiecare masina (laptop, Pi):
     python scripts/genereaza_chei.py
 
-Nu suprascrie secretele existente: dacă SECRET_PI ar fi schimbat, stick-ul cu
-cheia nu s-ar mai putea deschide și datele criptate s-ar pierde.
+Nu suprascrie secretele existente: daca SECRET_PI ar fi schimbat, stick-ul cu
+cheia nu s-ar mai putea deschide si datele criptate s-ar pierde.
 
-Cheia datelor (CHEIE_PUBLICA + cheia privată de pe stick) o face scripts/creeaza_stick.py.
+Cheia datelor (CHEIE_PUBLICA + cheia privata de pe stick) o face scripts/creeaza_stick.py.
 """
 import secrets
 import sys
@@ -28,7 +28,7 @@ GENERATOARE = {
 
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")  # diacritice în consola Windows
+        sys.stdout.reconfigure(encoding="utf-8")  # diacritice in consola Windows
     sursa = ENV if ENV.exists() else EXEMPLU
     linii = sursa.read_text(encoding="utf-8").splitlines()
 
@@ -41,7 +41,7 @@ def main() -> int:
             linie = f"{cheie}={GENERATOARE[cheie]()}"
             generate.append(cheie)
         rezultat.append(linie)
-    # .env vechi (de dinainte de un secret nou, ex. SECRET_PI): secretul lipsă se adaugă la final
+    # .env vechi (de dinainte de un secret nou, ex. SECRET_PI): secretul lipsa se adauga la final
     prezente = {l.partition("=")[0].strip() for l in rezultat if "=" in l}
     for cheie, genereaza in GENERATOARE.items():
         if cheie not in prezente:
@@ -51,11 +51,11 @@ def main() -> int:
     ENV.write_text("\n".join(rezultat) + "\n", encoding="utf-8")
 
     if generate:
-        print(f"Generat în {ENV}: {', '.join(generate)}")
+        print(f"Generat in {ENV}: {', '.join(generate)}")
     else:
         print(f"{ENV} are deja toate secretele; nimic schimbat.")
-    print("Pasul următor: python scripts/creeaza_stick.py <folderul stick-ului>  (cheia fizică)")
-    print("ATENȚIE: SECRET_PI + stick-ul deschid datele. Fă și un stick de rezervă (--rezerva).")
+    print("Pasul urmator: python scripts/creeaza_stick.py <folderul stick-ului>  (cheia fizica)")
+    print("ATENTIE: SECRET_PI + stick-ul deschid datele. Fa si un stick de rezerva (--rezerva).")
     return 0
 
 

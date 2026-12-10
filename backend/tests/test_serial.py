@@ -24,7 +24,7 @@ def cititor_rapid(url: str = "socket://127.0.0.1:1", **kwargs) -> CititorSerial:
     ([1, 2], "ok", 0),
     ([1, 4], "pierdute", 2),
     ([65535, 0], "ok", 0),          # uint16 revine la 0
-    ([65534, 1], "pierdute", 2),     # 65535 și 0 lipsesc
+    ([65534, 1], "pierdute", 2),     # 65535 si 0 lipsesc
     ([5, 5], "duplicat", 0),
     ([5000, 3], "resincronizare", 0),  # Arduino resetat
 ])
@@ -42,13 +42,13 @@ def test_dupa_reset_primul_seq_e_acceptat():
     assert u.verifica(1) == ("ok", 0)
 
 
-# ---------------------------------------------------------------- procesare fără I/O
+# ---------------------------------------------------------------- procesare fara I/O
 
 def test_linie_venita_in_bucati():
     c = cititor_rapid()
     date = linie(1, camera="baie") + linie(2, camera="hol")
     mesaje = []
-    for i in range(0, len(date), 7):  # bucăți de câte 7 octeți, ca pe serial
+    for i in range(0, len(date), 7):  # bucati de cate 7 octeti, ca pe serial
         mesaje += c.proceseaza_date(date[i:i + 7])
     assert [m["camera"] for m in mesaje] == ["baie", "hol"]
     assert c.stat.primite == 2
@@ -60,7 +60,7 @@ def test_invalide_numarate_pe_tipuri():
     c.proceseaza_date(linie(1) + stricata + b"gunoi\r\n" + b"\r\n" + linie(3))
     assert c.stat.primite == 2
     assert c.stat.invalide == {"crc_invalid": 1, "fara_crc": 1}
-    assert c.stat.pierdute == 1  # seq 2 a fost aruncat -> lipsește
+    assert c.stat.pierdute == 1  # seq 2 a fost aruncat -> lipseste
 
 
 def test_fara_seq_e_invalid():
@@ -84,7 +84,8 @@ def test_linie_prea_lunga_nu_umple_memoria():
 
 def test_comanda_invalida_refuzata():
     c = cititor_rapid()
-    for gresita in ("", "BUZZER:ON\nRELEU:1:ON", "ușă"):
+    # "U\u0219A" = litera cu virgula, scrisa ca escape: o comanda cu caractere non-ASCII e refuzata
+    for gresita in ("", "BUZZER:ON\nRELEU:1:ON", "U\u0219A"):
         with pytest.raises(ValueError):
             c.trimite_comanda(gresita)
     assert c.trimite_comanda("HEARTBEAT") is False  # neconectat
@@ -108,15 +109,15 @@ def test_primeste_date_de_la_arduino_fals():
 
 
 def test_asteapta_resetarea_apoi_cere_stare():
-    """Deschiderea portului resetează Arduino: 2 s fără comenzi, apoi STARE (config + camere + sistem)."""
-    a = ArduinoInFundal(interval=10)  # citirile periodice nu vin în timpul testului
+    """Deschiderea portului reseteaza Arduino: 2 s fara comenzi, apoi STARE (config + camere + sistem)."""
+    a = ArduinoInFundal(interval=10)  # citirile periodice nu vin in timpul testului
     primite, conectari = [], []
     c = cititor_rapid(a.url, la_mesaj=primite.append, pauza_dupa_deschidere=0.3, tacere_maxima=30)
     c.la_conectare = lambda: conectari.append(1)
     c.porneste()
     try:
         assert asteapta(lambda: c._port is not None)
-        assert not c.conectat and c.trimite_comanda("BUZZER:ON") is False  # încă în cele 2 s
+        assert not c.conectat and c.trimite_comanda("BUZZER:ON") is False  # inca in cele 2 s
         assert asteapta(lambda: c.conectat and conectari == [1])
         assert asteapta(lambda: sum(m.get("tip") == "config" for m in primite) >= 2)  # la pornire + STARE
         assert primite[0]["tip"] == "pornire" and primite[0]["seq"] == 0
@@ -133,7 +134,7 @@ def test_pornire_nu_e_mesaje_pierdute():
 
 
 def test_tacere_implicita_45s():
-    assert CititorSerial("socket://x:1").tacere_maxima >= 45  # pe baterie, în modul critic, vin mesaje la 30 s
+    assert CititorSerial("socket://x:1").tacere_maxima >= 45  # pe baterie, in modul critic, vin mesaje la 30 s
 
 
 def test_comanda_primeste_ack():
@@ -186,7 +187,7 @@ def test_reconectare_dupa_scoaterea_cablului():
         a.opreste()  # „scoatem cablul”
         assert asteapta(lambda: not c.conectat)
 
-        a = ArduinoInFundal(port=port)  # „îl punem la loc”
+        a = ArduinoInFundal(port=port)  # „il punem la loc”
         primite_inainte = c.stat.primite
         assert asteapta(lambda: c.stat.conectari == 2 and c.stat.primite > primite_inainte + 5)
         assert c.stat.deconectari >= 1
@@ -196,7 +197,7 @@ def test_reconectare_dupa_scoaterea_cablului():
 
 
 def test_reconectare_cand_arduino_tace():
-    """Portul rămâne deschis, dar nu vine nimic (Arduino blocat)."""
+    """Portul ramane deschis, dar nu vine nimic (Arduino blocat)."""
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
     server.listen()

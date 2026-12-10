@@ -71,7 +71,7 @@ const NUMERE: Record<string, number> = {
 };
 
 export const faraDiacritice = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[șş]/g, 's').replace(/[țţ]/g, 't');
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[ss]/g, 's').replace(/[tt]/g, 't');
 
 export interface Dictat { text: string; ora: string | null; repetare: Repetare; data: string; pentru: string | null }
 

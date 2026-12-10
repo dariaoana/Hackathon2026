@@ -1,6 +1,6 @@
-"""Starea live a casei, în memorie: ultima citire din fiecare cameră și ultimele evenimente.
+"""Starea live a casei, in memorie: ultima citire din fiecare camera si ultimele evenimente.
 
-Scrisă din firul cititorului serial, citită din API, deci protejată cu un lacăt.
+Scrisa din firul cititorului serial, citita din API, deci protejata cu un lacat.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ class StareLive:
         self.curent: int | None = None
 
     def actualizeaza(self, mesaj: dict) -> None:
-        """Primește orice mesaj valid de la Arduino."""
+        """Primeste orice mesaj valid de la Arduino."""
         mesaj = {**mesaj, "primit_la": time.time()}
         with self._lacat:
             if "tip" not in mesaj and "camera" in mesaj:

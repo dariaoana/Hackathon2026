@@ -22,7 +22,7 @@ def asteapta_mesaj(port_serial, conditie, maxim: int = 200) -> dict:
         (m,) = citeste_mesaje(port_serial, 1)
         if conditie(m):
             return m
-    raise AssertionError("mesajul așteptat nu a venit")
+    raise AssertionError("mesajul asteptat nu a venit")
 
 
 def test_arduino_fals_prin_pyserial():
@@ -37,12 +37,12 @@ def test_arduino_fals_prin_pyserial():
         assert {m["camera"] for m in camere} <= set(CAMERE)
         assert any(m.get("tip") == "sistem" and m["mod"] == "normal" for m in mesaje)
         seq = [m["seq"] for m in mesaje]
-        assert seq == list(range(len(seq))), "seq consecutiv de la 0, fără pierderi"
+        assert seq == list(range(len(seq))), "seq consecutiv de la 0, fara pierderi"
 
         port.write(b"RELEU:1:ON\n")
         ack = asteapta_mesaj(port, lambda m: m.get("tip") == "ack")
         assert ack == {"seq": ack["seq"], "tip": "ack", "cmd": "RELEU:1:ON", "ok": 1, "sursa": "pi"}
-        port.write(b"RELEU:3:OFF*00\n")  # CRC opțional: e ignorat
+        port.write(b"RELEU:3:OFF*00\n")  # CRC optional: e ignorat
         assert asteapta_mesaj(port, lambda m: m.get("tip") == "ack")["motiv"] == "rezervat"
         port.close()
     finally:
@@ -99,7 +99,7 @@ def test_arduino_fals_corupe_si_pierde_la_cerere():
                 corupte += 1
         port.close()
         assert corupte > 0
-        assert any(b - a > 1 for a, b in zip(seq, seq[1:])), "trebuie să existe seq sărite"
+        assert any(b - a > 1 for a, b in zip(seq, seq[1:])), "trebuie sa existe seq sarite"
     finally:
         a.opreste()
 
@@ -131,10 +131,10 @@ def test_ws_demo_produce_toate_alertele():
     texte = " ".join(m["mesaj"] for m in alerte)
     assert all(set(m) == {"tip", "id", "timp", "nivel", "camera", "mesaj"} for m in alerte)
     assert len({m["id"] for m in alerte}) == len(alerte), "id-uri unice"
-    assert any(m["nivel"] == "urgenta" and m["camera"] == "baie" for m in alerte), "căderea"
+    assert any(m["nivel"] == "urgenta" and m["camera"] == "baie" for m in alerte), "caderea"
     assert any(m["nivel"] == "urgenta" and m["camera"] == "bucatarie" for m in alerte), "gazul"
-    assert "Pană de curent" in texte
-    assert "fără incidente" in texte
+    assert "Pana de curent" in texte
+    assert "fara incidente" in texte
     assert any(m["tip"] == "sonerie" for m in mesaje)
     camere_ion = [m["camera"] for m in mesaje if m["tip"] == "persoana"]
     assert camere_ion[:4] == ["hol", "living", "bucatarie", "baie"]
@@ -145,7 +145,7 @@ def test_arduino_fals_watchdog_si_cartela():
     casa = Casa("demo", seed=1)
     arduino = ArduinoFals(casa, cartela="04A1B2C3")
     assert CONFIG["rfid"] == 1 and CONFIG["watchdog_pi"] == 1 and CONFIG["sursa_pi"] == 1
-    assert arduino.mesaj_sistem()["watchdog_pi"] == 0  # slave: oprit până îl pornește Pi-ul
+    assert arduino.mesaj_sistem()["watchdog_pi"] == 0  # slave: oprit pana il porneste Pi-ul
     assert arduino.mesaj_sistem()["sursa_activa"] == 0
     assert casa.comanda("WATCHDOG:ON") == {"tip": "ack", "cmd": "WATCHDOG:ON", "ok": 1, "sursa": "pi"}
     casa.comanda("SURSA:ON")

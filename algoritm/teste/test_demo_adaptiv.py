@@ -11,7 +11,7 @@ class TestDemoAdaptiv(unittest.TestCase):
         self.assertAlmostEqual(elena[17], 15.0, delta=0.1)       # pragul din profil
         self.assertIsNone(mihai[6])
         self.assertLess(mihai[9], 9)                             # alertat mai devreme
-        self.assertIsNone(vasile[17])                            # fără alarmă falsă
+        self.assertIsNone(vasile[17])                            # fara alarma falsa
 
     def test_invata_pe_loc(self):
         linii = []

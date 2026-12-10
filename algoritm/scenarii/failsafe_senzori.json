@@ -1,5 +1,5 @@
 {
-  "nume": "Fail-safe: DHT defect -> cameră gri; valoare imposibilă de gaz -> senzor defect",
+  "nume": "Fail-safe: DHT defect -> camera gri; valoare imposibila de gaz -> senzor defect",
   "ora_start": "2026-12-10T13:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 1, "nume": "Ion", "categorii": []}],

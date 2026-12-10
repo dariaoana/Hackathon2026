@@ -1,10 +1,10 @@
-"""Rol nou pentru un cont existent (admin / locatar / vizitator). Merge și fără stick (rolul e în clar).
+"""Rol nou pentru un cont existent (admin / locatar / vizitator). Merge si fara stick (rolul e in clar).
 
     python scripts/schimba_rol.py --lista             # id, rol
     python scripts/schimba_rol.py 2 locatar           # contul #2 devine locatar
 
-Casa nu rămâne fără administrator: ultimul admin nu poate fi retrogradat.
-Tokenurile deja date țin rolul vechi până expiră (15 minute); reporniți backend-ul ca să se aplice imediat.
+Casa nu ramane fara administrator: ultimul admin nu poate fi retrogradat.
+Tokenurile deja date tin rolul vechi pana expira (15 minute); reporniti backend-ul ca sa se aplice imediat.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("id", nargs="?", type=int, help="id-ul contului")
     p.add_argument("rol", nargs="?", choices=["admin", "locatar", "vizitator"])
-    p.add_argument("--lista", action="store_true", help="arată conturile")
+    p.add_argument("--lista", action="store_true", help="arata conturile")
     a = p.parse_args()
     setari = incarca_setari()
 
@@ -37,7 +37,7 @@ def main() -> int:
             print(f"#{id_}  {rol}")
         return 0
     if a.id is None or a.rol is None:
-        p.error("dă id-ul și rolul nou (sau --lista)")
+        p.error("da id-ul si rolul nou (sau --lista)")
 
     db = BazaDate(setari.db_path, Seif(setari.cheie_publica, setari.fernet_key or None), secret_pin=setari.jwt_secret)
     try:

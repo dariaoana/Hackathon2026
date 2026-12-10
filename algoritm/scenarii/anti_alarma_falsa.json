@@ -1,5 +1,5 @@
 {
-  "nume": "Anti-alarmă falsă: un vârf izolat de temperatură/apă NU alertează; gazul alertează imediat",
+  "nume": "Anti-alarma falsa: un varf izolat de temperatura/apa NU alerteaza; gazul alerteaza imediat",
   "ora_start": "2026-12-10T13:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 1, "nume": "Ion", "categorii": []}],

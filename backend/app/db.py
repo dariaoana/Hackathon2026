@@ -1,16 +1,16 @@
-"""Baza de date SQLite (2.4), în modul WAL (2.5), cu TOATE datele personale criptate (2.11).
+"""Baza de date SQLite (2.4), in modul WAL (2.5), cu TOATE datele personale criptate (2.11).
 
-O singură conexiune, protejată de un lacăt: e scrisă din firul serialului
-și citită din rutele API. Timpii se salvează ca secunde (time.time()).
+O singura conexiune, protejata de un lacat: e scrisa din firul serialului
+si citita din rutele API. Timpii se salveaza ca secunde (time.time()).
 
-Criptarea (app/seif.py): numele, profilurile, datele medicale, fețele, citirile senzorilor,
-alertele, jurnalul de acces, penele de curent și reminderele se scriu criptate. Se pot citi
-doar cât timp stick-ul cu cheia e în Raspberry Pi. Fără stick, casa scrie mai departe
-(siguranța merge), dar citirea dă DateBlocate.
+Criptarea (app/seif.py): numele, profilurile, datele medicale, fetele, citirile senzorilor,
+alertele, jurnalul de acces, penele de curent si reminderele se scriu criptate. Se pot citi
+doar cat timp stick-ul cu cheia e in Raspberry Pi. Fara stick, casa scrie mai departe
+(siguranta merge), dar citirea da DateBlocate.
 
-Rămân în clar doar ce trebuie căutat fără cheie și nu spune nimic despre persoană:
-id-uri, timpi, rolul (pentru drepturi), hash-urile PIN-urilor și ale cartelelor (Argon2 / HMAC),
-nivelul alertei și numele camerei pentru citiri (pentru căutarea istoricului).
+Raman in clar doar ce trebuie cautat fara cheie si nu spune nimic despre persoana:
+id-uri, timpi, rolul (pentru drepturi), hash-urile PIN-urilor si ale cartelelor (Argon2 / HMAC),
+nivelul alertei si numele camerei pentru citiri (pentru cautarea istoricului).
 """
 from __future__ import annotations
 
@@ -35,15 +35,15 @@ log = logging.getLogger(__name__)
 ROLURI = ("admin", "locatar", "vizitator")
 NIVELURI = ("info", "atentie", "urgenta")
 HASH_ZERO = "0" * 64
-# Cont tehnic: ține o cartelă „de casă”. Deschide ușa, dar nu apare în lista de persoane,
-# pe planul casei și nu e luat în seamă de reguli (nu e „cineva care se mișcă prin casă”).
+# Cont tehnic: tine o cartela „de casa”. Deschide usa, dar nu apare in lista de persoane,
+# pe planul casei si nu e luat in seama de reguli (nu e „cineva care se misca prin casa”).
 CONT_TEHNIC = "cont_tehnic"
 
-# Categoriile care înseamnă dizabilitate (algoritm/profiluri.py CATEGORII). Vârstnic, copil sau bolile
-# cronice nu intră aici. Le folosesc: accesul redus în interfață și ușa deschisă cu fața.
+# Categoriile care inseamna dizabilitate (algoritm/profiluri.py CATEGORII). Varstnic, copil sau bolile
+# cronice nu intra aici. Le folosesc: accesul redus in interfata si usa deschisa cu fata.
 DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
                           "orb", "scaun_rotile", "amputat"})
-MESAJ_BLOCAT = "Detalii criptate: introdu stick-ul cu cheia în Raspberry Pi"
+MESAJ_BLOCAT = "Detalii criptate: introdu stick-ul cu cheia in Raspberry Pi"
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS locatari (
@@ -55,10 +55,10 @@ CREATE TABLE IF NOT EXISTS locatari (
     date_medicale     BLOB,                        -- CRIPTAT
     contact_urgenta   BLOB,                        -- CRIPTAT
     pin_hash          TEXT,                        -- Argon2
-    pin_amprenta      TEXT UNIQUE,                 -- HMAC, pentru căutare și unicitate
+    pin_amprenta      TEXT UNIQUE,                 -- HMAC, pentru cautare si unicitate
     creat_la          REAL NOT NULL,
-    pin_criptat       BLOB,                        -- CRIPTAT: PIN-ul, ca adminul să-l poată vedea (doar cu stick)
-    usa_fata          INTEGER NOT NULL DEFAULT 1   -- ușa se deschide la recunoașterea feței (doar cu dizabilitate)
+    pin_criptat       BLOB,                        -- CRIPTAT: PIN-ul, ca adminul sa-l poata vedea (doar cu stick)
+    usa_fata          INTEGER NOT NULL DEFAULT 1   -- usa se deschide la recunoasterea fetei (doar cu dizabilitate)
 );
 
 CREATE TABLE IF NOT EXISTS fete (
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS fete (
 CREATE TABLE IF NOT EXISTS cartele (
     id          INTEGER PRIMARY KEY,
     locatar_id  INTEGER NOT NULL REFERENCES locatari(id) ON DELETE CASCADE,
-    amprenta    TEXT NOT NULL UNIQUE,              -- HMAC al UID-ului; UID-ul nu se salvează
+    amprenta    TEXT NOT NULL UNIQUE,              -- HMAC al UID-ului; UID-ul nu se salveaza
     creata_la   REAL NOT NULL
 );
 
@@ -79,7 +79,7 @@ CREATE TABLE IF NOT EXISTS citiri (
     id       INTEGER PRIMARY KEY,
     camera   TEXT NOT NULL,
     timp     REAL NOT NULL,
-    t REAL, h REAL, gaz INTEGER, co INTEGER, aer INTEGER,          -- goale: valorile stau în `date`
+    t REAL, h REAL, gaz INTEGER, co INTEGER, aer INTEGER,          -- goale: valorile stau in `date`
     flacara INTEGER, pir INTEGER, apa INTEGER, pat INTEGER, curent INTEGER,
     date     BLOB                                   -- CRIPTAT: valorile senzorilor
 );
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS jurnal_acces (
     actiune        TEXT NOT NULL,                 -- CRIPTAT
     rezultat       TEXT NOT NULL,                 -- CRIPTAT
     hash_anterior  TEXT NOT NULL,
-    hash           TEXT NOT NULL                  -- peste textul în clar: se verifică doar cu stick-ul
+    hash           TEXT NOT NULL                  -- peste textul in clar: se verifica doar cu stick-ul
 );
 
 CREATE TABLE IF NOT EXISTS evenimente_curent (
@@ -118,37 +118,37 @@ CREATE TABLE IF NOT EXISTS evenimente_curent (
 );
 
 CREATE TABLE IF NOT EXISTS remindere (
-    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- o singură listă, a casei
-    date  BLOB NOT NULL                            -- CRIPTAT: lista de remindere a interfeței (medicamente!)
+    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- o singura lista, a casei
+    date  BLOB NOT NULL                            -- CRIPTAT: lista de remindere a interfetei (medicamente!)
 );
 
 CREATE TABLE IF NOT EXISTS model_rutina (
     id    INTEGER PRIMARY KEY CHECK (id = 1),      -- un singur model, al casei
-    date  BLOB NOT NULL                            -- CRIPTAT: rutina casei + pragurile învățate (când e cineva acasă)
+    date  BLOB NOT NULL                            -- CRIPTAT: rutina casei + pragurile invatate (cand e cineva acasa)
 );
 
 CREATE TABLE IF NOT EXISTS spotify (
     id    INTEGER PRIMARY KEY CHECK (id = 1),      -- un singur cont Spotify, al casei
-    date  BLOB NOT NULL                            -- CRIPTAT: tokenul de reîmprospătare
+    date  BLOB NOT NULL                            -- CRIPTAT: tokenul de reimprospatare
 );
 
 CREATE TABLE IF NOT EXISTS chei_date (
-    id        BLOB PRIMARY KEY,                    -- id-ul din fiecare valoare criptată
-    invelita  BLOB NOT NULL,                       -- cheia de date, criptată cu cheia publică a casei
+    id        BLOB PRIMARY KEY,                    -- id-ul din fiecare valoare criptata
+    invelita  BLOB NOT NULL,                       -- cheia de date, criptata cu cheia publica a casei
     creata_la REAL NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS meta (
     cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare" | "mod_simplu" | "acces_distanta"
-    valoare TEXT NOT NULL                          -- JSON; nimic secret în clar (vezi docs/securitate.md)
+    valoare TEXT NOT NULL                          -- JSON; nimic secret in clar (vezi docs/securitate.md)
 );
 """
 
 CAMPURI_CITIRE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa", "pat", "curent")
 CAMPURI_ISTORIC = ("t", "h", "gaz", "co", "aer")
 
-# Ce se migrează la pornire (datele scrise înainte de stick): (tabel, coloană, ce era înainte)
-#   text = în clar (text), json = text JSON, categorii = "a,b", numar = în clar, fernet = criptat Fernet
+# Ce se migreaza la pornire (datele scrise inainte de stick): (tabel, coloana, ce era inainte)
+#   text = in clar (text), json = text JSON, categorii = "a,b", numar = in clar, fernet = criptat Fernet
 DE_MIGRAT = (
     ("locatari", "nume", "text"), ("locatari", "categorii", "categorii"), ("locatari", "varsta", "numar"),
     ("locatari", "date_medicale", "fernet"), ("locatari", "contact_urgenta", "fernet"),
@@ -196,21 +196,21 @@ class BazaDate:
         self._con = sqlite3.connect(str(cale), check_same_thread=False, isolation_level=None)
         self._con.row_factory = sqlite3.Row
         with self._lacat:
-            # WAL: o oprire bruscă (pană de curent) nu corupe baza de date
+            # WAL: o oprire brusca (pana de curent) nu corupe baza de date
             self._con.execute("PRAGMA journal_mode=WAL")
             self._con.execute("PRAGMA synchronous=NORMAL")
             self._con.execute("PRAGMA foreign_keys=ON")
             self._con.execute("PRAGMA busy_timeout=5000")
-            # ștergerea suprascrie conținutul cu zerouri (datele șterse nu rămân în fișier)
+            # stergerea suprascrie continutul cu zerouri (datele sterse nu raman in fisier)
             self._con.execute("PRAGMA secure_delete=ON")
             self._con.executescript(SCHEMA)
             coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(citiri)")}
-            if "date" not in coloane:  # baze create înainte de criptarea citirilor
+            if "date" not in coloane:  # baze create inainte de criptarea citirilor
                 self._con.execute("ALTER TABLE citiri ADD COLUMN date BLOB")
             coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(locatari)")}
-            if "pin_criptat" not in coloane:  # baze create înainte ca adminul să poată vedea PIN-urile
+            if "pin_criptat" not in coloane:  # baze create inainte ca adminul sa poata vedea PIN-urile
                 self._con.execute("ALTER TABLE locatari ADD COLUMN pin_criptat BLOB")
-            if "usa_fata" not in coloane:  # baze create înainte de ușa deschisă cu fața
+            if "usa_fata" not in coloane:  # baze create inainte de usa deschisa cu fata
                 self._con.execute("ALTER TABLE locatari ADD COLUMN usa_fata INTEGER NOT NULL DEFAULT 1")
         seif.leaga_depozit(self)
         self._incarca_publica()
@@ -221,9 +221,9 @@ class BazaDate:
             self._con.close()
 
     def _exec(self, sql: str, params=()) -> "_Rezultat":
-        """Execută și citește rândurile TOT sub lacăt. Conexiunea e una singură pentru toate firele
-        (rutele sincrone rulează în fire separate): un cursor citit după eliberarea lacătului putea
-        fi golit de cererea altui fir -> „niciun rând” (ex. rolul contului -> 401 fals)."""
+        """Executa si citeste randurile TOT sub lacat. Conexiunea e una singura pentru toate firele
+        (rutele sincrone ruleaza in fire separate): un cursor citit dupa eliberarea lacatului putea
+        fi golit de cererea altui fir -> „niciun rand” (ex. rolul contului -> 401 fals)."""
         with self._lacat:
             return _Rezultat(self._con.execute(sql, params))
 
@@ -255,7 +255,7 @@ class BazaDate:
         r = self._exec("SELECT invelita FROM chei_date WHERE id = ?", (id_cheie,)).fetchone()
         return r["invelita"] if r else None
 
-    # ------------------------------------------------------------ cheia casei și recuperarea
+    # ------------------------------------------------------------ cheia casei si recuperarea
 
     def _meta(self, cheie: str):
         r = self._exec("SELECT valoare FROM meta WHERE cheie = ?", (cheie,)).fetchone()
@@ -266,10 +266,10 @@ class BazaDate:
         con.execute("INSERT INTO meta (cheie, valoare) VALUES (?, ?) "
                     "ON CONFLICT(cheie) DO UPDATE SET valoare = excluded.valoare", (cheie, json.dumps(valoare)))
 
-    # ------------------------------------------------------------ modul simplu (interfața)
+    # ------------------------------------------------------------ modul simplu (interfata)
 
     def mod_simplu(self) -> bool:
-        """Modul simplu al ecranului (persoane cu dizabilități): setat de aparținător. Nu e secret."""
+        """Modul simplu al ecranului (persoane cu dizabilitati): setat de apartinator. Nu e secret."""
         return self._meta("mod_simplu") is True
 
     def seteaza_mod_simplu(self, activ: bool) -> None:
@@ -284,8 +284,8 @@ class BazaDate:
         return self._meta("acces_distanta") is not None
 
     def cheie_distanta_noua(self) -> str:
-        """Cheia cu care adminul intră în Administrație de pe telefon / laptop. Se arată o singură dată;
-        aici rămâne doar amprenta ei (Argon2id). Una nouă o înlocuiește pe cea veche."""
+        """Cheia cu care adminul intra in Administratie de pe telefon / laptop. Se arata o singura data;
+        aici ramane doar amprenta ei (Argon2id). Una noua o inlocuieste pe cea veche."""
         cheie = genereaza_parola_recuperare()
         sare = os.urandom(16)
         valoare = {"kdf": "argon2id", **ARGON2, "sare": base64.b64encode(sare).decode(),
@@ -312,8 +312,8 @@ class BazaDate:
         return semnatura_publica(self._secret_pin, publica_b64)
 
     def _incarca_publica(self) -> None:
-        """Cheia publică actuală stă în baza de date (după o „cheie nouă” .env-ul are încă cheia veche).
-        Prima pornire: se salvează cea din .env."""
+        """Cheia publica actuala sta in baza de date (dupa o „cheie noua” .env-ul are inca cheia veche).
+        Prima pornire: se salveaza cea din .env."""
         salvata = self._meta("publica")
         if salvata is None:
             with self._tranzactie() as con:
@@ -321,7 +321,7 @@ class BazaDate:
                                                   "semnatura": self._semnatura_publica(self.seif.publica_b64)})
             return
         if not hmac.compare_digest(str(salvata.get("semnatura", "")), self._semnatura_publica(str(salvata.get("cheie", "")))):
-            raise RuntimeError("Cheia publică din baza de date a fost modificată (semnătură greșită)")
+            raise RuntimeError("Cheia publica din baza de date a fost modificata (semnatura gresita)")
         self.seif.seteaza_publica(salvata["cheie"])
 
     @property
@@ -329,10 +329,10 @@ class BazaDate:
         return self._meta("recuperare") is not None
 
     def deschide_cu_recuperare(self, parola: str) -> bytes:
-        """Cheia privată, din parola de recuperare (EroareStick dacă e greșită). Nu deblochează."""
+        """Cheia privata, din parola de recuperare (EroareStick daca e gresita). Nu deblocheaza."""
         invelire = self._meta("recuperare")
         if invelire is None:
-            raise EroareCriptare("Nu există parolă de recuperare pe acest sistem")
+            raise EroareCriptare("Nu exista parola de recuperare pe acest sistem")
         return deschide_recuperare(invelire, parola)
 
     def parola_recuperare_noua(self) -> str:
@@ -344,15 +344,15 @@ class BazaDate:
         return parola
 
     def cheie_noua(self) -> str:
-        """Stick pierdut: cheie nouă pentru toată casa. Toate cheile de date se reînvelesc cu ea,
-        deci stick-ul vechi și parola veche nu mai deschid nimic. Întoarce parola de recuperare nouă."""
-        self.seif.privata()  # DateBlocate dacă nu e deblocat (cu stick sau cu parola de recuperare)
+        """Stick pierdut: cheie noua pentru toata casa. Toate cheile de date se reinvelesc cu ea,
+        deci stick-ul vechi si parola veche nu mai deschid nimic. Intoarce parola de recuperare noua."""
+        self.seif.privata()  # DateBlocate daca nu e deblocat (cu stick sau cu parola de recuperare)
         privata_noua, publica_noua = genereaza_pereche()
         octeti_publici = base64.b64decode(publica_noua)
         parola = genereaza_parola_recuperare()
         invelire = invelire_recuperare(privata_noua, parola)
-        # lacătul bazei rămâne ținut până trece și seiful pe cheia nouă: nicio cheie de date
-        # nu poate fi salvată între timp pentru cheia veche
+        # lacatul bazei ramane tinut pana trece si seiful pe cheia noua: nicio cheie de date
+        # nu poate fi salvata intre timp pentru cheia veche
         with self._lacat:
             with self._tranzactie() as con:
                 for r in con.execute("SELECT id, invelita FROM chei_date").fetchall():
@@ -363,14 +363,14 @@ class BazaDate:
                                                   "semnatura": self._semnatura_publica(publica_noua)})
                 self._scrie_meta(con, "recuperare", invelire)
             self.seif.inlocuieste_cheia(privata_noua)
-            # învelirile vechi nu rămân în jurnalul WAL (secure_delete le-a șters din fișierul principal)
+            # invelirile vechi nu raman in jurnalul WAL (secure_delete le-a sters din fisierul principal)
             self._con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        log.warning("Cheia casei a fost schimbată")
+        log.warning("Cheia casei a fost schimbata")
         return parola
 
     def migreaza(self) -> int:
-        """Criptează ce a fost scris înainte de stick. Merge fără stick (doar cheia publică).
-        Întoarce câte valori a criptat."""
+        """Cripteaza ce a fost scris inainte de stick. Merge fara stick (doar cheia publica).
+        Intoarce cate valori a criptat."""
         n = 0
         with self._tranzactie() as con:
             for tabel, coloana, forma in DE_MIGRAT:
@@ -398,7 +398,7 @@ class BazaDate:
                             "WHERE id = ?", (self._c(valori, "citiri.date"), r["id"]))
                 n += 1
         if n:
-            log.warning("Migrare: %d valori scrise înainte de stick au fost criptate", n)
+            log.warning("Migrare: %d valori scrise inainte de stick au fost criptate", n)
         return n
 
     # ------------------------------------------------------------ locatari
@@ -445,7 +445,7 @@ class BazaDate:
         return cur.lastrowid
 
     def _locatar_public(self, r: sqlite3.Row) -> dict:
-        """Fără stick: persoana apare ca „Locatar #id”, fără profil (motorul folosește profilul general)."""
+        """Fara stick: persoana apare ca „Locatar #id”, fara profil (motorul foloseste profilul general)."""
         rezultat = {"id": r["id"], "rol": r["rol"], "are_fata": bool(r["are_fata"]),
                     "are_cartela": bool(r["are_cartela"]), "usa_fata": bool(r["usa_fata"])}
         if not self.deblocat:
@@ -456,7 +456,7 @@ class BazaDate:
                 "varsta": self._d(r["varsta"], "locatari.varsta")}
 
     def lista_locatari(self, cu_tehnice: bool = False) -> list[dict]:
-        """Fără date sensibile. Conturile tehnice (cartela de casă) nu apar, dacă nu se cer."""
+        """Fara date sensibile. Conturile tehnice (cartela de casa) nu apar, daca nu se cer."""
         randuri = self._exec(
             """SELECT l.id, l.nume, l.rol, l.categorii, l.varsta, l.usa_fata,
                       EXISTS(SELECT 1 FROM fete f WHERE f.locatar_id = l.id) AS are_fata,
@@ -482,28 +482,28 @@ class BazaDate:
         return rezultat
 
     def rol_locatar(self, locatar_id: int) -> str | None:
-        """Rolul actual (în clar, fără stick). None = locatarul nu mai există."""
+        """Rolul actual (in clar, fara stick). None = locatarul nu mai exista."""
         r = self._exec("SELECT rol FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
         return r["rol"] if r else None
 
     def primul_admin(self) -> int | None:
-        """Id-ul primului cont de admin (rolul e în clar, merge și fără stick)."""
+        """Id-ul primului cont de admin (rolul e in clar, merge si fara stick)."""
         r = self._exec("SELECT id FROM locatari WHERE rol = 'admin' ORDER BY id LIMIT 1").fetchone()
         return r["id"] if r else None
 
     def seteaza_usa_fata(self, locatar_id: int, pornit: bool) -> bool:
-        """Comutatorul adminului: ușa se deschide sau nu la recunoașterea feței. False = nu există."""
+        """Comutatorul adminului: usa se deschide sau nu la recunoasterea fetei. False = nu exista."""
         return self._exec("UPDATE locatari SET usa_fata = ? WHERE id = ?",
                           (1 if pornit else 0, locatar_id)).rowcount > 0
 
     def schimba_pin(self, locatar_id: int, pin: str) -> None:
-        """PIN nou pentru un cont (scripts/schimba_pin.py). EroareDate dacă e invalid sau folosit."""
+        """PIN nou pentru un cont (scripts/schimba_pin.py). EroareDate daca e invalid sau folosit."""
         try:
             pin = valideaza_pin(pin)
         except ValueError as e:
             raise EroareDate(str(e)) from None
         amprenta = amprenta_pin(pin, self._secret_pin)
-        criptat = self._c(pin, "locatari.pin")   # cu cheia publică: merge și fără stick
+        criptat = self._c(pin, "locatari.pin")   # cu cheia publica: merge si fara stick
         with self._tranzactie() as con:
             alt = con.execute("SELECT id FROM locatari WHERE pin_amprenta = ?", (amprenta,)).fetchone()
             if alt and alt["id"] != locatar_id:
@@ -513,8 +513,8 @@ class BazaDate:
                 raise EroareDate("Locatar inexistent")
 
     def pin_locatar(self, locatar_id: int) -> str | None:
-        """PIN-ul în clar, pentru admin (doar cu datele deblocate). None: PIN pus înainte ca sistemul
-        să-l păstreze criptat (doar hash) sau cont fără PIN; se vede după ce i se pune unul nou."""
+        """PIN-ul in clar, pentru admin (doar cu datele deblocate). None: PIN pus inainte ca sistemul
+        sa-l pastreze criptat (doar hash) sau cont fara PIN; se vede dupa ce i se pune unul nou."""
         if not self.deblocat:
             raise DateBlocate()
         r = self._exec("SELECT pin_criptat FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
@@ -532,20 +532,20 @@ class BazaDate:
         return self.locatar(r["id"])
 
     def sterge_locatar(self, locatar_id: int) -> bool:
-        """Dreptul de a fi uitat: profil, date medicale, fețe și cartele dispar;
-        alertele rămân pentru istoric, dar fără nume. Cere stick-ul (numele e criptat)."""
+        """Dreptul de a fi uitat: profil, date medicale, fete si cartele dispar;
+        alertele raman pentru istoric, dar fara nume. Cere stick-ul (numele e criptat)."""
         r = self._exec("SELECT nume FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
         if r is None:
             return False
         nume = self._d(r["nume"], "locatari.nume")
         with self._tranzactie() as con:
             for a in con.execute("SELECT id, mesaj FROM alerte WHERE locatar_id = ?", (locatar_id,)).fetchall():
-                mesaj = str(self._d(a["mesaj"], "alerte.mesaj")).replace(nume, "Locatar șters")
+                mesaj = str(self._d(a["mesaj"], "alerte.mesaj")).replace(nume, "Locatar sters")
                 con.execute("UPDATE alerte SET mesaj = ? WHERE id = ?", (self._c(mesaj, "alerte.mesaj"), a["id"]))
             con.execute("DELETE FROM locatari WHERE id = ?", (locatar_id,))  # fete, cartele: CASCADE
         return True
 
-    # ------------------------------------------------------------ fețe
+    # ------------------------------------------------------------ fete
 
     def salveaza_fata(self, locatar_id: int, embedding: list[float]) -> int:
         if not self._exec("SELECT 1 FROM locatari WHERE id = ?", (locatar_id,)).fetchone():
@@ -559,7 +559,7 @@ class BazaDate:
         return cur.lastrowid
 
     def toate_fetele(self) -> list[dict]:
-        """Fără stick: nicio față (recunoașterea facială e oprită până revine cheia)."""
+        """Fara stick: nicio fata (recunoasterea faciala e oprita pana revine cheia)."""
         if not self.deblocat:
             return []
         return [
@@ -570,11 +570,11 @@ class BazaDate:
     # ------------------------------------------------------------ cartele RFID
 
     def _amprenta_cartela(self, uid: str) -> str:
-        """UID-ul (4, 7 sau 10 octeți, în hex) nu se salvează: doar un HMAC al lui,
-        ca la PIN. Cine fură baza de date nu poate clona cartelele."""
+        """UID-ul (4, 7 sau 10 octeti, in hex) nu se salveaza: doar un HMAC al lui,
+        ca la PIN. Cine fura baza de date nu poate clona cartelele."""
         uid = str(uid).strip().upper()
         if not re.fullmatch(r"(?:[0-9A-F]{2}){4,10}", uid):
-            raise EroareDate("UID de cartelă invalid")
+            raise EroareDate("UID de cartela invalid")
         cheie = hashlib.sha256(b"amprenta-cartela|" + self._secret_pin.encode()).digest()
         return hmac.new(cheie, uid.encode(), hashlib.sha256).hexdigest()
 
@@ -588,7 +588,7 @@ class BazaDate:
                 (locatar_id, amprenta, time.time()),
             )
         except sqlite3.IntegrityError:
-            raise EroareDate("Cartela este deja înregistrată") from None
+            raise EroareDate("Cartela este deja inregistrata") from None
         return cur.lastrowid
 
     def gaseste_dupa_cartela(self, uid: str) -> dict | None:
@@ -612,8 +612,8 @@ class BazaDate:
         )
 
     def istoric(self, camera: str, de_la: float, max_puncte: int = 500) -> list[dict]:
-        """Citirile unei camere de la `de_la` încoace, mediate în cel mult max_puncte intervale.
-        Valorile sunt criptate, deci media se face aici, după decriptare (cere stick-ul)."""
+        """Citirile unei camere de la `de_la` incoace, mediate in cel mult max_puncte intervale.
+        Valorile sunt criptate, deci media se face aici, dupa decriptare (cere stick-ul)."""
         if not self.deblocat:
             raise DateBlocate()
         acum = time.time()
@@ -642,7 +642,7 @@ class BazaDate:
     # ------------------------------------------------------------ alerte
 
     def salveaza_alerta(self, alerta: dict) -> None:
-        """Primește mesajul {"tip":"alerta", ...} de la motorul de reguli (id-ul vine din motor)."""
+        """Primeste mesajul {"tip":"alerta", ...} de la motorul de reguli (id-ul vine din motor)."""
         locatar_id = alerta.get("locatar_id")
         if locatar_id is not None and not self._exec(
             "SELECT 1 FROM locatari WHERE id = ?", (locatar_id,)
@@ -695,11 +695,11 @@ class BazaDate:
     def max_id_alerta(self) -> int:
         return self._exec("SELECT COALESCE(MAX(id), 0) FROM alerte").fetchone()[0]
 
-    # ------------------------------------------------------------ jurnal de acces (lanț de hash-uri)
+    # ------------------------------------------------------------ jurnal de acces (lant de hash-uri)
 
     def adauga_jurnal(self, utilizator: str, actiune: str, rezultat: str) -> None:
-        """Fiecare intrare conține hash-ul celei anterioare: o modificare rupe lanțul (2.12).
-        Se scrie și fără stick; textul e criptat, hash-ul e peste textul în clar."""
+        """Fiecare intrare contine hash-ul celei anterioare: o modificare rupe lantul (2.12).
+        Se scrie si fara stick; textul e criptat, hash-ul e peste textul in clar."""
         with self._tranzactie() as con:
             ultim = con.execute("SELECT hash FROM jurnal_acces ORDER BY id DESC LIMIT 1").fetchone()
             anterior = ultim["hash"] if ultim else HASH_ZERO
@@ -725,10 +725,10 @@ class BazaDate:
         ).fetchall()
         return [self._intrare_jurnal(r) for r in randuri]
 
-    # ------------------------------------------------------------ remindere (interfața)
+    # ------------------------------------------------------------ remindere (interfata)
 
     def remindere(self) -> list:
-        if not self.deblocat:  # și lista goală: interfața nu trebuie să creadă că nu sunt remindere
+        if not self.deblocat:  # si lista goala: interfata nu trebuie sa creada ca nu sunt remindere
             raise DateBlocate()
         r = self._exec("SELECT date FROM remindere WHERE id = 1").fetchone()
         lista = self._d(r["date"], "remindere.date") if r else None
@@ -738,10 +738,10 @@ class BazaDate:
         self._exec("INSERT INTO remindere (id, date) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date",
                    (self._c(lista, "remindere.date"),))
 
-    # ------------------------------------------------------------ modelul învățat (algoritm)
+    # ------------------------------------------------------------ modelul invatat (algoritm)
 
     def model_rutina(self) -> dict | None:
-        """Rutina casei și pragurile învățate. None: nu există încă sau datele sunt blocate."""
+        """Rutina casei si pragurile invatate. None: nu exista inca sau datele sunt blocate."""
         if not self.deblocat:
             return None
         r = self._exec("SELECT date FROM model_rutina WHERE id = 1").fetchone()
@@ -749,7 +749,7 @@ class BazaDate:
         return model if isinstance(model, dict) else None
 
     def salveaza_model_rutina(self, model: dict) -> None:
-        """Merge și fără stick: se criptează cu cheia publică (scripts/model_rutina.py)."""
+        """Merge si fara stick: se cripteaza cu cheia publica (scripts/model_rutina.py)."""
         self._exec("INSERT INTO model_rutina (id, date) VALUES (1, ?) "
                    "ON CONFLICT(id) DO UPDATE SET date = excluded.date",
                    (self._c(model, "model_rutina.date"),))
@@ -757,7 +757,7 @@ class BazaDate:
     # ------------------------------------------------------------ Spotify (divertisment)
 
     def spotify_token(self) -> str | None:
-        """Tokenul de reîmprospătare. None: neconectat sau datele blocate."""
+        """Tokenul de reimprospatare. None: neconectat sau datele blocate."""
         if not self.deblocat:
             return None
         r = self._exec("SELECT date FROM spotify WHERE id = 1").fetchone()
@@ -772,7 +772,7 @@ class BazaDate:
         self._exec("DELETE FROM spotify WHERE id = 1")
 
     def schimba_rol(self, locatar_id: int, rol: str) -> None:
-        """scripts/schimba_rol.py. Casa nu rămâne niciodată fără administrator."""
+        """scripts/schimba_rol.py. Casa nu ramane niciodata fara administrator."""
         if rol not in ("admin", "locatar", "vizitator"):
             raise EroareDate("Rol necunoscut")
         with self._tranzactie() as con:
@@ -783,12 +783,12 @@ class BazaDate:
                 ramasi = con.execute("SELECT COUNT(*) FROM locatari WHERE rol = 'admin' AND id != ?",
                                      (locatar_id,)).fetchone()[0]
                 if ramasi == 0:
-                    raise EroareDate("E ultimul administrator: faceți întâi alt cont admin")
+                    raise EroareDate("E ultimul administrator: faceti intai alt cont admin")
             con.execute("UPDATE locatari SET rol = ? WHERE id = ?", (rol, locatar_id))
 
     def verifica_jurnal(self) -> tuple[bool, int | None]:
-        """(True, None) dacă lanțul e intact, altfel (False, id-ul primei intrări compromise).
-        O valoare criptată modificată se vede și ea: nu se mai decriptează."""
+        """(True, None) daca lantul e intact, altfel (False, id-ul primei intrari compromise).
+        O valoare criptata modificata se vede si ea: nu se mai decripteaza."""
         anterior = HASH_ZERO
         for r in self._exec("SELECT * FROM jurnal_acces ORDER BY id").fetchall():
             try:
@@ -823,7 +823,7 @@ class BazaDate:
         return self.pana(r["id"])
 
     def adauga_pana(self, inceput: float, sfarsit: float, jurnal_arduino: dict | None) -> dict | None:
-        """O pană încheiată cât timp Pi-ul era oprit (aflată din jurnalul Arduino la repornire)."""
+        """O pana incheiata cat timp Pi-ul era oprit (aflata din jurnalul Arduino la repornire)."""
         cur = self._exec(
             "INSERT INTO evenimente_curent (inceput, sfarsit, jurnal_arduino) VALUES (?, ?, ?)",
             (inceput, sfarsit, self._c(jurnal_arduino, "evenimente_curent.jurnal_arduino")),
@@ -831,7 +831,7 @@ class BazaDate:
         return self.pana(cur.lastrowid)
 
     def checkpoint(self) -> None:
-        """Scrie tot din jurnalul WAL în fișierul principal (înainte de o oprire)."""
+        """Scrie tot din jurnalul WAL in fisierul principal (inainte de o oprire)."""
         with self._lacat:
             self._con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
@@ -848,12 +848,12 @@ class BazaDate:
 # ---------------------------------------------------------------- cheia casei (pentru scripts/creeaza_stick.py)
 
 def semnatura_publica(secret: str, publica_b64: str) -> str:
-    """Cine poate scrie în fișierul bazei nu își poate pune cheia lui ca să primească datele noi."""
+    """Cine poate scrie in fisierul bazei nu isi poate pune cheia lui ca sa primeasca datele noi."""
     return hmac.new(secret.encode(), b"meta.publica|" + publica_b64.encode(), hashlib.sha256).hexdigest()
 
 
 def publica_salvata(cale: str | Path) -> str | None:
-    """Cheia publică actuală a casei, din baza de date (None dacă baza sau cheia nu există)."""
+    """Cheia publica actuala a casei, din baza de date (None daca baza sau cheia nu exista)."""
     if str(cale) == ":memory:" or not Path(cale).exists():
         return None
     con = sqlite3.connect(str(cale))
@@ -867,7 +867,7 @@ def publica_salvata(cale: str | Path) -> str | None:
 
 
 def scrie_cheia_casei(cale: str | Path, secret: str, publica_b64: str, recuperare: dict) -> None:
-    """La instalare (sau la --forteaza): cheia publică nouă și parola de recuperare în baza de date."""
+    """La instalare (sau la --forteaza): cheia publica noua si parola de recuperare in baza de date."""
     Path(cale).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(str(cale), isolation_level=None)
     try:

@@ -1,18 +1,18 @@
-"""Model de rutină gata învățat, pentru test și prezentare: N zile de viață simulate, ca motorul
-să nu aștepte 7 zile până recunoaște o abatere și să aibă deja pragurile unei persoane.
+"""Model de rutina gata invatat, pentru test si prezentare: N zile de viata simulate, ca motorul
+sa nu astepte 7 zile pana recunoaste o abatere si sa aiba deja pragurile unei persoane.
 
     python scripts/model_rutina.py --locatar 5                  # 21 de zile, programul „Elena”
-    python scripts/model_rutina.py --locatar 5 --zile 30 --arata # doar afișează, nu scrie
+    python scripts/model_rutina.py --locatar 5 --zile 30 --arata # doar afiseaza, nu scrie
 
-Ce se scrie (criptat cu cheia publică a casei, merge și fără stick):
-  - rutina casei: pentru fiecare oră, cât de des e mișcare (algoritm/rutina.py). După 7 zile de
-    observații, o oră „mereu activă” fără nicio mișcare devine alertă de rutină;
-  - pragurile învățate ale persoanei (algoritm/praguri_adaptive.py): cât stă de obicei în baie
-    (zi / noapte) și cât țin pauzele fără mișcare ziua. Pragul de alertă devine 1,5 x durata
-    obișnuită, între 0,5x și 1,5x pragul din profilul ei (categoriile).
+Ce se scrie (criptat cu cheia publica a casei, merge si fara stick):
+  - rutina casei: pentru fiecare ora, cat de des e miscare (algoritm/rutina.py). Dupa 7 zile de
+    observatii, o ora „mereu activa” fara nicio miscare devine alerta de rutina;
+  - pragurile invatate ale persoanei (algoritm/praguri_adaptive.py): cat sta de obicei in baie
+    (zi / noapte) si cat tin pauzele fara miscare ziua. Pragul de alerta devine 1,5 x durata
+    obisnuita, intre 0,5x si 1,5x pragul din profilul ei (categoriile).
 
-Modelul înlocuiește modelul casei din baza de date. Backend-ul îl încarcă la pornire (sau la
-introducerea stick-ului): reporniți-l după script. Datele sunt simulate, nu ale cuiva real.
+Modelul inlocuieste modelul casei din baza de date. Backend-ul il incarca la pornire (sau la
+introducerea stick-ului): reporniti-l dupa script. Datele sunt simulate, nu ale cuiva real.
 """
 from __future__ import annotations
 
@@ -33,8 +33,8 @@ from app.db import BazaDate  # noqa: E402
 from app.nucleu import greutate_model  # noqa: E402
 from app.seif import Seif  # noqa: E402
 
-# Ziua obișnuită a „Elenei” (81 de ani, demență ușoară, mobilitate redusă): pentru fiecare oră,
-# probabilitatea de mișcare în fiecare cameră. Ziua 7-21 e plină; noaptea doar drumul la baie.
+# Ziua obisnuita a „Elenei” (81 de ani, dementa usoara, mobilitate redusa): pentru fiecare ora,
+# probabilitatea de miscare in fiecare camera. Ziua 7-21 e plina; noaptea doar drumul la baie.
 NOAPTE = {"dormitor": 0.15, "baie": 0.1, "hol": 0.05}
 PROGRAM_ELENA: dict[int, dict[str, float]] = {
     **{h: NOAPTE for h in (0, 1, 4, 5)},
@@ -63,7 +63,7 @@ CATEGORII_ELENA = ["varstnic", "mobilitate_redusa", "dementa"]
 
 
 def simuleaza_rutina(cfg: Config, zile: int, rng: random.Random) -> dict:
-    """Rulează algoritmul real al rutinei peste `zile` zile simulate."""
+    """Ruleaza algoritmul real al rutinei peste `zile` zile simulate."""
     r = Rutina(cfg.camere, min_zile=cfg.rutina_min_zile, prag=cfg.rutina_prag)
     t = 0.0
     r.tick(t, 0)
@@ -78,8 +78,8 @@ def simuleaza_rutina(cfg: Config, zile: int, rng: random.Random) -> dict:
 
 
 def simuleaza_praguri(pid: int, zile: int, rng: random.Random) -> dict:
-    """Duratele obișnuite ale persoanei (secunde): baia ~6 min ziua, ~4 min noaptea,
-    pauze fără mișcare ziua ~20 min (citit, televizor)."""
+    """Duratele obisnuite ale persoanei (secunde): baia ~6 min ziua, ~4 min noaptea,
+    pauze fara miscare ziua ~20 min (citit, televizor)."""
     def durate(n, medie_min, abatere_min, minim_min, maxim_min):
         return [round(60 * min(maxim_min, max(minim_min, rng.gauss(medie_min, abatere_min))), 1) for _ in range(n)]
 
@@ -97,8 +97,8 @@ def minute(s: float | None) -> str:
 def descrie(pid: int, model: dict, categorii: list[str], cfg: Config) -> None:
     rutina = model["rutina"]
     active = [h for h in range(24) if rutina["p_casa"][h] >= cfg.rutina_prag]
-    print(f"Rutina casei: {min(rutina['observatii'])} zile observate; orele cu mișcare aproape sigură "
-          f"(alertă dacă trec fără nicio mișcare): {', '.join(f'{h:02d}' for h in active)}")
+    print(f"Rutina casei: {min(rutina['observatii'])} zile observate; orele cu miscare aproape sigura "
+          f"(alerta daca trec fara nicio miscare): {', '.join(f'{h:02d}' for h in active)}")
 
     profil = genereaza_profil(categorii)
     adaptiv = PraguriAdaptive(memorie=cfg.adaptiv_memorie, min_esantioane=cfg.adaptiv_min_esantioane,
@@ -108,9 +108,9 @@ def descrie(pid: int, model: dict, categorii: list[str], cfg: Config) -> None:
     print(f"Pragurile persoanei #{pid} (profil: {', '.join(categorii)}):")
     for tip, per, baza, text in (("baie", "zi", profil.inactivitate_baie_s, "baie, ziua"),
                                  ("baie", "noapte", profil.inactivitate_baie_s, "baie, noaptea"),
-                                 ("zi", "zi", profil.inactivitate_zi_s, "fără mișcare, ziua")):
+                                 ("zi", "zi", profil.inactivitate_zi_s, "fara miscare, ziua")):
         print(f"  {text:<20} de obicei {minute(adaptiv.obisnuit_s(pid, tip, per)):>7}   "
-              f"profil {minute(baza):>7} -> alertă după {minute(adaptiv.limita(pid, tip, per, baza))}")
+              f"profil {minute(baza):>7} -> alerta dupa {minute(adaptiv.limita(pid, tip, per, baza))}")
 
 
 def main() -> int:
@@ -118,13 +118,13 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--locatar", type=int, required=True, help="id-ul persoanei (scripts/schimba_pin.py --lista)")
-    p.add_argument("--zile", type=int, default=21, help="câte zile simulate (minim 7, cât cere rutina)")
-    p.add_argument("--categorii", default=",".join(CATEGORII_ELENA), help="pentru afișarea pragurilor")
+    p.add_argument("--zile", type=int, default=21, help="cate zile simulate (minim 7, cat cere rutina)")
+    p.add_argument("--categorii", default=",".join(CATEGORII_ELENA), help="pentru afisarea pragurilor")
     p.add_argument("--seed", type=int, default=2026)
-    p.add_argument("--arata", action="store_true", help="doar afișează modelul, nu-l scrie")
+    p.add_argument("--arata", action="store_true", help="doar afiseaza modelul, nu-l scrie")
     a = p.parse_args()
     if a.zile < 7:
-        p.error("--zile: minim 7 (sub atât rutina nu e folosită)")
+        p.error("--zile: minim 7 (sub atat rutina nu e folosita)")
 
     cfg = Config()
     rng = random.Random(a.seed)
@@ -137,12 +137,12 @@ def main() -> int:
     db = BazaDate(setari.db_path, Seif(setari.cheie_publica, setari.fernet_key or None), secret_pin=setari.jwt_secret)
     try:
         if not db._exec("SELECT 1 FROM locatari WHERE id = ?", (a.locatar,)).fetchone():
-            print(f"Nu există persoana #{a.locatar}.")
+            print(f"Nu exista persoana #{a.locatar}.")
             return 1
         db.salveaza_model_rutina(model)
     finally:
         db.inchide()
-    print(f"Model scris ({greutate_model(model)} observații). Reporniți backend-ul ca să-l încarce.")
+    print(f"Model scris ({greutate_model(model)} observatii). Reporniti backend-ul ca sa-l incarce.")
     return 0
 
 

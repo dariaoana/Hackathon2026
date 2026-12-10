@@ -1,5 +1,5 @@
 {
-  "nume": "Imobilizat: nu e în pat la 02:00 -> URGENȚĂ (posibilă cădere)",
+  "nume": "Imobilizat: nu e in pat la 02:00 -> URGENTA (posibila cadere)",
   "ora_start": "2026-12-10T02:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 2, "nume": "Maria", "categorii": ["imobilizat"], "camera": "dormitor"}],

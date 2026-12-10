@@ -1,23 +1,23 @@
-# algoritm/: Ștefan
+# algoritm/: Stefan
 
-Profilurile de risc, regulile de alertă și tracking-ul persoanelor. Persoana 3 ajută și la backend după ora 14.
+Profilurile de risc, regulile de alerta si tracking-ul persoanelor. Persoana 3 ajuta si la backend dupa ora 14.
 
-## Contractul tău: `algoritm/README.md` + `docs/integrare.md`, partea 1
+## Contractul tau: `algoritm/README.md` + `docs/integrare.md`, partea 1
 
-Motorul e o **bibliotecă Python** pe care backend-ul o importă (`MotorReguli(Config(), locatari=..., id_start=...)`), **nu** un program separat.
-Backend-ul apelează `analizeaza` (camere + `tip: "sistem"`), `tick` (o dată pe secundă), `actualizeaza_persoana`, `eveniment_usa`, `confirma`, `cere_ajutor`, `seteaza_locatari`, `sterge_locatar`, `alerte_active`, `stare_camere`, `pozitii`, și tratează mesajele întoarse după `tip` (`comanda`, `alerta`, `alerta_rezolvata`, `alerta_confirmata`, `stare_camera`, `escaladare`).
-Dacă schimbi una din aceste semnături sau un câmp din mesaje, anunț-o pe Daria: backend-ul trebuie adaptat.
+Motorul e o **biblioteca Python** pe care backend-ul o importa (`MotorReguli(Config(), locatari=..., id_start=...)`), **nu** un program separat.
+Backend-ul apeleaza `analizeaza` (camere + `tip: "sistem"`), `tick` (o data pe secunda), `actualizeaza_persoana`, `eveniment_usa`, `confirma`, `cere_ajutor`, `seteaza_locatari`, `sterge_locatar`, `alerte_active`, `stare_camere`, `pozitii`, si trateaza mesajele intoarse dupa `tip` (`comanda`, `alerta`, `alerta_rezolvata`, `alerta_confirmata`, `stare_camera`, `escaladare`).
+Daca schimbi una din aceste semnaturi sau un camp din mesaje, anunt-o pe Daria: backend-ul trebuie adaptat.
 
 ## Reguli stricte (din contract)
 
-- **Doar biblioteca standard Python.** Pentru un pachet extern, cere-i Dariei să-l adauge în `backend/requirements.txt`.
-- **Fără I/O**: fără fișiere, rețea, `print`, `time.sleep`. (`threading.RLock` și `logging` sunt acceptate.) Timpul poate veni ca parametrul `acum`.
-- **Sub 10 ms pe apel** (rulează pe Raspberry Pi).
-- O singură alertă pe „episod”, fără repetări la fiecare mesaj.
-- Motorul **nu primește** date medicale, PIN-uri sau fețe, intenționat (minimizarea datelor). Nu le cere.
+- **Doar biblioteca standard Python.** Pentru un pachet extern, cere-i Dariei sa-l adauge in `backend/requirements.txt`.
+- **Fara I/O**: fara fisiere, retea, `print`, `time.sleep`. (`threading.RLock` si `logging` sunt acceptate.) Timpul poate veni ca parametrul `acum`.
+- **Sub 10 ms pe apel** (ruleaza pe Raspberry Pi).
+- O singura alerta pe „episod”, fara repetari la fiecare mesaj.
+- Motorul **nu primeste** date medicale, PIN-uri sau fete, intentionat (minimizarea datelor). Nu le cere.
 
 ## Cum lucrezi acum
 
-- Teste în `algoritm/tests/` cu `pytest`. Timpul fiind parametru, poți testa „nicio mișcare 30 s” instant.
-- Date realiste: `from simulator.casa import Casa; Casa("cadere").citire("baie")` (rulează din `backend/`).
+- Teste in `algoritm/tests/` cu `pytest`. Timpul fiind parametru, poti testa „nicio miscare 30 s” instant.
+- Date realiste: `from simulator.casa import Casa; Casa("cadere").citire("baie")` (ruleaza din `backend/`).
 - Scenarii disponibile: `demo`, `normal`, `gaz`, `cadere`, `pana_curent`.

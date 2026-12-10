@@ -1,5 +1,5 @@
 {
-  "nume": "Pană de curent + baterie critică; în standby nu apare fals „offline” la citiri rare",
+  "nume": "Pana de curent + baterie critica; in standby nu apare fals „offline” la citiri rare",
   "ora_start": "2026-12-10T13:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 1, "nume": "Ion", "categorii": ["varstnic"]}],

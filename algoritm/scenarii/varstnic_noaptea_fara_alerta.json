@@ -1,5 +1,5 @@
 {
-  "nume": "Vârstnic: noaptea doarme, inactivitatea NU e alertă",
+  "nume": "Varstnic: noaptea doarme, inactivitatea NU e alerta",
   "ora_start": "2026-12-10T00:30:00",
   "config": {"mod_demo": false},
   "pas_tick": 5,

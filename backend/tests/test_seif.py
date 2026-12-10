@@ -1,4 +1,4 @@
-"""Cheia fizică: criptarea tuturor datelor, stick-ul, migrarea datelor vechi."""
+"""Cheia fizica: criptarea tuturor datelor, stick-ul, migrarea datelor vechi."""
 import json
 import sqlite3
 
@@ -24,7 +24,7 @@ def umple(db: BazaDate) -> int:
     db.salveaza_fata(lid, [0.125, -0.5])
     db.salveaza_citire({"camera": "bucatarie", "t": 21.5, "gaz": 812})
     db.salveaza_alerta({"id": 1, "nivel": "urgenta", "regula": "gaz", "camera": "bucatarie",
-                        "locatar_id": lid, "mesaj": "Gaz detectat în bucătărie, Ion e acasă"})
+                        "locatar_id": lid, "mesaj": "Gaz detectat in bucatarie, Ion e acasa"})
     db.adauga_jurnal("Ion (#1)", "LOGIN PIN", "permis")
     db.salveaza_remindere([{"text": "enalapril", "ora": "08:00"}])
     return lid
@@ -35,7 +35,7 @@ def cale(tmp_path):
     return tmp_path / "casa.db"
 
 
-# ---------------------------------------------------------------- pe disc nu e nimic în clar
+# ---------------------------------------------------------------- pe disc nu e nimic in clar
 
 def test_nicio_data_personala_in_clar_pe_disc(cale):
     db = BazaDate(cale, chei.seif(), secret_pin="s")
@@ -62,21 +62,21 @@ def test_valorile_se_citesc_inapoi_cu_stick(cale):
     assert db.verifica_jurnal() == (True, None)
 
 
-# ---------------------------------------------------------------- fără stick
+# ---------------------------------------------------------------- fara stick
 
 def test_fara_stick_casa_scrie_dar_nu_citeste(cale):
     db = BazaDate(cale, chei.seif(deblocat=False), secret_pin="s")
-    lid = umple(db)                                       # siguranța merge: totul se scrie
+    lid = umple(db)                                       # siguranta merge: totul se scrie
     assert db.lista_locatari()[0]["nume"] == f"Locatar #{lid}"
     assert db.lista_locatari()[0]["categorii"] == [] and db.lista_locatari()[0]["date_blocate"]
     assert db.lista_alerte()[0]["mesaj"] == MESAJ_BLOCAT
     assert db.gaseste_dupa_pin("123456")["id"] == lid       # PIN-ul merge (butoanele merg)
-    assert db.toate_fetele() == []                        # recunoașterea facială e oprită
+    assert db.toate_fetele() == []                        # recunoasterea faciala e oprita
     for citire in (lambda: db.locatar(lid, cu_date_sensibile=True), db.jurnal, db.remindere,
                    lambda: db.istoric("bucatarie", 0), db.verifica_jurnal):
         with pytest.raises(DateBlocate):
             citire()
-    # stick-ul revine: tot ce s-a scris între timp se citește
+    # stick-ul revine: tot ce s-a scris intre timp se citeste
     db.seif.deblocheaza(chei.PRIVATA)
     assert db.locatar(lid, cu_date_sensibile=True)["date_medicale"]["afectiuni"] == ["diabet"]
     assert db.verifica_jurnal() == (True, None)
@@ -89,9 +89,9 @@ def test_stick_scos_sterge_cheile_din_memorie(cale):
     db.seif.blocheaza()
     with pytest.raises(DateBlocate):
         db.remindere()
-    db.salveaza_remindere([{"text": "scris fără stick"}])   # cheie de date nouă
+    db.salveaza_remindere([{"text": "scris fara stick"}])   # cheie de date noua
     db.seif.deblocheaza(chei.PRIVATA)
-    assert db.remindere() == [{"text": "scris fără stick"}]
+    assert db.remindere() == [{"text": "scris fara stick"}]
     assert sqlite3.connect(cale).execute("SELECT COUNT(*) FROM chei_date").fetchone()[0] == 2
 
 
@@ -117,7 +117,7 @@ def test_jurnal_modificat_se_vede(cale):
     db.adauga_jurnal("Ion", "USA:DESCHIDE", "refuzat (rol vizitator)")
     db.adauga_jurnal("Ion", "LOGIN PIN", "permis")
     con = sqlite3.connect(cale)
-    # „refuzat” devine „permis”: valoarea criptată e copiată din altă intrare, nu falsificată
+    # „refuzat” devine „permis”: valoarea criptata e copiata din alta intrare, nu falsificata
     alt = con.execute("SELECT rezultat FROM jurnal_acces WHERE id = 2").fetchone()[0]
     con.execute("UPDATE jurnal_acces SET rezultat = ? WHERE id = 1", (alt,))
     con.commit()
@@ -147,7 +147,7 @@ def test_datele_vechi_se_cripteaza_la_pornire(cale):
     con.commit()
     con.close()
 
-    db = BazaDate(cale, Seif(chei.PUBLICA, fernet_key), secret_pin="s")   # fără stick: doar cheia publică
+    db = BazaDate(cale, Seif(chei.PUBLICA, fernet_key), secret_pin="s")   # fara stick: doar cheia publica
     db.adauga_jurnal("Ion", "LOGIN", "permis")
     db.checkpoint()
     for secret in (b"Ion", b"varstnic", b"diabet", b"812"):
@@ -159,10 +159,10 @@ def test_datele_vechi_se_cripteaza_la_pornire(cale):
     assert ion["nume"] == "Ion" and ion["categorii"] == ["varstnic", "astm"]
     assert ion["date_medicale"] == {"afectiuni": ["diabet"]}
     assert db.istoric("bucatarie", 0)[0]["gaz"] == 812
-    assert db.migreaza() == 0                              # a doua oară: nimic de făcut
+    assert db.migreaza() == 0                              # a doua oara: nimic de facut
 
 
-# ---------------------------------------------------------------- fișierul de pe stick
+# ---------------------------------------------------------------- fisierul de pe stick
 
 def test_fisierul_de_pe_stick_cere_secretul_pi_si_seria(tmp_path):
     secret = genereaza_secret_pi()
@@ -171,7 +171,7 @@ def test_fisierul_de_pe_stick_cere_secretul_pi_si_seria(tmp_path):
     assert citeste_fisier_stick(fisier, secret, "SERIE123") == chei.PRIVATA
     assert chei.PRIVATA.hex() not in fisier.read_text()
     with pytest.raises(EroareStick):
-        citeste_fisier_stick(fisier, secret, "ALT-STICK")              # fișier copiat pe alt stick
+        citeste_fisier_stick(fisier, secret, "ALT-STICK")              # fisier copiat pe alt stick
     with pytest.raises(EroareStick):
         citeste_fisier_stick(fisier, genereaza_secret_pi(), "SERIE123")  # stick dus la alt Pi
     with pytest.raises(EroareStick):
@@ -200,4 +200,4 @@ def test_paza_stick_introdus_scos_gresit(tmp_path):
     (stick / NUME_FISIER_STICK).write_text(continut_fisier_stick(alta, secret, "S1"), encoding="utf-8")
     gresit = paza.verifica()
     assert gresit.eveniment == "gresit" and "altei case" in gresit.motiv and not seif.deblocat
-    assert paza.verifica() is None                     # același fișier nu e reîncercat la fiecare pas
+    assert paza.verifica() is None                     # acelasi fisier nu e reincercat la fiecare pas

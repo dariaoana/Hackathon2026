@@ -1,7 +1,7 @@
 """Testele API-ului: securitate, roluri, fluxurile din demo, WebSocket.
 
-Arduino e înlocuit de un cititor fals care răspunde cu ack-uri ca firmware-ul real,
-iar viziunea de un client fals. Mesajele „de la Arduino” sunt injectate în nucleu.
+Arduino e inlocuit de un cititor fals care raspunde cu ack-uri ca firmware-ul real,
+iar viziunea de un client fals. Mesajele „de la Arduino” sunt injectate in nucleu.
 """
 import dataclasses
 import logging
@@ -21,12 +21,12 @@ from tests import chei
 from tests.ajutoare import asteapta
 
 LOCAL = ("127.0.0.1", 50000)
-TELEFON = ("100.64.0.7", 50000)  # adresă Tailscale
+TELEFON = ("100.64.0.7", 50000)  # adresa Tailscale
 INTERN = {"X-Cheie-Interna": "intern-test"}
 
 
 class CititorFals:
-    """Notează comenzile și răspunde ca Arduino: ack cu sursa "pi"."""
+    """Noteaza comenzile si raspunde ca Arduino: ack cu sursa "pi"."""
 
     def __init__(self):
         self.conectat = True
@@ -35,7 +35,7 @@ class CititorFals:
         self.la_conectare = None
         self.stat = Statistici()
         self.raspunde = True
-        self.refuzuri: dict[str, str] = {}  # comandă -> motiv
+        self.refuzuri: dict[str, str] = {}  # comanda -> motiv
 
     def porneste(self): pass
     def opreste(self): pass
@@ -75,9 +75,9 @@ class ViziuneFalsa:
 
 class Mediu:
     def __init__(self, deblocat: bool = True, **setari):
-        # setările de demo din .env-ul Pi-ului (camere simulate / mutate) nu intră în teste
+        # setarile de demo din .env-ul Pi-ului (camere simulate / mutate) nu intra in teste
         self.setari = dataclasses.replace(incarca_setari(), **{"camere_simulate": (), "muta_camere": {}, **setari})
-        # deblocat = stick-ul cu cheia e în Pi
+        # deblocat = stick-ul cu cheia e in Pi
         self.db = BazaDate(":memory:", chei.seif(deblocat), secret_pin="test")
         self.ion = self.db.adauga_locatar("Ion", "locatar", pin="111111", categorii=["varstnic"], varsta=78,
                                           date_medicale={"afectiuni": ["diabet"]})
@@ -136,16 +136,16 @@ def asteapta_ws(ws, conditie, maxim=300):
         x = ws.receive_json()
         if conditie(x):
             return x
-    raise AssertionError("mesajul WebSocket așteptat nu a venit")
+    raise AssertionError("mesajul WebSocket asteptat nu a venit")
 
 
-# ---------------------------------------------------------------- public și antete
+# ---------------------------------------------------------------- public si antete
 
 def test_public(c):
     assert c.get("/health").json()["status"] == "ok"
     camere = c.get("/camere").json()
     assert [x["id"] for x in camere] == ["hol", "living", "bucatarie", "baie", "dormitor"]
-    assert "Ion" not in str(camere)  # rută publică: fără nume
+    assert "Ion" not in str(camere)  # ruta publica: fara nume
 
 
 def test_antete_de_securitate_si_fara_cors(c):
@@ -204,7 +204,7 @@ def test_blocat_chiar_cu_pin_corect(m):
 def test_login_cu_fata_cere_vivacitate(m, c):
     m.viziune.verificare = {"id": m.ion, "nume": "Ion", "incredere": 0.7, "viu": True}
     assert c.post("/auth/fata").json()["utilizator"]["nume"] == "Ion"
-    m.viziune.verificare = {"id": m.ion, "nume": "Ion", "incredere": 0.7, "viu": False}  # o poză
+    m.viziune.verificare = {"id": m.ion, "nume": "Ion", "incredere": 0.7, "viu": False}  # o poza
     assert c.post("/auth/fata").status_code == 401
     m.viziune.verificare = {"id": None, "incredere": 0.2, "viu": False}
     assert c.post("/auth/fata").status_code == 401
@@ -244,7 +244,7 @@ def test_roluri(m, c):
         ("GET", "/jurnal-acces"): (401, 403, 403, 403, 200),
         ("GET", "/diagnostic/serial"): (401, 403, 403, 403, 200),
         ("GET", "/clipuri"): (401, 403, 403, 200, 200),
-        ("GET", "/video/usa"): (401, 503, 403, 503, 503),  # 503: viziunea nu rulează în teste
+        ("GET", "/video/usa"): (401, 503, 403, 503, 503),  # 503: viziunea nu ruleaza in teste
     }
     for (metoda, cale), coduri in asteptat.items():
         obtinut = tuple(c.request(metoda, cale, headers=h).status_code for h in (fara, afisaj, viz, ion, admin))
@@ -262,18 +262,18 @@ def test_locatarul_cu_dizabilitati_nu_vede_jurnalul_si_persoanele(m, c):
     george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["scaun_rotile", "deficiente_auz"])
     r = c.post("/api/auth/pin", json={"pin": "444444"}).json()
     assert r["acces_redus"] is True
-    assert c.post("/api/auth/pin", json={"pin": "111111"}).json()["acces_redus"] is False   # vârstnic: acces normal
+    assert c.post("/api/auth/pin", json={"pin": "111111"}).json()["acces_redus"] is False   # varstnic: acces normal
     assert c.post("/api/auth/pin", json={"pin": "222222"}).json()["acces_redus"] is False
 
     george_h = {"Authorization": f"Bearer {r['token']}"}
     assert c.get("/jurnal", headers=george_h).status_code == 403
-    assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 200      # locatarul obișnuit vede jurnalul
+    assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 200      # locatarul obisnuit vede jurnalul
     lista = c.get("/locatari", headers=george_h).json()
     altii = [l for l in lista if l["id"] != george]
     assert all(set(l) == {"id", "nume", "rol", "camera"} for l in altii)        # doar planul casei
     assert next(l for l in lista if l["id"] == george)["categorii"] == ["scaun_rotile", "deficiente_auz"]
 
-    # datele blocate: categoriile nu se pot citi, deci accesul rămâne redus
+    # datele blocate: categoriile nu se pot citi, deci accesul ramane redus
     m.db.seif.blocheaza()
     assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 403
 
@@ -288,7 +288,7 @@ def test_refuzurile_ajung_in_jurnal_cu_lant_valid(m, c):
     assert any(u.startswith("Ion") and "refuzat" in r for u, r in rezultate)
 
 
-# ---------------------------------------------------------------- locatari și fețe
+# ---------------------------------------------------------------- locatari si fete
 
 def test_adauga_si_sterge_locatar(m, c):
     admin = m.antet(c, "222222")
@@ -314,7 +314,7 @@ def test_inrolare_fata(m, c):
     assert r.status_code == 201 and r.json()["poze_folosite"] == 8
     assert m.db.toate_fetele()[0]["locatar_id"] == m.ion
     assert m.viziune.fete == [{"locatar_id": m.ion, "embedding": [0.5] * 128, "nume": "Ion", "id": m.ion}]
-    m.viziune.inrolare = {"_eroare": 422, "detail": "nicio față"}
+    m.viziune.inrolare = {"_eroare": 422, "detail": "nicio fata"}
     assert c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": True}).status_code == 422
     m.viziune.inrolare = None
     assert c.post(f"/locatari/{m.ion}/fata", headers=admin, json={"consimtamant": True}).status_code == 503
@@ -328,7 +328,7 @@ def test_embedding_base64_dus_intors():
         text_in_embedding(embedding_in_text([0.1] * 10))
 
 
-# ---------------------------------------------------------------- intrări răuvoitoare
+# ---------------------------------------------------------------- intrari rauvoitoare
 
 def test_injectii_dau_4xx_fara_detalii(m, c):
     afisaj = {"Authorization": f"Bearer {token_afisaj(c)}"}
@@ -383,7 +383,7 @@ def test_comenzi_cu_ack(m, c):
     r = c.post("/comenzi/releu", headers=ion, json={"releu": 1, "stare": "OFF"})
     assert r.status_code == 409 and "alarma_locala_activa" in r.json()["detail"]
 
-    m.cititor.raspunde = False  # ack pierdut: se retrimite o dată, apoi 504
+    m.cititor.raspunde = False  # ack pierdut: se retrimite o data, apoi 504
     m.nucleu.timeout_ack = 0.05
     assert c.post("/comenzi/releu", headers=ion, json={"releu": 4, "stare": "ON"}).status_code == 504
     assert m.cititor.comenzi.count("RELEU:4:ON") == 2
@@ -415,7 +415,7 @@ def test_pana_de_curent_raport_din_jurnalul_eeprom(m, c):
                      {"tip": "log_sfarsit", "total": 2, "acum_min": 16, "ultima_pauza_min": 3,
                       "incidente_pauza": 0, "pauza_incompleta": 0, "pauza_in_curs": 0})
         raport = asteapta_ws(ws, lambda x: x["tip"] == "raport_curent")
-    assert raport["mesaj"] == "În timpul pauzei de curent: 3 minute, fără incidente."
+    assert raport["mesaj"] == "In timpul pauzei de curent: 3 minute, fara incidente."
     assert len(raport["intrari"]) == 2
     assert asteapta(lambda: "LOG:STERGE" in m.cititor.comenzi)
 
@@ -448,7 +448,7 @@ def test_curentul_revenit_anuleaza_oprirea(tmp_path):
 
 
 def test_oprire_cand_bateria_scade_sub_prag(tmp_path):
-    """Pe baterie, Pi-ul merge (ecranul de standby) până sub OPRIRE_BATERIE_PCT; Arduino taie la 50%."""
+    """Pe baterie, Pi-ul merge (ecranul de standby) pana sub OPRIRE_BATERIE_PCT; Arduino taie la 50%."""
     fisier = tmp_path / "oprit.txt"
     m = Mediu(oprire_la_pana=True, oprire_dupa_s=100, oprire_baterie_pct=55,
               oprire_comanda=f'echo oprit > "{fisier}"')
@@ -462,7 +462,7 @@ def test_oprire_cand_bateria_scade_sub_prag(tmp_path):
 
 
 def test_bateria_masurata_peste_prag_nu_opreste_dupa_timp(tmp_path):
-    """Timpul (OPRIRE_DUPA_S) contează doar când bateria nu se poate măsura."""
+    """Timpul (OPRIRE_DUPA_S) conteaza doar cand bateria nu se poate masura."""
     fisier = tmp_path / "oprit.txt"
     m = Mediu(oprire_la_pana=True, oprire_dupa_s=0.2, oprire_baterie_pct=55,
               oprire_comanda=f'echo oprit > "{fisier}"')
@@ -497,13 +497,13 @@ def test_identificare_persoana_cu_dizabilitati_deschide_usa(m, c):
                     "camera": "hol", "avatar": f"/avatar/{george}"})
         assert asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == george)["camera"] == "hol"
     assert "USA:DESCHIDE" in m.cititor.comenzi
-    assert any("recunoaștere" in i["actiune"] and i["rezultat"] == "permis" for i in m.db.jurnal())
+    assert any("recunoastere" in i["actiune"] and i["rezultat"] == "permis" for i in m.db.jurnal())
 
 
 @pytest.mark.parametrize("cine,viu,motiv", [
-    ("ion", True, "doar persoanelor cu dizabilități"),     # vârstnic, fără dizabilitate: cartela sau PIN-ul
-    ("maria", True, "doar persoanelor cu dizabilități"),   # nici adminul
-    ("george", False, "fără vivacitate"),                   # o poză nu trece
+    ("ion", True, "doar persoanelor cu dizabilitati"),     # varstnic, fara dizabilitate: cartela sau PIN-ul
+    ("maria", True, "doar persoanelor cu dizabilitati"),   # nici adminul
+    ("george", False, "fara vivacitate"),                   # o poza nu trece
     ("vizitator", True, "rol vizitator"),
 ])
 def test_identificare_fara_drept_nu_deschide(m, c, cine, viu, motiv):
@@ -532,7 +532,7 @@ def test_adminul_opreste_usa_cu_fata(m, c):
 
 
 def test_fara_stick_fata_nu_deschide_usa():
-    """Categoriile sunt criptate: fără stick nu se știe cine are dizabilități, deci ușa rămâne închisă."""
+    """Categoriile sunt criptate: fara stick nu se stie cine are dizabilitati, deci usa ramane inchisa."""
     from app.nucleu import Nucleu
     blocat = {"id": 4, "rol": "locatar", "date_blocate": True, "categorii": [], "usa_fata": True}
     assert Nucleu.refuz_usa_fata(blocat, True).startswith("date blocate")
@@ -542,15 +542,15 @@ def test_fara_stick_fata_nu_deschide_usa():
 def test_necunoscut_la_usa(m, c):
     viziune(c, {"tip": "necunoscut", "camera": "hol", "incredere": 0.21, "la_sonerie": True})
     assert "USA:DESCHIDE" not in m.cititor.comenzi
-    assert m.db.jurnal()[0]["rezultat"] == "ușa rămâne închisă"
+    assert m.db.jurnal()[0]["rezultat"] == "usa ramane inchisa"
 
 
 def test_viziunea_poate_cere_doar_lumina(m, c):
-    viziune(c, {"tip": "cerere_comanda", "cmd": "LUMINA:INTRARE:ON", "motiv": "întuneric"})
-    viziune(c, {"tip": "cerere_comanda", "cmd": "USA:DESCHIDE", "motiv": "încercare"})
+    viziune(c, {"tip": "cerere_comanda", "cmd": "LUMINA:INTRARE:ON", "motiv": "intuneric"})
+    viziune(c, {"tip": "cerere_comanda", "cmd": "USA:DESCHIDE", "motiv": "incercare"})
     assert asteapta(lambda: "LUMINA:INTRARE:ON" in m.cititor.comenzi)
     assert "USA:DESCHIDE" not in m.cititor.comenzi
-    assert m.db.jurnal()[0]["rezultat"] == "refuzat (comandă nepermisă)"
+    assert m.db.jurnal()[0]["rezultat"] == "refuzat (comanda nepermisa)"
 
 
 def test_tracking_de_la_viziune(m, c):
@@ -567,15 +567,15 @@ def rfid(uid):
 def test_cartela_locatarului_deschide_usa(m, c):
     m.db.adauga_cartela(m.ion, "04A1B2C3")
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
-        # prin coada de mesaje, ca de la placa reală: ack-ul ușii vine tot pe acolo
+        # prin coada de mesaje, ca de la placa reala: ack-ul usii vine tot pe acolo
         m.nucleu.primeste_din_fir(rfid("04A1B2C3"))
         x = asteapta_ws(ws, lambda x: x["tip"] == "cartela")
     assert x == {"tip": "cartela", "rezultat": "permis", "id": m.ion, "nume": "Ion"}
     assert "USA:DESCHIDE" in m.cititor.comenzi
     assert m.nucleu.motor.pozitii()[m.ion] == "hol"
     intrare = m.db.jurnal()[0]
-    assert intrare["actiune"] == "USA:DESCHIDE (cartelă)" and intrare["rezultat"] == "permis"
-    assert "04A1B2C3" not in str(m.db.jurnal())  # UID-ul nu ajunge în jurnal
+    assert intrare["actiune"] == "USA:DESCHIDE (cartela)" and intrare["rezultat"] == "permis"
+    assert "04A1B2C3" not in str(m.db.jurnal())  # UID-ul nu ajunge in jurnal
 
 
 def test_cartela_necunoscuta_sau_de_vizitator_nu_deschide(m, c):
@@ -584,14 +584,14 @@ def test_cartela_necunoscuta_sau_de_vizitator_nu_deschide(m, c):
     assert asteapta(lambda: len(m.db.jurnal()) >= 3)
     assert "USA:DESCHIDE" not in m.cititor.comenzi
     rezultate = [i["rezultat"] for i in m.db.jurnal()]
-    assert rezultate.count("refuzat (cartelă necunoscută)") == 2 and "refuzat (rol vizitator)" in rezultate
+    assert rezultate.count("refuzat (cartela necunoscuta)") == 2 and "refuzat (rol vizitator)" in rezultate
 
 
 def test_cititorul_se_blocheaza_dupa_5_cartele_gresite(m, c):
     m.db.adauga_cartela(m.ion, "04A1B2C3")
     m.injecteaza(c, *[rfid(f"0000000{i}") for i in range(5)], rfid("04A1B2C3"))
     assert asteapta(lambda: any("blocat" in i["rezultat"] for i in m.db.jurnal()))
-    assert "USA:DESCHIDE" not in m.cititor.comenzi  # chiar și cartela bună e refuzată cât e blocat
+    assert "USA:DESCHIDE" not in m.cititor.comenzi  # chiar si cartela buna e refuzata cat e blocat
     actiuni = [i["actiune"] for i in m.db.jurnal()]
     assert "BLOCARE CITITOR" in actiuni
     m.nucleu._cartele_blocate_pana = 0
@@ -616,7 +616,7 @@ def test_inrolare_cartela(m, c):
     threading.Thread(target=apropie_cartela).start()
     assert c.post(f"/locatari/{m.ion}/cartela", headers=admin).status_code == 201
     time.sleep(0.2)
-    assert "USA:DESCHIDE" not in m.cititor.comenzi  # la înrolare ușa nu se deschide
+    assert "USA:DESCHIDE" not in m.cititor.comenzi  # la inrolare usa nu se deschide
     assert m.db.gaseste_dupa_cartela("04A1B2C3")["id"] == m.ion
 
     assert c.delete(f"/locatari/{m.ion}/cartele", headers=admin).status_code == 204
@@ -677,7 +677,7 @@ def test_ordinele_vin_din_env_si_doar_daca_placa_are_functia():
 
 
 def test_camerele_simulate_completeaza_placa_reala(monkeypatch):
-    """Doar bucătăria (și PIR-ul din hol) sunt reale; restul camerelor vin din simulator."""
+    """Doar bucataria (si PIR-ul din hol) sunt reale; restul camerelor vin din simulator."""
     monkeypatch.setattr("app.nucleu.SIMULARE_PAS_S", 0.05)
     m = Mediu(camere_simulate=("hol", "living"))
     with m.client() as c:
@@ -686,13 +686,13 @@ def test_camerele_simulate_completeaza_placa_reala(monkeypatch):
         assert asteapta(lambda: "t" in m.nucleu.ultimele.get("living", {}) and "t" in m.nucleu.ultimele["hol"])
         hol = m.nucleu.ultimele["hol"]
         assert hol["pir"] == 1                      # PIR-ul real nu e suprascris de simulator
-        assert "bucatarie" not in m.nucleu.ultimele  # bucătăria nu e simulată
-        # viziunea primește doar mesajele plăcii, nu pe cele simulate
+        assert "bucatarie" not in m.nucleu.ultimele  # bucataria nu e simulata
+        # viziunea primeste doar mesajele placii, nu pe cele simulate
         assert all(x.get("camera") != "living" for x in m.viziune.mesaje_arduino)
 
 
 def test_muta_camere_senzorii_placii_in_living_usa_ramane_in_hol(monkeypatch):
-    """MUTA_CAMERE: ce raportează placa din bucătărie și hol apare în living; ușa rămâne în hol."""
+    """MUTA_CAMERE: ce raporteaza placa din bucatarie si hol apare in living; usa ramane in hol."""
     monkeypatch.setattr("app.nucleu.SIMULARE_PAS_S", 0.05)
     m = Mediu(camere_simulate=("hol", "bucatarie", "baie", "dormitor"),
               muta_camere={"bucatarie": "living", "hol": "living"})
@@ -703,10 +703,10 @@ def test_muta_camere_senzorii_placii_in_living_usa_ramane_in_hol(monkeypatch):
         assert asteapta(lambda: m.nucleu.ultimele.get("living", {}).get("pir") == 1
                         and "t" in m.nucleu.ultimele.get("bucatarie", {}))
         living = m.nucleu.ultimele["living"]
-        assert (living["t"], living["gaz"]) == (23.5, 120)          # valorile reale ale plăcii
+        assert (living["t"], living["gaz"]) == (23.5, 120)          # valorile reale ale placii
         assert m.nucleu.config_arduino["senzori"] == "dht@living,mq2@living,pir@living"
-        assert m.nucleu.ultimele["hol"]["usa"] == 1                  # ușa e tot la intrare
-        assert m.nucleu.ultimele["bucatarie"]["t"] != 23.5           # bucătăria e acum simulată
+        assert m.nucleu.ultimele["hol"]["usa"] == 1                  # usa e tot la intrare
+        assert m.nucleu.ultimele["bucatarie"]["t"] != 23.5           # bucataria e acum simulata
         assert all(x.get("camera") != "bucatarie" for x in m.viziune.mesaje_arduino)
 
 
@@ -731,13 +731,13 @@ def test_scenariu_cadere_duce_locatarul_in_baie_si_il_aduce_inapoi(monkeypatch):
     with m.client(LOCAL) as c:
         assert c.post("/api/demo/scenariu", json={"nume": "cadere"}).status_code == 200
         assert asteapta(lambda: m.nucleu.motor.pozitii().get(m.ion) == "baie")
-        m.injecteaza(c, {"camera": "living", "pir": 1, "t": 22.0})       # cineva în fața plăcii reale
+        m.injecteaza(c, {"camera": "living", "pir": 1, "t": 22.0})       # cineva in fata placii reale
         assert asteapta(lambda: m.nucleu.ultimele.get("living", {}).get("t") == 22.0)
-        assert "pir" not in m.nucleu.ultimele["living"]                  # PIR-ul real e ignorat în demo
-        assert asteapta(lambda: m.ion not in m.nucleu.motor.pozitii(), timeout=4)  # la final revine (era afară)
+        assert "pir" not in m.nucleu.ultimele["living"]                  # PIR-ul real e ignorat in demo
+        assert asteapta(lambda: m.ion not in m.nucleu.motor.pozitii(), timeout=4)  # la final revine (era afara)
 
 
-# ---------------------------------------------------------------- forma interfeței (interfata/, /api/...)
+# ---------------------------------------------------------------- forma interfetei (interfata/, /api/...)
 
 def test_prefixul_api_si_raspunsul_la_pin_pentru_interfata(m, c):
     r = c.post("/api/auth/pin", json={"pin": "111111"}).json()
@@ -747,16 +747,16 @@ def test_prefixul_api_si_raspunsul_la_pin_pentru_interfata(m, c):
 
 def test_display_local_fara_token_doar_pe_ws_si_sos(m):
     with m.client(LOCAL) as c:
-        with c.websocket_connect("/api/ws") as ws:          # display-ul de pe Pi: fără token
+        with c.websocket_connect("/api/ws") as ws:          # display-ul de pe Pi: fara token
             assert ws.receive_json()["tip"] == "sistem"
-        assert c.post("/api/ajutor").status_code == 200       # SOS fără PIN
-        assert c.get("/api/alerte").status_code == 401        # restul cere token, ca înainte
+        assert c.post("/api/ajutor").status_code == 200       # SOS fara PIN
+        assert c.get("/api/alerte").status_code == 401        # restul cere token, ca inainte
     with m.client(TELEFON) as c:
         assert c.post("/api/ajutor").status_code == 401
         with pytest.raises(Exception):
             with c.websocket_connect("/api/ws") as ws:
                 ws.receive_json()
-    with m.client(LOCAL) as c:                                # în spatele unui proxy nu mai e „local”
+    with m.client(LOCAL) as c:                                # in spatele unui proxy nu mai e „local”
         assert c.post("/api/ajutor", headers={"X-Forwarded-For": "100.64.0.7"}).status_code == 401
 
 
@@ -773,13 +773,13 @@ def test_comenzi_text_din_interfata(m, c):
 
 def test_remindere_criptate(m, c):
     lista = [{"id": "a1", "text": "Pastila de tensiune", "ora": "20:00", "pentru": "Ion"}]
-    with m.client(TELEFON) as t:                               # se creează de pe telefon
+    with m.client(TELEFON) as t:                               # se creeaza de pe telefon
         ion = m.antet(t, "111111")
         assert t.get("/api/remindere", headers=ion).json() == []
         assert t.post("/api/remindere", json=lista, headers=ion).status_code == 200
     assert c.get("/api/remindere", headers=m.antet(c, "111111")).json() == lista
     brut = m.db._exec("SELECT date FROM remindere").fetchone()["date"]
-    assert b"Pastila" not in brut                              # criptat în baza de date
+    assert b"Pastila" not in brut                              # criptat in baza de date
     assert c.get("/api/remindere", headers=m.antet(c, "333333")).status_code == 403
 
 
@@ -790,13 +790,13 @@ def test_reminderele_se_creeaza_de_pe_telefon_iar_ecranul_doar_le_bifeaza(m, c):
         ion = m.antet(t, "111111")
         with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
             assert t.post("/api/remindere", json=[r1], headers=ion).status_code == 200
-            asteapta_ws(ws, lambda x: x["tip"] == "remindere")           # ecranul își cere lista din nou
+            asteapta_ws(ws, lambda x: x["tip"] == "remindere")           # ecranul isi cere lista din nou
         assert t.get("/api/remindere", headers=m.antet(t, "333333")).status_code == 403   # vizitator
     ion = m.antet(c, "111111")
     nou = {**r1, "id": "a2", "text": "Altceva"}
     r = c.post("/api/remindere", json=[r1, nou], headers=ion)
-    assert r.status_code == 403 and "telefon" in r.json()["detail"]      # ecranul nu adaugă
-    assert c.post("/api/remindere", json=[], headers=ion).status_code == 403             # nici nu șterge
+    assert r.status_code == 403 and "telefon" in r.json()["detail"]      # ecranul nu adauga
+    assert c.post("/api/remindere", json=[], headers=ion).status_code == 403             # nici nu sterge
     assert c.post("/api/remindere", json=[{**r1, "text": "Schimbat"}], headers=ion).status_code == 403
     bifat = {**r1, "facutLa": 1_765_350_000_000}
     assert c.post("/api/remindere", json=[bifat], headers=ion).status_code == 200        # bifa: da
@@ -823,8 +823,8 @@ def test_jurnal_pentru_interfata_cu_lantul_real(m, c):
     admin = m.antet(c, "222222")
     intrari = c.get("/api/jurnal", headers=admin).json()
     assert intrari and set(intrari[0]) >= {"id", "timp", "cine", "ce", "rezultat", "prev", "hash"}
-    assert all(b["prev"] == a["hash"] for a, b in zip(intrari, intrari[1:]))  # ordine cronologică, lanț real
-    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 200   # locatar fără dizabilități
+    assert all(b["prev"] == a["hash"] for a, b in zip(intrari, intrari[1:]))  # ordine cronologica, lant real
+    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 200   # locatar fara dizabilitati
     assert c.get("/api/jurnal", headers=m.antet(c, "333333")).status_code == 403   # vizitator
 
 
@@ -848,7 +848,7 @@ def test_cors_doar_pentru_adresele_din_env():
         assert rau.headers.get("access-control-allow-origin") is None
 
 
-# ---------------------------------------------------------------- telefonul: vede starea, apasă butoane
+# ---------------------------------------------------------------- telefonul: vede starea, apasa butoane
 
 PROXY = {"X-Forwarded-For": "100.64.0.7"}   # tailscale serve: cererea vine de la 127.0.0.1, prin proxy
 
@@ -873,18 +873,18 @@ def test_telefonul_nu_vede_datele_personale(m):
     with m.client(TELEFON) as c:
         ion, maria = m.antet(c, "111111"), m.antet(c, "222222")
         lista = c.get("/api/locatari", headers=maria).json()
-        assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista)   # fără afecțiuni, vârstă
+        assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista)   # fara afectiuni, varsta
         for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/jurnal", maria),
                             ("/api/jurnal-acces", maria), ("/api/camere/bucatarie/istoric", ion),
                             (f"/api/avatar/{m.ion}", ion), ("/api/video/usa", ion), ("/api/clipuri", ion),
                             ("/api/diagnostic/serial", maria)):
             r = c.get(cale, headers=antet)
             assert r.status_code == 403, cale
-            assert "ecranul din casă" in r.json()["detail"]
+            assert "ecranul din casa" in r.json()["detail"]
         assert c.post("/api/locatari", json={"nume": "X", "rol": "locatar"}, headers=maria).status_code == 403
         assert c.post(f"/api/locatari/{m.ion}/sterge", headers=maria).status_code == 403
         assert c.get("/api/remindere", headers=ion).headers["cache-control"] == "no-store"
-    with m.client(LOCAL) as c:                         # pe ecranul din casă: totul, ca înainte
+    with m.client(LOCAL) as c:                         # pe ecranul din casa: totul, ca inainte
         assert c.get(f"/api/locatari/{m.ion}", headers=m.antet(c, "111111")).json()["date_medicale"]
 
 
@@ -908,24 +908,24 @@ def test_websocket_pe_telefon_fara_fete_si_video(m):
     assert all("avatar" not in p for p in primite)
 
 
-# ---------------------------------------------------------------- fără stick: siguranța merge, datele sunt blocate
+# ---------------------------------------------------------------- fara stick: siguranta merge, datele sunt blocate
 
 def test_fara_stick_butoanele_merg_datele_nu():
     m = Mediu(deblocat=False)
     with m.client(LOCAL) as c:
         assert c.get("/api/health").json()["date_deblocate"] is False
-        ion, maria = m.antet(c, "111111"), m.antet(c, "222222")              # PIN-ul merge fără stick
+        ion, maria = m.antet(c, "111111"), m.antet(c, "222222")              # PIN-ul merge fara stick
         assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
         assert c.post("/api/comenzi/usa", headers=ion).status_code == 200
         r = c.get("/api/remindere", headers=ion)
         assert r.status_code == 423 and r.json()["cod"] == "date_blocate"
         assert c.get(f"/api/locatari/{m.ion}", headers=ion).status_code == 423
         assert c.get("/api/jurnal", headers=maria).status_code == 423
-        assert c.post("/api/remindere", json=[], headers=ion).status_code == 423   # nu suprascrie orbește
+        assert c.post("/api/remindere", json=[], headers=ion).status_code == 423   # nu suprascrie orbeste
         assert c.post("/api/locatari", json={"nume": "X", "rol": "locatar"}, headers=maria).status_code == 423
         nume = {l["nume"] for l in c.get("/api/locatari", headers=maria).json()}
         assert nume == {f"Locatar #{m.ion}", f"Locatar #{m.maria}", f"Locatar #{m.vizitator}"}
-        # alarma de gaz merge și fără stick
+        # alarma de gaz merge si fara stick
         m.injecteaza(c, citire("bucatarie", gaz=900))
         assert asteapta(lambda: any(a["regula"] == "gaz" for a in m.nucleu.motor.alerte_active()) or
                         any("gaz" in str(a.get("mesaj", "")).lower() for a in m.nucleu.motor.alerte_active()))
@@ -946,11 +946,11 @@ def test_stick_introdus_deblocheaza_si_anunta_ecranul():
         assert any(i["actiune"] == "STICK INTRODUS" for i in intrari)
 
 
-# ---------------------------------------------------------------- atacuri găsite la testul de intruziune (docs/securitate.md)
+# ---------------------------------------------------------------- atacuri gasite la testul de intruziune (docs/securitate.md)
 
 def test_token_semnat_dar_fara_cont_nu_e_admin(m, c):
-    """Puntea (deploy/server_interfata.py) semnează cu același secret un token video {sub:"ecran", rol:"admin"}.
-    Scăpat într-un log, nu are voie să fie admin pe backend."""
+    """Puntea (deploy/server_interfata.py) semneaza cu acelasi secret un token video {sub:"ecran", rol:"admin"}.
+    Scapat intr-un log, nu are voie sa fie admin pe backend."""
     acum = int(time.time())
     for corp in ({"sub": "ecran", "rol": "admin"}, {"sub": "proxy:Display", "rol": "locatar"},
                  {"sub": "afisaj", "rol": "admin"}, {"sub": "999", "rol": "admin"}):
@@ -1010,7 +1010,7 @@ def test_demo_fara_pin_doar_pe_ecranul_pi_ului_si_doar_cand_e_pornit():
 
 
 def test_pana_simulata_trimite_comanda_placii(m, c):
-    """Butonul „Pana de curent” (prezentare): backend-ul cere plăcii să simuleze pana."""
+    """Butonul „Pana de curent” (prezentare): backend-ul cere placii sa simuleze pana."""
     for nume, cmd in (("pana", "PANA:ON"), ("pana_stop", "PANA:OFF")):
         r = c.post("/demo/scenariu", json={"nume": nume})
         assert r.status_code in (200, 409)
@@ -1025,16 +1025,16 @@ def test_modelul_rutinei_se_incarca_la_pornire_si_nu_e_suprascris_de_unul_mai_sa
     model = {"rutina": {"p_camera": {}, "p_casa": [0.95] * 24, "observatii": [21] * 24},
              "adaptiv": {f"{pid}|baie|zi": [390.0] * 30}}
     m0.db.salveaza_model_rutina(model)
-    # backend nou pe aceeași bază: pornește cu modelul gata învățat
+    # backend nou pe aceeasi baza: porneste cu modelul gata invatat
     app2 = creeaza_app(m0.setari, db=m0.db, cititor=CititorFals(), viziune=ViziuneFalsa())
     n2 = app2.state.nucleu
     assert n2.motor.exporta_model()["rutina"]["observatii"] == [21] * 24
     assert n2.motor.praguri_invatate()[pid]["baie_zi"]["activ"] is True
 
-    # un motor cu mai puține observații (pornit înainte de script) nu șterge modelul bogat
+    # un motor cu mai putine observatii (pornit inainte de script) nu sterge modelul bogat
     assert m0.nucleu.salveaza_model() is False
     assert greutate_model(m0.db.model_rutina()) == greutate_model(model)
-    # cel încărcat învață mai departe și se salvează
+    # cel incarcat invata mai departe si se salveaza
     n2.motor.adaptiv.inregistreaza(pid, "baie", "zi", 400.0)
     assert n2.salveaza_model() is True
 
@@ -1044,7 +1044,7 @@ def test_adminul_vede_si_schimba_pinul_unei_persoane():
     with m.client(LOCAL) as c:
         maria = m.antet(c, "222222")
         assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).json() == {"pin": "111111"}
-        assert c.get(f"/api/locatari/{m.ion}/pin", headers=m.antet(c, "111111")).status_code == 403   # nu și locatarul
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=m.antet(c, "111111")).status_code == 403   # nu si locatarul
         assert c.get("/api/locatari/999/pin", headers=maria).status_code == 404
 
         assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "12ab"}, headers=maria).status_code == 422
@@ -1053,7 +1053,7 @@ def test_adminul_vede_si_schimba_pinul_unei_persoane():
         assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).json() == {"pin": "654321"}
         assert c.post("/api/auth/pin", json={"pin": "654321"}).json()["nume"] == "Ion"
         assert c.post("/api/auth/pin", json={"pin": "111111"}).status_code == 401
-    # PIN-ul nu apare nici în jurnal, nici în clar în baza de date
+    # PIN-ul nu apare nici in jurnal, nici in clar in baza de date
     assert "654321" not in str(m.db.jurnal(200))
     assert any(i["actiune"] == "VEZI PIN" for i in m.db.jurnal(200))
 
@@ -1078,7 +1078,7 @@ def test_sunt_bine_merge_pe_ecran_fara_pin_dar_nu_de_pe_telefon():
     with m.client(TELEFON) as tel:
         assert tel.post(f"/api/alerte/{aid}/confirma").status_code == 401
     with m.client(LOCAL) as c:
-        r = c.post(f"/api/alerte/{aid}/confirma")            # fără token, ca butonul de pe display
+        r = c.post(f"/api/alerte/{aid}/confirma")            # fara token, ca butonul de pe display
         assert r.status_code == 200 and r.json()["confirmata_de"] == "Display"
         assert c.post(f"/api/alerte/{aid}/confirma", headers={"Authorization": "Bearer stricat"}).status_code == 401
 
@@ -1098,10 +1098,10 @@ def test_ecranul_isi_reinnoieste_tokenul_telefonul_nu():
 
 
 def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c, monkeypatch):
-    """Telefon (Tailscale) și ecranul casei văd aceeași stare: luminile pe care placa nu le are
-    sunt ținute de backend și trimise tuturor; cele montate merg la Arduino."""
-    monkeypatch.setattr("app.main.PAUZA_LUMINA_S", 0.0)   # aici comutăm repede; pauza are testul ei
-    m.injecteaza(c, sistem(relee="-1-0-", lumini="-1---"))  # placa: lumina din living și releele 2, 4
+    """Telefon (Tailscale) si ecranul casei vad aceeasi stare: luminile pe care placa nu le are
+    sunt tinute de backend si trimise tuturor; cele montate merg la Arduino."""
+    monkeypatch.setattr("app.main.PAUZA_LUMINA_S", 0.0)   # aici comutam repede; pauza are testul ei
+    m.injecteaza(c, sistem(relee="-1-0-", lumini="-1---"))  # placa: lumina din living si releele 2, 4
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
         inceput = asteapta_ws(ws, lambda x: x["tip"] == "sistem")
         assert inceput["lumini"] == "01000" and inceput["relee"] == "01100"
@@ -1110,16 +1110,16 @@ def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c, monkeypatch):
         assert asteapta_ws(ws, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
         assert c.post("/api/comenzi", json={"comanda": "RELEU:1:ON"}, headers=telefon).status_code == 200
         assert asteapta_ws(ws, lambda x: x["tip"] == "sistem")["relee"] == "11100"
-        # montate: la Arduino, nu în starea ținută de backend
+        # montate: la Arduino, nu in starea tinuta de backend
         assert c.post("/api/comenzi", json={"comanda": "LUMINA:LIVING:OFF"}, headers=telefon).status_code == 200
         assert "LUMINA:LIVING:OFF" in m.cititor.comenzi
         assert "LUMINA:BAIE:ON" not in m.cititor.comenzi and "RELEU:1:ON" not in m.cititor.comenzi
-    # un ecran nou primește direct starea curentă
+    # un ecran nou primeste direct starea curenta
     with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws2:
         assert asteapta_ws(ws2, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
-    # pană de curent (Arduino doar semnalează): luminile rămân cum erau și se pot comanda
+    # pana de curent (Arduino doar semnaleaza): luminile raman cum erau si se pot comanda
     m.injecteaza(c, sistem(curent=0, relee="-1-0-", lumini="-0---"))
-    assert m.nucleu.mesaj_sistem()["lumini"] == "00010"      # living: cum raportează placa; baie: rămâne aprinsă
+    assert m.nucleu.mesaj_sistem()["lumini"] == "00010"      # living: cum raporteaza placa; baie: ramane aprinsa
     assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:OFF"}, headers=m.antet(c, "111111")).status_code == 200
     m.injecteaza(c, sistem(relee="-1-0-", lumini="-0---"))
     assert m.nucleu.mesaj_sistem()["lumini"] == "00000"
@@ -1143,7 +1143,7 @@ def test_radio_doar_posturile_din_lista_si_cu_token_prin_tailscale(m, c, monkeyp
 
     monkeypatch.setattr(httpx.AsyncClient, "send", trimite_fals)
     assert c.get("/api/radio/oriunde").status_code == 404
-    assert c.get("/api/radio/actualitati", headers=PROXY).status_code == 401  # telefon fără token
+    assert c.get("/api/radio/actualitati", headers=PROXY).status_code == 401  # telefon fara token
     r = c.get("/api/radio/actualitati")  # ecranul casei
     assert r.status_code == 200 and r.content == b"ID3-sunet" and r.headers["content-type"] == "audio/mpeg"
     token = m.token(c, "333333")
@@ -1152,30 +1152,30 @@ def test_radio_doar_posturile_din_lista_si_cu_token_prin_tailscale(m, c, monkeyp
 
 
 def test_radio_comun_intre_telefon_si_ecran(m, c):
-    """Postul ales pe telefon ajunge la ecranul casei (și invers), prin WebSocket."""
+    """Postul ales pe telefon ajunge la ecranul casei (si invers), prin WebSocket."""
     cerere = {"post": "kiss", "ruleaza": True, "de": "abc"}
     with c.websocket_connect("/ws") as ws:
-        assert c.post("/api/radio/stare", json=cerere, headers=PROXY).status_code == 401  # telefon fără PIN
+        assert c.post("/api/radio/stare", json=cerere, headers=PROXY).status_code == 401  # telefon fara PIN
         token = m.token(c, "111111")
         antet = {**PROXY, "Authorization": f"Bearer {token}"}
         assert c.post("/api/radio/stare", json={**cerere, "post": "oriunde"}, headers=antet).status_code == 422
         assert c.post("/api/radio/stare", json=cerere, headers=antet).status_code == 200
         assert asteapta_ws(ws, lambda x: x.get("tip") == "radio")["post"] == "kiss"
-    with c.websocket_connect("/ws") as ws:  # cine se conectează mai târziu află ce cântă
+    with c.websocket_connect("/ws") as ws:  # cine se conecteaza mai tarziu afla ce canta
         assert asteapta_ws(ws, lambda x: x.get("tip") == "radio")["ruleaza"] is True
 
 
 def test_lumina_nu_se_poate_comuta_din_nou_imediat(m, c, monkeypatch):
-    """Pauza dintre comutări protejează becurile: a doua comandă pe aceeași lumină, prea repede = 429."""
+    """Pauza dintre comutari protejeaza becurile: a doua comanda pe aceeasi lumina, prea repede = 429."""
     m.cititor.conectat = False
     ion = m.antet(c, "111111")
     assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:ON"}, headers=ion).status_code == 200
     r = c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:OFF"}, headers=ion)
-    assert r.status_code == 429 and "Așteptați" in r.json()["detail"] and int(r.headers["Retry-After"]) >= 1
-    assert m.nucleu.mesaj_sistem()["lumini"] == "10000"                       # a rămas aprinsă
-    # altă lumină: nu e afectată
+    assert r.status_code == 429 and "Asteptati" in r.json()["detail"] and int(r.headers["Retry-After"]) >= 1
+    assert m.nucleu.mesaj_sistem()["lumini"] == "10000"                       # a ramas aprinsa
+    # alta lumina: nu e afectata
     assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=ion).status_code == 200
-    # după pauză merge
+    # dupa pauza merge
     monkeypatch.setattr("app.main.PAUZA_LUMINA_S", 0.0)
     assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:OFF"}, headers=ion).status_code == 200
 
@@ -1201,13 +1201,13 @@ def test_administratia_de_pe_telefon_cere_cheia_generata_si_expira(m, monkeypatc
         assert 0 < s["distanta"]["expira_in"] <= 15 * 60
         assert t.get("/api/admin/paza", headers=maria).status_code == 200
         assert t.post("/api/setari/mod", json={"mod_simplu": True}, headers=maria).status_code == 200
-        # fără stick, de la distanță: nu se scrie cheia, nu se face cheie nouă / parolă nouă
+        # fara stick, de la distanta: nu se scrie cheia, nu se face cheie noua / parola noua
         assert t.post("/api/admin/recuperare/noua", headers=maria).status_code == 403
         assert t.post("/api/admin/stick/scrie", json={"folder": "/tmp"}, headers=maria).status_code == 403
-        # ieșire: sesiunea se închide
+        # iesire: sesiunea se inchide
         assert t.post("/api/admin/distanta/iesi", headers=maria).status_code == 200
         assert t.get("/api/admin/paza", headers=maria).status_code == 403
-        # expirare: după ADMIN_DISTANTA_S nu mai merge
+        # expirare: dupa ADMIN_DISTANTA_S nu mai merge
         t.post("/api/admin/distanta/intra", json={"cheie": cheie}, headers=maria)
         acum = time.monotonic()
         monkeypatch.setattr("app.main.time.monotonic", lambda: acum + 15 * 60 + 1)

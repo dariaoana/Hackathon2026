@@ -4,7 +4,7 @@ from app.protocol import EroareProtocol, crc8, formeaza_linie, parseaza_linie
 
 
 def test_crc8_valoare_de_verificare():
-    # Valoarea standard pentru CRC-8/SMBUS; Arduino trebuie să dea același rezultat.
+    # Valoarea standard pentru CRC-8/SMBUS; Arduino trebuie sa dea acelasi rezultat.
     assert crc8(b"123456789") == 0xF4
 
 
@@ -18,7 +18,7 @@ def test_dus_intors():
 
 
 def test_crc_mereu_doua_cifre_hex():
-    # Capcana Serial.print(crc, HEX) pe Arduino: "7" în loc de "07"
+    # Capcana Serial.print(crc, HEX) pe Arduino: "7" in loc de "07"
     for i in range(300):
         crc = formeaza_linie({"seq": i}).rsplit("*", 1)[1]
         assert len(crc) == 2 and crc == crc.upper()

@@ -29,7 +29,7 @@ class TestMotor(unittest.TestCase):
         a = tipuri(m.analizeaza({"camera": "bucatarie", "gaz": 500}, acum=T0), "alerta")
         self.assertEqual(len(a), 1)
         self.assertEqual(a[0]["nivel"], "urgenta")
-        # aceeași condiție nu mai generează alerte noi
+        # aceeasi conditie nu mai genereaza alerte noi
         self.assertEqual(tipuri(m.analizeaza({"camera": "bucatarie", "gaz": 500}, acum=T0 + 2),
                                 "alerta"), [])
 
@@ -133,7 +133,7 @@ class TestMotor(unittest.TestCase):
         self.assertEqual(erori, [])
 
     def test_performanta(self):
-        """Pe un PC: zeci de mii de citiri/s. Pe Pi 4 (~5-8x mai lent) rămâne
+        """Pe un PC: zeci de mii de citiri/s. Pe Pi 4 (~5-8x mai lent) ramane
         de sute de ori peste necesar (5 camere x 0.5 citiri/s)."""
         m = motor([{"id": 1, "nume": "Ion", "categorii": ["varstnic", "astm"]},
                    {"id": 2, "nume": "Ana", "categorii": []}])

@@ -1,5 +1,5 @@
 {
-  "nume": "Cardiac: 28°C în cameră -> alertă după 3 citiri (normal ar fi OK până la 30°C)",
+  "nume": "Cardiac: 28°C in camera -> alerta dupa 3 citiri (normal ar fi OK pana la 30°C)",
   "ora_start": "2026-12-10T16:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 7, "nume": "Vasile", "categorii": ["cardiac"]}],

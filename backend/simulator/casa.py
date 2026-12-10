@@ -1,9 +1,9 @@
-"""Modelul unei case simulate, folosit de Arduino-ul fals și de simulatorul WebSocket.
+"""Modelul unei case simulate, folosit de Arduino-ul fals si de simulatorul WebSocket.
 
-Un scenariu e o funcție timp -> Stare (unde e Ion, se mișcă, cât gaz e în
-bucătărie, este curent etc.). Casa avansează în timp cu `pas(dt)`, aplică
-logica locală a Arduino-ului (alarma de gaz, trecerea pe baterie) și întoarce
-evenimentele apărute. `citire(camera)` dă valorile senzorilor dintr-o cameră.
+Un scenariu e o functie timp -> Stare (unde e Ion, se misca, cat gaz e in
+bucatarie, este curent etc.). Casa avanseaza in timp cu `pas(dt)`, aplica
+logica locala a Arduino-ului (alarma de gaz, trecerea pe baterie) si intoarce
+evenimentele aparute. `citire(camera)` da valorile senzorilor dintr-o camera.
 """
 from __future__ import annotations
 
@@ -15,16 +15,16 @@ CAMERE = ("hol", "living", "bucatarie", "baie", "dormitor")
 
 # Praguri ale logicii locale de pe Arduino (valori analogice MQ, 0-1023)
 PRAG_GAZ = 400
-PRAG_GAZ_OPRIRE = 350  # histerezis: alarma se oprește doar sub acest prag
-# Releele, ca pe placa reală (docs/protocol_arduino_pi.md)
+PRAG_GAZ_OPRIRE = 350  # histerezis: alarma se opreste doar sub acest prag
+# Releele, ca pe placa reala (docs/protocol_arduino_pi.md)
 RELEU_VENTILATOR = 1
 RELEU_LUMINI = 2
-RELEU_PI = 3  # alimentarea Pi-ului: comanda e refuzată
+RELEU_PI = 3  # alimentarea Pi-ului: comanda e refuzata
 RELEU_VALVA = 4
-RELEU_BATERIE = 5  # comutatorul rețea -> baterie: îl comută doar Arduino
+RELEU_BATERIE = 5  # comutatorul retea -> baterie: il comuta doar Arduino
 RELEE_NEESENTIALE = (RELEU_LUMINI, RELEU_VALVA)  # oprite pe baterie
 
-# (temperatură, umiditate) de bază pe cameră
+# (temperatura, umiditate) de baza pe camera
 _BAZA = {
     "hol": (22.0, 45),
     "living": (23.0, 48),
@@ -39,11 +39,11 @@ _GAZ_NORMAL = 180
 class Stare:
     """Ce impune scenariul la un moment dat."""
 
-    persoana: str | None = "living"  # camera lui Ion; None = afară, la ușă
+    persoana: str | None = "living"  # camera lui Ion; None = afara, la usa
     se_misca: bool = True
     gaz_bucatarie: int = _GAZ_NORMAL
     curent: int = 1
-    sonerie: bool = False  # True cât timp se apasă soneria
+    sonerie: bool = False  # True cat timp se apasa soneria
 
 
 def _rampa(t: float, t0: float, t1: float, v0: float, v1: float) -> int:
@@ -54,13 +54,13 @@ def _rampa(t: float, t0: float, t1: float, v0: float, v1: float) -> int:
 # ---------------------------------------------------------------- scenarii
 
 def scenariu_normal(t: float) -> Stare:
-    """Ion se plimbă prin casă, câte 10 s în fiecare cameră. Ciclu 60 s."""
+    """Ion se plimba prin casa, cate 10 s in fiecare camera. Ciclu 60 s."""
     traseu = ("dormitor", "hol", "bucatarie", "living", "baie", "dormitor")
     return Stare(persoana=traseu[int(t % 60 // 10)])
 
 
 def scenariu_gaz(t: float) -> Stare:
-    """Scurgere de gaz în bucătărie: crește 10-30 s, se menține, scade. Ciclu 60 s."""
+    """Scurgere de gaz in bucatarie: creste 10-30 s, se mentine, scade. Ciclu 60 s."""
     t %= 60
     if t < 10:
         gaz = _GAZ_NORMAL
@@ -74,7 +74,7 @@ def scenariu_gaz(t: float) -> Stare:
 
 
 def scenariu_cadere(t: float) -> Stare:
-    """Ion intră în baie și nu se mai mișcă din secunda 15. Ciclu 60 s."""
+    """Ion intra in baie si nu se mai misca din secunda 15. Ciclu 60 s."""
     t %= 60
     if t < 10:
         return Stare(persoana="living")
@@ -84,22 +84,22 @@ def scenariu_cadere(t: float) -> Stare:
 
 
 def scenariu_pana_curent(t: float) -> Stare:
-    """Ion doarme; curentul cade între secundele 15 și 45. Ciclu 60 s."""
+    """Ion doarme; curentul cade intre secundele 15 si 45. Ciclu 60 s."""
     t %= 60
     return Stare(persoana="dormitor", se_misca=False, curent=0 if 15 <= t < 45 else 1)
 
 
 def scenariu_demo(t: float) -> Stare:
-    """Scenariul de demo din plan, pașii 1-7. Ciclu 130 s."""
+    """Scenariul de demo din plan, pasii 1-7. Ciclu 130 s."""
     t %= 130
-    if t < 5:  # Pas 1: Ion sună la ușă
+    if t < 5:  # Pas 1: Ion suna la usa
         return Stare(persoana=None, se_misca=False, sonerie=1 <= t < 4)
-    if t < 25:  # Pas 2: se plimbă prin casă
+    if t < 25:  # Pas 2: se plimba prin casa
         traseu = ("hol", "living", "bucatarie", "baie")
         return Stare(persoana=traseu[int((t - 5) // 5)])
-    if t < 60:  # Pas 3: cade în baie (alerta după 30 s fără mișcare)
+    if t < 60:  # Pas 3: cade in baie (alerta dupa 30 s fara miscare)
         return Stare(persoana="baie", se_misca=False)
-    if t < 90:  # Pas 4: e ajutat, merge în living; scurgere de gaz în bucătărie
+    if t < 90:  # Pas 4: e ajutat, merge in living; scurgere de gaz in bucatarie
         if t < 72:
             gaz = _rampa(t, 62, 72, _GAZ_NORMAL, 650)
         elif t < 80:
@@ -107,7 +107,7 @@ def scenariu_demo(t: float) -> Stare:
         else:
             gaz = _rampa(t, 80, 90, 650, _GAZ_NORMAL)
         return Stare(persoana="living", gaz_bucatarie=gaz)
-    # Pas 6-7: pană de curent 90-115, apoi revine
+    # Pas 6-7: pana de curent 90-115, apoi revine
     return Stare(persoana="dormitor", se_misca=False, curent=0 if t < 115 else 1)
 
 
@@ -136,14 +136,14 @@ class Casa:
         self.relee[RELEU_PI] = True
         self.lumini_clipesc = False
         self.lumina_intrare = False
-        self.watchdog_pi = False  # master-slave: oprite până le pornește Pi-ul
+        self.watchdog_pi = False  # master-slave: oprite pana le porneste Pi-ul
         self.sursa_activa = False
         self.buzzer = False
         self.alarma_gaz = False
         self.baterie = 100.0
         self.usa_deschisa_pana = -1.0
 
-        # Jurnalul "EEPROM": ce s-a întâmplat în timpul ultimei pene de curent
+        # Jurnalul "EEPROM": ce s-a intamplat in timpul ultimei pene de curent
         self.jurnal: list[dict] = []
         self._inceput_pana: float | None = None
         self.ultima_pauza_s: float | None = None
@@ -160,7 +160,7 @@ class Casa:
     # ------------------------------------------------------------ timp
 
     def pas(self, dt: float) -> list[dict]:
-        """Avansează simularea cu dt secunde. Întoarce evenimentele spontane ale Arduino-ului."""
+        """Avanseaza simularea cu dt secunde. Intoarce evenimentele spontane ale Arduino-ului."""
         self.timp += dt
         anterior, self.stare = self.stare, self._functie(self.timp)
         evenimente: list[dict] = []
@@ -187,7 +187,7 @@ class Casa:
         else:
             self.baterie = max(0.0, self.baterie - 0.3 * dt)
 
-        # Logica locală de siguranță: merge fără Pi
+        # Logica locala de siguranta: merge fara Pi
         gaz = self.stare.gaz_bucatarie
         if not self.alarma_gaz and gaz >= PRAG_GAZ:
             self._seteaza_alarma(True)
@@ -215,7 +215,7 @@ class Casa:
     # ------------------------------------------------------------ senzori
 
     def citire(self, camera: str) -> dict:
-        """Valorile senzorilor dintr-o cameră, în formatul din protocol (fără seq)."""
+        """Valorile senzorilor dintr-o camera, in formatul din protocol (fara seq)."""
         rng = self._rng
         t, h = _BAZA[camera]
         prezent = self.stare.persoana == camera
@@ -241,7 +241,7 @@ class Casa:
     # ------------------------------------------------------------ comenzi
 
     def raport_jurnal(self) -> dict:
-        """Ce ar întoarce LOG:CITESTE: intrările și rezumatul ultimei pauze."""
+        """Ce ar intoarce LOG:CITESTE: intrarile si rezumatul ultimei pauze."""
         return {
             "intrari": list(self.jurnal),
             "ultima_pauza_s": self.ultima_pauza_s,
@@ -250,8 +250,8 @@ class Casa:
         }
 
     def comanda(self, text: str) -> dict | None:
-        """Execută o comandă Pi -> Arduino. Întoarce ack-ul (formatul real) sau None
-        pentru comenzile fără ack (HEARTBEAT, STARE, LOG:CITESTE)."""
+        """Executa o comanda Pi -> Arduino. Intoarce ack-ul (formatul real) sau None
+        pentru comenzile fara ack (HEARTBEAT, STARE, LOG:CITESTE)."""
         text = text.strip()
         parti = text.split(":")
         nume = parti[0]

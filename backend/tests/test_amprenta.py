@@ -1,6 +1,6 @@
 """Conectarea cu amprenta (WebAuthn) de pe telefon: deploy/acces.py + POST /intern/auth/amprenta.
 
-Telefonul e simulat cu o cheie P-256, semnând exact ca senzorul de amprentă al unui telefon.
+Telefonul e simulat cu o cheie P-256, semnand exact ca senzorul de amprenta al unui telefon.
 """
 import base64
 import hashlib
@@ -26,7 +26,7 @@ def b64u(b: bytes) -> str:
 
 
 def cbor_cheie(cheie: ec.EllipticCurvePrivateKey) -> bytes:
-    """Cheia publică în formatul COSE (EC2, P-256, ES256), cum o trimite telefonul."""
+    """Cheia publica in formatul COSE (EC2, P-256, ES256), cum o trimite telefonul."""
     nr = cheie.public_key().public_numbers()
     x, y = nr.x.to_bytes(32, "big"), nr.y.to_bytes(32, "big")
     return (bytes([0xA5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]) + x + bytes([0x22, 0x58, 0x20]) + y)
@@ -88,22 +88,22 @@ def test_amprenta_de_login_nu_deschide_usa_si_invers(acces, telefon):
 
 def test_amprenta_respinsa(acces, telefon):
     a = acces.Acces()
-    # fără amprentă (doar telefon deblocat): refuzat
+    # fara amprenta (doar telefon deblocat): refuzat
     with pytest.raises(acces.EroareAcces, match="Amprenta"):
         a.login_final(telefon.semneaza(a.login_start(RP)["publicKey"]["challenge"], uv=False), ORIGINE)
-    # pagină falsă (alt site) care cere semnătura
+    # pagina falsa (alt site) care cere semnatura
     with pytest.raises(acces.EroareAcces, match="origine"):
         a.login_final(telefon.semneaza(a.login_start(RP)["publicKey"]["challenge"], origine="https://rau.ro"), ORIGINE)
-    # alt telefon, neînregistrat
+    # alt telefon, neinregistrat
     with pytest.raises(acces.EroareAcces, match="inregistrata"):
         a.login_final(Telefon().semneaza(a.login_start(RP)["publicKey"]["challenge"]), ORIGINE)
-    # aceeași provocare folosită de două ori (replay)
+    # aceeasi provocare folosita de doua ori (replay)
     provocare = a.login_start(RP)["publicKey"]["challenge"]
     raspuns = telefon.semneaza(provocare)
     a.login_final(raspuns, ORIGINE)
     with pytest.raises(acces.EroareAcces, match="expirat"):
         a.login_final(raspuns, ORIGINE)
-    # semnătură falsificată
+    # semnatura falsificata
     provocare = a.login_start(RP)["publicKey"]["challenge"]
     raspuns = telefon.semneaza(provocare)
     raspuns["response"]["signature"] = b64u(Telefon().cheie.sign(b"x", ec.ECDSA(hashes.SHA256())))
@@ -111,7 +111,7 @@ def test_amprenta_respinsa(acces, telefon):
         a.login_final(raspuns, ORIGINE)
 
 
-# ---------------------------------------------------------------- backend: token-ul după amprentă
+# ---------------------------------------------------------------- backend: token-ul dupa amprenta
 
 from tests.test_api import INTERN, LOCAL, PROXY, TELEFON, Mediu  # noqa: E402
 
@@ -119,15 +119,15 @@ from tests.test_api import INTERN, LOCAL, PROXY, TELEFON, Mediu  # noqa: E402
 def test_backend_da_token_dupa_amprenta_doar_puntii():
     m = Mediu()
     with m.client(LOCAL) as c:
-        assert c.post("/intern/auth/amprenta", json={"id": m.ion}).status_code == 403          # fără cheia internă
+        assert c.post("/intern/auth/amprenta", json={"id": m.ion}).status_code == 403          # fara cheia interna
         assert c.post("/intern/auth/amprenta", json={"id": m.ion}, headers={**INTERN, **PROXY}).status_code == 403
         assert c.post("/intern/auth/amprenta", json={"id": 999}, headers=INTERN).status_code == 404
         r = c.post("/intern/auth/amprenta", json={"id": m.ion}, headers=INTERN)
         assert r.status_code == 200 and r.json()["rol"] == "locatar" and r.json()["expira_in"] == 15 * 60
         token = r.json()["token"]
         jurnal = c.get("/api/jurnal-acces", headers=m.antet(c, "222222")).json()["intrari"]
-        assert any(i["actiune"] == "LOGIN AMPRENTĂ (telefon)" for i in jurnal)
-    with m.client(TELEFON) as t:                                   # pe telefon: aceleași reguli ca la PIN
+        assert any(i["actiune"] == "LOGIN AMPRENTA (telefon)" for i in jurnal)
+    with m.client(TELEFON) as t:                                   # pe telefon: aceleasi reguli ca la PIN
         h = {"Authorization": f"Bearer {token}"}
         assert t.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=h).status_code == 200
         assert t.get(f"/api/locatari/{m.ion}", headers=h).status_code == 403

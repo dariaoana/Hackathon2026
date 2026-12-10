@@ -1,12 +1,12 @@
-"""Protocolul Arduino <-> Pi: o linie JSON urmată de *CRC (2 cifre hex).
+"""Protocolul Arduino <-> Pi: o linie JSON urmata de *CRC (2 cifre hex).
 
     {"seq":152,"camera":"baie","t":23.4,...}*A7
 
-CRC-8: polinom 0x07, valoare inițială 0x00 (CRC-8/SMBUS), calculat pe tot
+CRC-8: polinom 0x07, valoare initiala 0x00 (CRC-8/SMBUS), calculat pe tot
 textul JSON dinaintea lui '*', inclusiv acoladele.
 Test de verificare: crc8(b"123456789") == 0xF4.
 
-Același algoritm trebuie să fie și în codul Arduino (vezi docs/protocol.md).
+Acelasi algoritm trebuie sa fie si in codul Arduino (vezi docs/protocol.md).
 """
 import json
 
@@ -14,7 +14,7 @@ POLINOM = 0x07
 
 
 class EroareProtocol(ValueError):
-    """Linie invalidă. `motiv` e folosit pentru statistici: fara_crc, crc_invalid, json_invalid."""
+    """Linie invalida. `motiv` e folosit pentru statistici: fara_crc, crc_invalid, json_invalid."""
 
     def __init__(self, motiv: str, linie: str):
         super().__init__(f"{motiv}: {linie[:80]!r}")
@@ -35,13 +35,13 @@ def crc8(data: bytes) -> int:
 
 
 def formeaza_linie(mesaj: dict) -> str:
-    """dict -> 'JSON*CRC' (fără terminator de linie)."""
+    """dict -> 'JSON*CRC' (fara terminator de linie)."""
     text = json.dumps(mesaj, separators=(",", ":"), ensure_ascii=True)
     return f"{text}*{crc8(text.encode('ascii')):02X}"
 
 
 def parseaza_linie(linie: str) -> dict:
-    """'JSON*CRC' -> dict. Aruncă EroareProtocol dacă linia e coruptă."""
+    """'JSON*CRC' -> dict. Arunca EroareProtocol daca linia e corupta."""
     linie = linie.strip()
     if "*" not in linie:
         raise EroareProtocol("fara_crc", linie)

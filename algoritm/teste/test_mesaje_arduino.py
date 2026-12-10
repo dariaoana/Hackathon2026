@@ -1,4 +1,4 @@
-"""Mesajele de control ale Arduino nu sunt citiri de cameră."""
+"""Mesajele de control ale Arduino nu sunt citiri de camera."""
 import unittest
 
 from algoritm import Config, MotorReguli

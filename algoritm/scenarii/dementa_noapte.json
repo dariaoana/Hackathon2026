@@ -1,5 +1,5 @@
 {
-  "nume": "Demență: ieșire la 02:00 -> URGENȚĂ; ușa deschisă peste 2 min -> alertă",
+  "nume": "Dementa: iesire la 02:00 -> URGENTA; usa deschisa peste 2 min -> alerta",
   "ora_start": "2026-12-10T02:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 11, "nume": "Ioana", "categorii": ["dementa"]}],

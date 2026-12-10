@@ -3,7 +3,7 @@ import unittest
 from algoritm import Config, MotorReguli
 from algoritm.praguri_adaptive import PraguriAdaptive, cuantila
 
-T0 = 1_800_000_000 - (1_800_000_000 % 86400)  # miezul nopții (UTC)
+T0 = 1_800_000_000 - (1_800_000_000 % 86400)  # miezul noptii (UTC)
 CFG = {"mod_demo": False, "ora_fortata": 11, "offline_s": 1e9, "offline_camera_s": 1e9,
        "rutina_activa": False}
 
@@ -14,7 +14,7 @@ def _motor(cat="mobilitate_redusa", **extra):
 
 
 def _sedere_baie(m, t, minute):
-    """Intră în baie la t, mișcare doar la început, iese după `minute`. -> alerte (reguli)."""
+    """Intra in baie la t, miscare doar la inceput, iese dupa `minute`. -> alerte (reguli)."""
     reguli = []
     m.actualizeaza_persoana(1, "baie", acum=t)
     sec = int(minute * 60)
@@ -74,7 +74,7 @@ class TestPraguriAdaptive(unittest.TestCase):
         a = PraguriAdaptive()
         for _ in range(12):
             a.inregistreaza(1, "baie", "zi", 600)
-        self.assertEqual(a.obisnuit_s(1, "baie", "noapte"), 600)  # fără date de noapte
+        self.assertEqual(a.obisnuit_s(1, "baie", "noapte"), 600)  # fara date de noapte
 
     def test_export_import_si_stergere(self):
         a = PraguriAdaptive()
@@ -92,7 +92,7 @@ class TestPraguriAdaptive(unittest.TestCase):
 class TestMotorAdaptiv(unittest.TestCase):
     def test_invata_si_alerteaza_mai_devreme(self):
         m = _motor()
-        for zi in range(12):                     # 12 băi de 5 minute, fără alerte
+        for zi in range(12):                     # 12 bai de 5 minute, fara alerte
             self.assertEqual(_sedere_baie(m, T0 + zi * 3600, 5), [])
         info = m.praguri_invatate()[1]["baie_zi"]
         self.assertTrue(info["activ"])
@@ -108,14 +108,14 @@ class TestMotorAdaptiv(unittest.TestCase):
 
     def test_persoana_lenta_nu_alerteaza_fals(self):
         m = _motor()
-        for zi in range(12):                     # băi de 13 minute (aproape de 15)
+        for zi in range(12):                     # bai de 13 minute (aproape de 15)
             self.assertEqual(_sedere_baie(m, T0 + zi * 3 * 3600, 13), [])
-        # prag = min(13 x 1.5, 22.5 min) = 19.5 min: 17 minute nu mai alertează
+        # prag = min(13 x 1.5, 22.5 min) = 19.5 min: 17 minute nu mai alerteaza
         self.assertEqual(_sedere_baie(m, T0 + 40 * 3600, 17), [])
 
     def test_alerta_neconfirmata_nu_se_invata(self):
         m = _motor()
-        reguli = _sedere_baie(m, T0, 20)                         # cădere reală: 20 min
+        reguli = _sedere_baie(m, T0, 20)                         # cadere reala: 20 min
         self.assertIn("inactivitate_baie", reguli)
         self.assertEqual(m.praguri_invatate()[1], {})
 
