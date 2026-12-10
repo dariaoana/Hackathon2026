@@ -30,7 +30,11 @@ export const PAGINA_ADMIN = {
 
 export type Pagina = (typeof PAGINI)[number];
 
-export function paginiPentru(rol: string | undefined): Pagina[] {
+/** Modul simplu: doar aceste patru pagini (primele din PAGINI). */
+export const PAGINI_SIMPLE: Pagina[] = PAGINI.slice(0, 4);
+
+export function paginiPentru(rol: string | undefined, simplu = false): Pagina[] {
+  if (simplu) return PAGINI_SIMPLE;
   return rol === 'admin' ? [...PAGINI, PAGINA_ADMIN] : PAGINI;
 }
 
@@ -131,9 +135,9 @@ export function Antet() {
 }
 
 export function Dock() {
-  const { stare, remindere, acum, sesiune } = useCasa();
+  const { stare, remindere, acum, sesiune, simplu } = useCasa();
   const cale = usePathname();
-  const pagini = paginiPentru(sesiune?.rol);
+  const pagini = paginiPentru(sesiune?.rol, simplu);
   const activ = indexPagina(cale, pagini);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const [ind, setInd] = useState<{ x: number; w: number } | null>(null);
@@ -171,10 +175,10 @@ export function Dock() {
             <Link
               key={p.href} href={p.href} ref={(el) => { refs.current[i] = el; }}
               aria-current={esteActiva ? 'page' : undefined}
-              className={`relative z-10 flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] px-1 transition-colors duration-200 active:scale-95 ${esteActiva ? 'text-pe-primar' : 'text-estompat hover:text-scris'}`}
+              className={`relative z-10 flex flex-1 flex-col items-center justify-center gap-0.5 rounded-[22px] px-1 transition-colors duration-200 active:scale-95 ${simplu ? 'min-h-20' : 'min-h-14'} ${esteActiva ? 'text-pe-primar' : 'text-estompat hover:text-scris'}`}
             >
               <span key={esteActiva ? 'activ' : 'inactiv'} className={esteActiva ? 'salt' : ''}>{p.icon}</span>
-              <span className="text-[11px] font-semibold leading-none max-[420px]:hidden">{p.nume}</span>
+              <span className={simplu ? 'text-sm font-bold leading-none' : 'text-[11px] font-semibold leading-none max-[420px]:hidden'}>{p.nume}</span>
               {n > 0 && (
                 <span className={`absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold ${p.href === '/alerte' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
               )}
