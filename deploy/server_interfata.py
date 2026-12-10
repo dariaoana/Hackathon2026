@@ -15,6 +15,14 @@ Rute (toate cele de mai jos, DOAR de pe Pi insusi = ecranul casei; din retea: 40
   POST /intern/viziune          viziunea trimite evenimentele aici (antet X-Cheie-Interna);
                                 le dam mai departe interfetei si backend-ului
 
+  POST /__lumina                {"mod": "redus" | "normal"}: lumina display-ului (pana de curent)
+
+Interfata de urgenta a placii (ESP8266, arduino/casa_esp), pentru ecran SI pentru telefon:
+  GET/POST /urgenta/...         dat mai departe la ESP (ESP_URL): /urgenta/standby = ora + bateria,
+                                /urgenta/ = starea casei, /urgenta/detalii = valori + ventilator (parola).
+                                La pana de curent, interfata trece singura aici; dupa ce Arduino taie
+                                Pi-ul (baterie sub 50%), pagina ramane doar direct pe placa.
+
 Acces cu amprenta de pe telefon (deploy/acces.py, prin https Tailscale):
   POST /acces/cod               ecranul casei: cod de inregistrare (5 min) + adresa pentru QR
   GET  /acces/chei?nume=Ion     ecranul casei: cate telefoane are inregistrate persoana
@@ -33,6 +41,7 @@ import http.server
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -70,6 +79,82 @@ acces.BACKEND, acces.CHEIE_INTERNA = BACKEND, CHEIE_INTERNA
 # Doar pe Pi: ecranul (localhost) si telefonul prin `tailscale serve` (care vine tot de pe localhost).
 # 0.0.0.0 ar deschide pagina si /acces/* oricui e pe Wi-Fi-ul casei, cu X-Forwarded-For falsificabil.
 ASCULTA = os.environ.get("ASCULTA", "127.0.0.1")
+
+# Placa ESP: pe Wi-Fi-ul casei (mDNS) sau, cand routerul e fara curent, in reteaua ei (192.168.4.1).
+ESP_ADRESE = [a.strip().rstrip("/") for a in
+              os.environ.get("ESP_URL", "http://casa-urgenta.local,http://192.168.4.1").split(",") if a.strip()]
+ESP_TIMEOUT_S = float(os.environ.get("ESP_TIMEOUT_S", "3"))
+LUMINA_REDUSA = float(os.environ.get("LUMINA_REDUSA", "0.15"))   # din lumina maxima, la pana de curent
+
+
+# ---------------------------------------------------------------- placa ESP (interfata de urgenta)
+class _FaraRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirectarile ESP-ului (303 dupa comanda ventilatorului) ajung la browser, nu le urmam aici."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_DESCHIDE_ESP = urllib.request.build_opener(_FaraRedirect)
+_esp_bun = [0]   # indexul ultimei adrese care a raspuns: incercata prima
+
+
+def catre_esp(metoda: str, cale: str, corp: bytes | None, antete: dict):
+    """(cod, antete, corp) de la ESP sau None daca nicio adresa nu raspunde."""
+    n = len(ESP_ADRESE)
+    for k in range(n):
+        i = (_esp_bun[0] + k) % n
+        cerere = urllib.request.Request(ESP_ADRESE[i] + cale, data=corp, method=metoda, headers=antete)
+        try:
+            with _DESCHIDE_ESP.open(cerere, timeout=ESP_TIMEOUT_S) as r:
+                rez = (r.status, r.headers, r.read(200_000))
+        except urllib.error.HTTPError as e:   # 401 (parola), 303, 404, 429: raspunsuri ale placii
+            rez = (e.code, e.headers, e.read(200_000))
+        except Exception:
+            continue
+        _esp_bun[0] = i
+        return rez
+    return None
+
+
+# ---------------------------------------------------------------- lumina display-ului
+# Display-ul oficial de 7": /sys/class/backlight/*/brightness. Scrierea cere drepturi: regula udev
+# din deploy/README.md (grupul video). Fara display sau fara drepturi: {"ok": false}, nimic altceva.
+_lumina = {"ceruta": "normal", "alarma": False, "originala": None}
+_lacat_lumina = threading.Lock()
+
+
+def _aplica_lumina() -> bool:
+    redus = _lumina["ceruta"] == "redus" and not _lumina["alarma"]
+    for d in sorted(Path("/sys/class/backlight").glob("*")):
+        try:
+            maxim = int((d / "max_brightness").read_text())
+            actual = int((d / "brightness").read_text())
+            if redus:
+                if _lumina["originala"] is None:
+                    _lumina["originala"] = actual
+                tinta = max(1, round(maxim * LUMINA_REDUSA))
+            else:
+                tinta = _lumina["originala"] if _lumina["originala"] is not None else maxim
+            if tinta != actual:
+                (d / "brightness").write_text(str(tinta))
+            return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
+def seteaza_lumina(ceruta: str | None = None, alarma: bool | None = None) -> bool:
+    with _lacat_lumina:
+        if ceruta is not None:
+            _lumina["ceruta"] = ceruta
+        if alarma is not None:
+            if alarma == _lumina["alarma"] and ceruta is None:
+                return True   # nimic nou (fiecare reincarcare a paginii de standby trece pe aici)
+            _lumina["alarma"] = alarma
+        ok = _aplica_lumina()
+        if _lumina["ceruta"] == "normal" and not _lumina["alarma"]:
+            _lumina["originala"] = None
+        return ok
 
 
 def _b64(b: bytes) -> str:
@@ -158,6 +243,70 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._json(403, {"detail": "Camera si fetele: doar de pe ecranul casei"})
         return False
 
+    def _alt_site(self) -> bool:
+        """POST trimis de alta pagina (formular sau script de pe alt site, ori dintr-un document cu
+        origine "null"): refuzat. Interfata trimite doar de pe aceeasi adresa; viziunea (Python) nu
+        trimite antetele astea."""
+        site = self.headers.get("Sec-Fetch-Site")
+        return (site is not None and site not in ("same-origin", "none")) or self.headers.get("Origin") == "null"
+
+    # ------------------------------------------------------------ interfata de urgenta (ESP)
+    def _urgenta(self, metoda: str) -> None:
+        cale = self.path[len("/urgenta"):]
+        if not cale.startswith("/"):   # "/urgenta" sau "/urgenta?x": fara "/" final, legaturile relative s-ar strica
+            self.send_response(308)
+            self.send_header("Location", "/urgenta/" + cale)
+            self.end_headers()
+            return
+        corp = None
+        if metoda == "POST":
+            n = min(int(self.headers.get("Content-Length") or 0), 4096)
+            corp = self.rfile.read(n)
+        antete = {"X-Prin-Pi": "1", "X-Ora": str(int(time.time()))}   # ESP-ul nu are ceas
+        for h in ("Authorization", "Content-Type"):
+            if self.headers.get(h):
+                antete[h] = self.headers[h]
+        rez = catre_esp(metoda, cale, corp, antete)
+        if rez is None:
+            corp_err = ("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content='5;url=/'>"
+                        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                        "<body style='margin:0;display:grid;place-items:center;height:100vh;background:#02060b;"
+                        "color:#aab6c6;font:20px system-ui;text-align:center'>"
+                        "<p>Placa de urgenta nu raspunde.<br><small>Revin la interfata casei...</small></p>").encode()
+            self.send_response(502)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(corp_err)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(corp_err)
+            return
+        cod, antete_esp, continut = rez
+        if self._e_ecranul():   # alarma pe placa: lumina ecranului revine la normal cat dureaza
+            seteaza_lumina(alarma=antete_esp.get("X-Alarma") == "1")
+        _, origine = self._origine()
+        if not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d+)?", origine):   # antetul Host intra in CSP
+            origine = "'none'"
+        else:
+            origine += "/urgenta/"
+        self.send_response(cod)
+        for h in ("Content-Type", "WWW-Authenticate"):
+            if antete_esp.get(h):
+                self.send_header(h, antete_esp[h])
+        loc = antete_esp.get("Location")
+        if loc:
+            self.send_header("Location", "/urgenta" + loc if loc.startswith("/") else loc)
+        # Pagina placii ruleaza pe adresa interfetei: FARA scripturi si cu formularele doar spre
+        # /urgenta/. O placa falsa (alt ESP in retea) nu poate folosi drepturile ecranului.
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+                         f"form-action {origine}; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(continut)))
+        self.end_headers()
+        self.wfile.write(continut)
+
     def _client(self) -> str:
         """IP-ul telefonului. X-Forwarded-For e crezut doar de la proxy-ul local (tailscale serve), si
         doar ULTIMA adresa (pusa de proxy); primele le poate scrie oricine (blocarea si regula
@@ -192,6 +341,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     # ------------------------------------------------------------ GET
     def do_GET(self):
+        if self.path == "/urgenta" or self.path.startswith(("/urgenta/", "/urgenta?")):
+            self._urgenta("GET")
+            return
         if self.path.startswith("/viziune/video"):
             if self._local():
                 self._video()
@@ -275,6 +427,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # ------------------------------------------------------------ POST
     def do_POST(self):
         cale = self.path.split("?")[0]
+        if cale.startswith("/urgenta/"):   # formularul placii (are tokenul lui CSRF si parola)
+            self._urgenta("POST")
+            return
+        if cale != "/intern/viziune" and self._alt_site():
+            self._json(403, {"detail": "Cerere de pe alta pagina"})
+            return
+        if cale == "/__lumina":
+            if not self._e_ecranul():
+                self._json(403, {"detail": "Doar de pe ecranul casei"})
+                return
+            mod = self._corp().get("mod")
+            if mod not in ("redus", "normal"):
+                self._json(400, {"detail": "mod: redus sau normal"})
+                return
+            self._json(200, {"ok": seteaza_lumina(ceruta=mod)})
+            return
         if cale == "/__iesi":
             if not IESIRE:
                 self.send_error(404)

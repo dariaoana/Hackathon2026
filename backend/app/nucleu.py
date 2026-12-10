@@ -476,12 +476,24 @@ class Nucleu:
         await self.difuzeaza(self.mesaj_sistem())
 
     async def _oprire_controlata(self) -> None:
-        """Pi fără UPS: Arduino îi taie alimentarea la 45 s, deci ne oprim curat înainte."""
-        await asyncio.sleep(self.setari.oprire_dupa_s)
-        if self.curent:
-            return
-        log.warning("Încă pe baterie după %ss: opresc Pi-ul (%s)", self.setari.oprire_dupa_s,
-                    self.setari.oprire_comanda)
+        """Pe baterie, Pi-ul și display-ul (ecranul de standby al plăcii) merg până când Arduino le
+        taie alimentarea, la 50% baterie. Ne oprim curat înainte: sub OPRIRE_BATERIE_PCT sau, dacă
+        bateria nu se poate măsura, după OPRIRE_DUPA_S (Arduino taie atunci la 10 minute)."""
+        inceput = time.monotonic()
+        pas = min(2.0, max(0.05, self.setari.oprire_dupa_s / 4))
+        while True:
+            await asyncio.sleep(pas)
+            if self.curent:
+                return
+            baterie = self.sistem_arduino.get("baterie")
+            if isinstance(baterie, (int, float)) and baterie >= 0:
+                if baterie < self.setari.oprire_baterie_pct:
+                    motiv = f"baterie {baterie}%"
+                    break
+            elif time.monotonic() - inceput >= self.setari.oprire_dupa_s:
+                motiv = f"{self.setari.oprire_dupa_s:g} s pe baterie"
+                break
+        log.warning("Pană de curent, %s: opresc Pi-ul (%s)", motiv, self.setari.oprire_comanda)
         self.db.adauga_jurnal("sistem", "OPRIRE PI (pană de curent)", "pornită")
         self.db.checkpoint()
         proces = await asyncio.create_subprocess_shell(self.setari.oprire_comanda)

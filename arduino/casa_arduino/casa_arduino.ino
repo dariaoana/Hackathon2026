@@ -107,7 +107,7 @@ unsigned long ultimCautareRfid = 0, ultimaCartela = 0, ultimaVerificareRfid = 0;
 bool curentPrezent = true;
 uint8_t cntCurentJos = 0, cntCurentSus = 0;
 int8_t bateriePct = -1;
-uint8_t cntBaterieCritica = 0;
+uint8_t cntBaterieCritica = 0, cntBaterieTaiePi = 0;
 unsigned long ultimCurentMs = 0, ultimBaterieMs = 0;
 
 // MOD AUTONOM: Pi-ul nu trimite HEARTBEAT. Doar senzorii de siguranță rămân activi.
@@ -644,6 +644,20 @@ void scrieReleu(uint8_t f, bool pornit) {
 
 void scrieLed(int8_t pin, bool montat, bool aprins) { if (montat && pin != NIMIC) digitalWrite(pin, aprins ? HIGH : LOW); }
 
+// Pe baterie, Pi-ul și display-ul rămân pornite până la una din condițiile din config.h
+// (bateria sub BAT_TAIE_PI_PCT, Pi-ul oprit singur, bateria nemăsurabilă + timp).
+// Odată tăiat, Pi-ul rămâne tăiat până revine curentul (piTaiat).
+bool taiePiPeBaterie(unsigned long acum) {
+  if (!TAIE_PI_LA_STANDBY || mod == MOD_NORMAL) return false;
+  if (piTaiat || mod == MOD_CRITIC) return true;
+  unsigned long peBaterie = acum - standbyStart;
+  if (cntBaterieTaiePi >= 10) return true;
+  if (bateriePct < 0 && peBaterie >= TAIE_PI_DUPA_MS) return true;
+  // tăcerea Pi-ului: de la ultimul HEARTBEAT sau, dacă tăcea deja, de la începutul penei
+  unsigned long ref = (piVazut && (long)(ultimHeartbeat - standbyStart) > 0) ? ultimHeartbeat : standbyStart;
+  return acum - ref >= TAIE_PI_TACUT_MS;
+}
+
 void actualizeazaIesiri(unsigned long acum) {
   bool alarmaAer = alarmaGaz || alarmaCo || (alarmaFlacara && FLACARA_PORNESTE_VENTILATOR);
   if (alarmaAer) { aFostAlarmaAer = true; ultimaAlarmaAerMs = acum; }
@@ -655,7 +669,7 @@ void actualizeazaIesiri(unsigned long acum) {
   if (lumini && clipesteLumini) lumini = (acum % 600) < 300;   // alerte vizuale (deficiențe de auz)
   scrieReleu(R_LUMINI, lumini);
   bool r3 = true;
-  if (!normal && TAIE_PI_LA_STANDBY && acum - standbyStart >= TAIE_PI_DUPA_MS) { r3 = false; piTaiat = true; }
+  if (taiePiPeBaterie(acum)) { r3 = false; piTaiat = true; }
   if (ciclarePi) {
     if (acum - ciclarePiStart < PI_TAIERE_MS) r3 = false;
     else { ciclarePi = false; piPornitLa = acum; piRaspunsDupaPornire = false; }   // Pi-ul pornește acum
@@ -1140,7 +1154,7 @@ void intraStandby(unsigned long acum) {
   mod = MOD_STANDBY;
   standbyStart = acum;
   piTaiat = false; ciclarePi = false;
-  cntBaterieCritica = 0;
+  cntBaterieCritica = 0; cntBaterieTaiePi = 0;
   scrieJurnal(EV_CADERE_CURENT);
   ultimPeriodicJurnal = acum;
   // luminile se sting si raman stinse la revenirea curentului (nu se aprind singure noaptea)
@@ -1192,6 +1206,9 @@ void verificaAlimentare(unsigned long acum) {
     } else {
       cntBaterieCritica = 0;
     }
+    // sub BAT_TAIE_PI_PCT: Pi-ul și display-ul se taie (taiePiPeBaterie)
+    if (mod != MOD_NORMAL && bateriePct >= 0 && bateriePct < BAT_TAIE_PI_PCT) { if (cntBaterieTaiePi < 255) cntBaterieTaiePi++; }
+    else cntBaterieTaiePi = 0;
   }
 #endif
   (void)acum;
@@ -1266,6 +1283,14 @@ void initRfid() {
 }
 
 void citesteRfid(unsigned long acum) {
+  // pe baterie modulul doarme (~25 mA cu antena pornită -> sub 1 mA): ușa nu se deschide oricum
+  static bool adormit = false;
+  if ((mod != MOD_NORMAL) != adormit) {
+    adormit = !adormit;
+    if (adormit) rfid.PCD_SoftPowerDown();
+    else { rfid.PCD_SoftPowerUp(); rfid.PCD_Init(); ultimaVerificareRfid = acum; }
+  }
+  if (adormit) return;
   // modul s-a deconectat sau s-a resetat (zgomot pe 3.3V)? încercăm să-l repornim
   if (acum - ultimaVerificareRfid >= RFID_VERIFICARE_MS) {
     ultimaVerificareRfid = acum;
