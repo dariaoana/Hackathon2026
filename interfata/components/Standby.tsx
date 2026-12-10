@@ -8,10 +8,11 @@
 //    interfata de urgenta a placii (/urgenta/), care merge si dupa ce Pi-ul se opreste.
 // "Interfata completa" (atingere pe banda / "Raman aici") opreste comutarea PAUZA_MS.
 import { useEffect, useRef, useState } from 'react';
-import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
 import { culoareCamera } from '@/lib/stare';
 import { CAMERE } from '@/lib/tipuri';
 import FloorPlan from './FloorPlan';
+import { btnPrimar } from './ui';
 
 const PAUZA_MS = 10 * 60_000;
 const ASTEPTARE_MS = 3_000;      // nu comutam la o clipire a curentului
@@ -24,6 +25,29 @@ async function placaRaspunde(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const VERIFICARE_PUBLICA_MS = 10_000;
+
+/** Pe telefon, datele live vin abia dupa PIN. Ca pana sa se vada si inainte, intrebam ruta
+ *  publica GET /health ("curent": 0 = pe baterie; nu are date personale). */
+function usePanaPublica(activ: boolean): boolean {
+  const [pana, setPana] = useState(false);
+  useEffect(() => {
+    if (!activ) { setPana(false); return; }
+    let anulat = false;
+    const verifica = async () => {
+      try {
+        const r = await fetch(`${adresaApi()}/health`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        const j = r.ok ? await r.json() : null;
+        if (!anulat && j) setPana(j.curent === 0);
+      } catch { /* fara retea: ramane ce stiam */ }
+    };
+    void verifica();
+    const t = setInterval(verifica, VERIFICARE_PUBLICA_MS);
+    return () => { anulat = true; clearInterval(t); };
+  }, [activ]);
+  return pana;
 }
 
 function lumina(mod: 'redus' | 'normal') {
@@ -72,8 +96,9 @@ function durata(ms: number) {
 
 /** Modul pe baterie: banda bateriei, planul casei si senzorii esentiali. Nimic altceva. */
 function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
-  const { stare, acum, sesiune } = useCasa();
-  const b = stare.sistem.baterie;
+  const { stare, acum, sesiune, deschide } = useCasa();
+  const date = stare.conectat;   // pe telefon: abia dupa PIN
+  const b = date ? stare.sistem.baterie : -1;
   const scazuta = b >= 0 && b < 20;
   const locale = stare.sistem.alarma.split(',').filter(Boolean);
   const activ = (reguli: string[]) =>
@@ -93,9 +118,9 @@ function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
           <span className="block text-[11px] font-bold uppercase tracking-[.18em] opacity-80">Mod pe baterie</span>
           <span className="block truncate text-base font-semibold sm:text-lg">Curentul lipseste {durata(acum - inceput)}</span>
         </span>
-        <span className="font-mono text-[2rem] font-semibold leading-none tabular-nums sm:text-[2.6rem]">
-          {b >= 0 ? `${b}%` : '--'}
-        </span>
+        {b >= 0 && (
+          <span className="font-mono text-[2rem] font-semibold leading-none tabular-nums sm:text-[2.6rem]">{b}%</span>
+        )}
       </button>
 
       {/* telefon: planul sus, senzorii dedesubt; ecranul de 7" si mai mare: senzorii in dreapta */}
@@ -107,11 +132,13 @@ function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
         {/* senzorii care raman porniti pe baterie */}
         <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-1 md:grid-rows-5 md:gap-1.5">
           {ALARME.map(({ nume, reguli }) => {
-            const alerta = activ(reguli);
+            const alerta = date && activ(reguli);
             return (
               <li key={nume} className={`flex min-h-0 flex-col justify-center rounded-xl px-3 py-1.5 ring-1 ${alerta ? 'animate-pulse bg-accent text-white ring-accent' : 'bg-panou ring-ok/30'}`}>
                 <span className={`text-[11px] font-semibold uppercase tracking-wider ${alerta ? '' : 'text-estompat'}`}>{nume}</span>
-                <span className={`text-lg font-semibold leading-tight ${alerta ? '' : 'text-ok'}`}>{alerta ? 'ALERTA' : 'Normal'}</span>
+                <span className={`text-lg font-semibold leading-tight ${alerta ? '' : date ? 'text-ok' : 'text-estompat'}`}>
+                  {alerta ? 'ALERTA' : date ? 'Normal' : 'Fara date'}
+                </span>
               </li>
             );
           })}
@@ -123,6 +150,12 @@ function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
           </li>
         </ul>
       </div>
+      {!date && (
+        <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 px-3 pb-2">
+          <span className="text-sm text-estompat">Starea senzorilor se vede dupa deblocare.</span>
+          <button type="button" className={btnPrimar} onClick={() => deschide('pin')}>Deblocheaza</button>
+        </div>
+      )}
       <p className="shrink-0 px-3 pb-1.5 text-center text-[11px] leading-tight text-estompat">
         Senzorii neesentiali sunt opriti ca sa economiseasca bateria · atingeti banda pentru interfata completa
       </p>
@@ -132,12 +165,13 @@ function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
 
 export default function ComutareStandby() {
   const { stare, panaTest } = useCasa();
-  const pana = !stare.sistem.curent;
   const live = stare.sursa === 'live' && !panaTest;   // placa reala stie de pana
+  const [ecran, setEcran] = useState(true);
+  const panaPublica = usePanaPublica(!ecran && stare.sursa === 'live');
+  const pana = !stare.sistem.curent || panaPublica;
   // o alarma se vede pe interfata (ecranul de urgenta), cu lumina normala
   const alarma = !!stare.sistem.alarma || stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
 
-  const [ecran, setEcran] = useState(false);
   const [mod, setMod] = useState(false);                         // modul pe baterie
   const [numaratoare, setNumaratoare] = useState<number | null>(null);   // telefon
   const inceput = useRef(0);
