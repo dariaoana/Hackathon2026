@@ -107,10 +107,14 @@ apar doar iconitele.
 **Usor pe Raspberry Pi:** animatiile folosesc doar `opacity` si `transform` (fara blur,
 fara umbre animate), iar `prefers-reduced-motion` le opreste complet.
 
-**Teme (Setari):** luminoasa (coolors `264653 · 2a9d8f · e9c46a · f4a261 · e76f51`),
-intunecata (coolors `0d1b2a · 1b263b · 415a77 · 778da9 · e0e1dd`) sau automata
-(intunecata intre 20:00 si 07:00), plus luminozitate 60-130%. Culorile de stare sunt
-aceleasi in ambele teme: `2a9d8f` in regula, `e9c46a` atentie, `e76f51` alerta / SOS.
+**Tema pixel:** colturi drepte peste tot, suprafete plate cu margine fina, un patrat mov in
+coltul cartonaselor, fundal cu grila fina si dungi diagonale, etichete mici in Silkscreen (font pe
+grila de pixeli), titluri si cifre in Space Grotesk, textul in Figtree. Logo-ul e o casa din pixeli.
+
+**Teme (Setari):** luminoasa (fundal turcoaz deschis `e3f6f4`, cartonase albe, mov `6d28d9`),
+intunecata (fundal mov inchis `140d26`, cartonase `21173d`, mov `8b5cf6`) sau automata
+(intunecata intre 20:00 si 07:00), plus luminozitate 60-130%. Culorile de stare au acelasi
+sens in ambele teme: turcoaz in regula, galben atentie, corai-rosu alerta / SOS.
 Componentele folosesc doar numele din `app/globals.css` (bg-panou, text-scris, bg-ok...).
 Textele sunt fara diacritice.
 

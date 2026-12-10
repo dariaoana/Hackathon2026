@@ -143,7 +143,7 @@ function Perechi() {
                 className={`carte-joc urca aspect-[4/3] max-h-28 w-full ${gresite.includes(i) ? 'clatina' : ''}`}
                 style={{ animationDelay: `${i * 35}ms` }} data-intoarsa={fata ? '' : undefined}>
                 <span className="fete relative block h-full w-full">
-                  <span className="fata absolute inset-0 grid place-items-center rounded-2xl bg-primar/85 bg-[linear-gradient(150deg,rgb(255_255_255/.25),transparent_55%)] shadow-[var(--umbra-pastila)]">
+                  <span className="fata absolute inset-0 grid place-items-center rounded-2xl bg-primar/85 bg-[repeating-linear-gradient(-45deg,rgb(255_255_255/.16)_0_2px,transparent_2px_9px)] shadow-[var(--umbra-pastila)]">
                     <span className="h-5 w-5 rounded-full border-2 border-white/60" />
                   </span>
                   <span className={`fata fata-spate absolute inset-0 grid place-items-center rounded-2xl bg-panou shadow-[var(--umbra-pastila)] ring-2 transition-[box-shadow] ${gasita ? 'ring-ok/60' : 'ring-scris/[.06]'}`}>
@@ -238,7 +238,7 @@ function Culori() {
           <button key={c.id} type="button" aria-label={c.nume} onClick={() => apasa(i)} disabled={faza !== 'randul-tau'}
             className="grid place-items-center rounded-[1.75rem] text-white transition-[transform,opacity,filter] duration-200 active:scale-95"
             style={{
-              background: `linear-gradient(150deg, rgb(255 255 255 / .25), transparent 55%), ${c.culoare}`,
+              background: c.culoare,
               opacity: aprinsa === i ? 1 : faza === 'randul-tau' ? 0.82 : 0.45,
               transform: aprinsa === i ? 'scale(1.04)' : undefined,
               filter: aprinsa === i ? 'brightness(1.18)' : undefined,

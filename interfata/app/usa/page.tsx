@@ -19,7 +19,7 @@ function QrTelefon() {
       const d = r?.ok ? await r.json().catch(() => null) : null;
       if (!d?.url) { setQr('fara'); return; }
       const url = `${d.url}/usa/`;
-      setQr({ url, svg: await QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#264653', light: '#ffffff' } }) });
+      setQr({ url, svg: await QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#17122b', light: '#ffffff' } }) });
     })();
   }, []);
   if (qr === null) return null;

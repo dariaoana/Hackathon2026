@@ -65,8 +65,8 @@ function ButonMare({ ruleaza, eticheta, culoare, onClick, iconOprit = ICON.pauza
 }) {
   return (
     <button type="button" aria-label={eticheta} onClick={onClick}
-      className={`relative grid ${mare ? 'h-20 w-20' : 'h-16 w-16'} place-items-center rounded-full text-white shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_10px_24px_-10px_var(--culoare)] transition-[transform,background-color] duration-300 active:scale-90`}
-      style={{ background: `linear-gradient(180deg, rgb(255 255 255 / .18), transparent 60%), ${culoare}`, ['--culoare' as string]: culoare }}>
+      className={`relative grid ${mare ? 'h-20 w-20' : 'h-16 w-16'} place-items-center rounded-full text-white shadow-[0_3px_0_0_color-mix(in_srgb,var(--culoare)_55%,#000)] transition-[transform,background-color] duration-300 active:scale-90`}
+      style={{ background: culoare, ['--culoare' as string]: culoare }}>
       {seIncarca && (
         // rotirea pe un <span>, nu pe <svg>: ramane pe placa video si cu interfata marita (components/Puls.tsx)
         <span className="absolute inset-0" aria-hidden style={{ animation: 'rotire 1.1s linear infinite' }}>
@@ -197,7 +197,7 @@ function PanouSpotify({ vizibil }: { vizibil: boolean }) {
     if (!sesiune) { deschide('pin'); return; }
     const r = await cere('POST', 'conectare');
     if (!r.ok) { setEroare(String(r.d.detail ?? 'Nu s-a putut genera codul.')); return; }
-    const svg = await QRCode.toString(String(r.d.url), { type: 'svg', margin: 1, color: { dark: '#264653', light: '#ffffff' } });
+    const svg = await QRCode.toString(String(r.d.url), { type: 'svg', margin: 1, color: { dark: '#17122b', light: '#ffffff' } });
     setQr({ svg, pana: Date.now() + Number(r.d.expira_in ?? 300) * 1000 });
   };
 

@@ -108,8 +108,8 @@ export function Antet() {
 
   return (
     <header className="sub-repaus sticky top-0 z-30 px-2 pt-2 sm:px-4">
-      {/* bara de sus: o pastila "de sticla" care pluteste (ca navigatia Paymark) */}
-      <div className="sticla mx-auto flex min-h-14 max-w-7xl items-center gap-1 rounded-full border border-scris/[.07] py-1 pl-1.5 pr-1.5 shadow-[var(--umbra-card)] sm:gap-2 sm:pr-2 [@media(max-height:540px)]:min-h-12">
+      {/* bara de sus: o bara plata cu margine fina si un pixel mov in colt (tema pixel) */}
+      <div className="sticla colt-pixel mx-auto flex min-h-14 max-w-7xl items-center gap-1 border border-scris/10 py-1 pl-1.5 pr-1.5 shadow-[var(--umbra-card)] sm:gap-2 sm:pr-2 [@media(max-height:540px)]:min-h-12">
         {/* stanga sus: Wi-Fi si Bluetooth (doar pe ecranul casei) */}
         <Retea />
         <button
@@ -118,35 +118,35 @@ export function Antet() {
           aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Veghe (apasare lunga: demo)'}
         >
           <Logo className="h-9 w-9" />
-          <span className="ascunde-marit hidden text-[17px] font-semibold tracking-[-0.03em] sm:inline">Veghe</span>
+          <span className="titlu ascunde-marit hidden text-[18px] font-bold tracking-[-0.03em] sm:inline">Veghe</span>
         </button>
 
         <div className="ml-auto flex min-w-0 items-center justify-end gap-1 sm:gap-2">
-          <span className="ascunde-marit hidden items-center gap-1.5 rounded-full bg-fond/70 px-2.5 py-1 font-mono text-[10px] font-semibold text-estompat ring-1 ring-scris/[.06] md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
-            <i className={`h-2 w-2 rounded-full ${!stare.conectat ? 'bg-accent' : stare.sistem.curent ? 'bg-ok' : 'bg-atentie'}`} />
+          <span className="pixel ascunde-marit hidden items-center gap-1.5 bg-fond/70 px-2.5 py-1 text-[11px] text-estompat ring-1 ring-scris/10 md:flex" title={stare.conectat ? 'Conectat' : 'Deconectat'}>
+            <i className={`h-2 w-2 ${!stare.conectat ? 'bg-accent' : stare.sistem.curent ? 'bg-ok' : 'bg-atentie'}`} />
             {stare.sistem.curent ? 'RETEA' : `BATERIE${stare.sistem.baterie >= 0 ? ` ${stare.sistem.baterie}%` : ''}`}
           </span>
           <Ceas />
           <button
             type="button" onClick={() => deschide('sos')}
-            className={`min-h-11 shrink-0 rounded-full bg-accent bg-[linear-gradient(180deg,rgb(255_255_255/.22),transparent_60%)] px-4 text-sm font-extrabold tracking-wider text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_8px_18px_-8px_var(--c-accent)] transition-transform active:scale-95 ${urgenta ? 'animate-pulse' : ''}`}
+            className={`titlu min-h-11 shrink-0 bg-accent px-4 text-sm font-bold tracking-[0.12em] text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000)] transition-transform active:translate-y-px active:shadow-none ${urgenta ? 'animate-pulse' : ''}`}
           >
             SOS
           </button>
-          <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#1d4ed8] px-2 text-sm font-bold text-white ring-2 ring-white shadow-[0_6px_16px_-6px_#1d4ed8] transition-transform active:scale-95">
+          <button type="button" onClick={() => deschide('accesibilitate')} aria-label="Accesibilitate" title="Accesibilitate" className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 bg-[#1d4ed8] px-2 text-sm font-bold text-white ring-2 ring-white transition-transform active:scale-95">
             {ICON_ACCESIBILITATE}
             <span className="ascunde-marit hidden lg:inline">Accesibilitate</span>
           </button>
-          <button type="button" onClick={() => deschide('setari')} aria-label="Setari" className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-estompat transition-colors hover:bg-scris/[.06] active:scale-95">
+          <button type="button" onClick={() => deschide('setari')} aria-label="Setari" className="grid h-11 w-11 shrink-0 place-items-center text-estompat ring-1 ring-scris/10 transition-colors hover:bg-scris/[.06] active:scale-95">
             {ICON_SETARI}
           </button>
           {sesiune ? (
-            <button type="button" onClick={() => setConfirma(true)} className="flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-panou pl-1.5 pr-1.5 text-sm font-semibold text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] active:scale-95 sm:pr-3.5" title={`${sesiune.nume} (${sesiune.rol})`} aria-label="Blocheaza">
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-secundar text-xs font-bold text-pe-primar">{sesiune.nume.slice(0, 1)}</span>
+            <button type="button" onClick={() => setConfirma(true)} className="flex min-h-11 shrink-0 items-center gap-2 bg-panou pl-1.5 pr-1.5 text-sm font-semibold text-scris shadow-[var(--umbra-pastila)] active:scale-95 sm:pr-3.5" title={`${sesiune.nume} (${sesiune.rol})`} aria-label="Blocheaza">
+              <span className="titlu grid h-8 w-8 place-items-center bg-primar text-sm font-bold text-pe-primar">{sesiune.nume.slice(0, 1)}</span>
               <span className="hidden sm:inline">Blocheaza</span>
             </button>
           ) : (
-            <button type="button" onClick={() => deschide('pin')} aria-label="Deblocheaza" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] px-2.5 text-sm font-semibold text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_8px_18px_-8px_var(--c-primar)] active:scale-95 sm:px-4">
+            <button type="button" onClick={() => deschide('pin')} aria-label="Deblocheaza" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 bg-primar px-2.5 text-sm font-semibold text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-primar)_55%,#000)] active:translate-y-px active:shadow-none sm:px-4">
               {ICON_LACAT}<span className="hidden sm:inline">Deblocheaza</span>
             </button>
           )}
@@ -155,8 +155,8 @@ export function Antet() {
 
       {confirma && sesiune && (
         <Ecran eticheta="Confirmati deconectarea" className="bg-black/60">
-          <div className="ridica w-full max-w-sm rounded-[1.75rem] bg-panou p-6 text-center shadow-[var(--umbra-card)]">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-secundar text-lg font-bold text-pe-primar">
+          <div className="ridica colt-pixel w-full max-w-sm border border-scris/10 bg-panou p-6 text-center shadow-[var(--umbra-card)]">
+            <span className="titlu mx-auto grid h-12 w-12 place-items-center bg-primar text-lg font-bold text-pe-primar">
               {sesiune.nume.slice(0, 1)}
             </span>
             <h2 className="mt-3 text-2xl font-medium tracking-tight">Va deconectati?</h2>
@@ -226,11 +226,11 @@ export function Dock() {
 
   return (
     <nav aria-label="Pagini" className="sub-repaus fixed inset-x-0 bottom-0 z-30 px-2 pb-2 sm:px-4 sm:pb-3">
-      <div className="sticla relative mx-auto flex max-w-3xl items-stretch gap-0.5 rounded-full border border-scris/[.08] p-1.5 shadow-[var(--umbra-card)] sm:gap-1">
+      <div className="sticla colt-pixel relative mx-auto flex max-w-3xl items-stretch gap-0.5 border border-scris/10 p-1.5 shadow-[var(--umbra-card)] sm:gap-1">
         {ind && (
           <span
             aria-hidden
-            className="absolute inset-y-1.5 left-0 rounded-full bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.22),transparent_60%)] shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_8px_18px_-8px_var(--c-primar)]"
+            className="absolute inset-y-1.5 left-0 bg-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-primar)_55%,#000)]"
             style={{ width: ind.w, transform: `translateX(${ind.x}px)`, transition: 'transform .38s cubic-bezier(.3,1.3,.5,1), width .38s cubic-bezier(.3,1.3,.5,1)' }}
           />
         )}
@@ -246,7 +246,7 @@ export function Dock() {
               <span key={esteActiva ? 'activ' : 'inactiv'} className={esteActiva ? 'salt' : ''}>{p.icon}</span>
               <span className={simplu ? 'text-sm font-bold leading-none' : 'max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.01em] max-[480px]:hidden'}>{p.nume}</span>
               {n > 0 && (
-                <span className={`absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold ${p.href === '/alerte' || p.href === '/chat' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
+                <span className={`pixel absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center px-1 text-[11px] ${p.href === '/alerte' || p.href === '/chat' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
               )}
             </Link>
           );

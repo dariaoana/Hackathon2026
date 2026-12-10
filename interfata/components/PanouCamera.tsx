@@ -67,8 +67,8 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
             <div className="flex items-center justify-between text-[10px] uppercase tracking-wider text-estompat">
               <span>Ultima ora</span>
               <span className="flex gap-3 normal-case tracking-normal">
-                <span className="text-atentie-scris">— temperatura</span>
-                {gaz.length > 0 && <span className="text-accent">— gaz</span>}
+                <span className="flex items-center gap-1"><i className="h-2 w-2 bg-secundar" />temperatura</span>
+                {gaz.length > 0 && <span className="flex items-center gap-1"><i className="h-2 w-2 bg-accent" />gaz</span>}
               </span>
             </div>
             <Sparkline valori={temp} culoare="var(--c-secundar)" />
