@@ -220,6 +220,11 @@ const ICON_FEL: Record<FelSfat, string> = {
   siguranta: 'M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6zM9 12l2 2 4-4',
   grija: 'M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z',
   comunicare: 'M4 5h16v11H9l-5 4z',
+  alimentatie: 'M7 3v8a2 2 0 0 0 2 2v8M11 3v8a2 2 0 0 1-2 2M9 3v6M16 3c-1.7 1.3-2.5 3.6-2.5 6.5 0 1.5.9 2.5 2.5 2.5v9',
+  odihna: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z',
+  minte: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
+  casa: 'M3 10.5 12 3l9 7.5V21H3zM9 21v-6h6v6',
+  sprijin: 'M6 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2.5 20a6.5 6.5 0 0 1 13 0M16 11.5l2 2 3.5-4',
 };
 
 /** Doua sageti in jos: sfaturi pentru familie, dupa categoriile persoanei (2-3 pe categorie).
