@@ -108,6 +108,19 @@ Doar PIN-ul (4–8 cifre), fără nume. PIN-urile sunt unice în casă.
 {"detail": "Prea multe cereri"}
 ```
 
+### Conectare cu amprenta (telefon)
+Pe telefon, în locul PIN-ului. Amprenta rămâne în telefon (WebAuthn); casa are doar cheia publică, înregistrată
+o dată din QR-ul de pe ecranul casei (Persoane → Amprenta pe telefon). Rutele sunt ale punții (`deploy/acces.py`),
+pe aceeași adresă https Tailscale ca interfața:
+```json
+// POST /acces/login/start  {}            -> {"publicKey": {...}}  (pentru navigator.credentials.get)
+// POST /acces/login/final  {"raspuns": {...}} -> același răspuns ca POST /auth/pin (token 15 min)
+// 401: amprenta nu e a casei / neverificată; 429: 5 eșecuri -> 2 minute blocat
+```
+Puntea verifică semnătura, apoi cere token-ul backend-ului (`POST /intern/auth/amprenta {"id"}`, doar de pe Pi,
+cu cheia internă). În jurnal: `LOGIN AMPRENTĂ (telefon)`. O provocare de conectare nu deschide ușa și invers.
+În interfață: `conecteazaCuAmprenta()` din `lib/amprenta.ts`, butonul „Intra cu amprenta” pe ecranul de PIN.
+
 ### `POST /auth/fata`
 Fără corp. Backend-ul cere camerei de la ușă să recunoască persoana. Cere și **vivacitate** (o poză ținută în fața camerei e refuzată).
 Dacă primești pe WebSocket `cere_miscare_cap`, arată pe ecran „Întoarceți ușor capul”.

@@ -7,6 +7,7 @@ import { reducer, stareInitiala, type Mesaj } from './stare';
 import { Simulator, type Scenariu } from './simulator';
 import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
+import { conecteazaCuAmprenta } from './amprenta';
 import { CAMERE, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
@@ -66,6 +67,8 @@ interface Context {
   fereastra: Fereastra;
   deschide: (f: Fereastra) => void;
   deblocheaza: (pin: string) => Promise<RezultatPin>;
+  /** Telefon: conectare cu amprenta (in locul PIN-ului). */
+  deblocheazaCuAmprenta: () => Promise<{ rezultat: RezultatPin; mesaj?: string }>;
   blocheaza: () => void;
   comanda: (cmd: string) => Promise<boolean>;
   confirma: (id: number) => void;
@@ -331,6 +334,13 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     }
   }, [scrieJurnal]);
 
+  const deblocheazaCuAmprenta = useCallback(async () => {
+    const r = await conecteazaCuAmprenta();
+    if (!r.ok) return { rezultat: (r.blocat ? 'blocat' : 'gresit') as RezultatPin, mesaj: r.mesaj };
+    setSesiune({ rol: r.rol as Sesiune['rol'], nume: r.nume, id: r.id ?? undefined, token: r.token });
+    return { rezultat: 'ok' as RezultatPin };
+  }, []);
+
   const comanda = useCallback(async (cmd: string) => {
     if (sim.current) {
       sim.current.comanda(cmd);
@@ -376,7 +386,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, acum, sesiune, fereastra, deschide, deblocheaza, comanda, confirma, ajutor,
+    stare, acum, sesiune, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -459,7 +469,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       else void cerere('POST', `locatari/${id}/sterge`, {}, sesRef.current?.token);
     },
     jurnal,
-  }), [stare, acum, sesiune, fereastra, deblocheaza, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
+  }), [stare, acum, sesiune, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }
