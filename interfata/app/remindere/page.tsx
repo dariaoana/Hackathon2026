@@ -104,10 +104,10 @@ function Formular() {
 }
 
 function Rand({ r }: { r: Reminder }) {
-  const { acum, bifeaza, stergeReminder, sesiune } = useCasa();
+  const { acum, bifeaza, stergeReminder, sesiune, simplu } = useCasa();
   const facut = facutAzi(r, acum);
   const st = stareReminder(r, acum);
-  const ascuns = r.discret && !sesiune;
+  const ascuns = r.discret && !sesiune && !simplu;
   return (
     <li className="flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-scris/[.03]">
       <button type="button" role="checkbox" aria-checked={facut} aria-label={facut ? 'Debifeaza' : 'Bifeaza'} onClick={() => bifeaza(r.id, !facut)}
@@ -123,16 +123,16 @@ function Rand({ r }: { r: Reminder }) {
         </span>
       </div>
       <Pill ton={st.ton === 'ok' ? 'ok' : st.ton === 'atentie' ? 'atentie' : 'neutru'}>{st.text}</Pill>
-      <button type="button" onClick={() => stergeReminder(r.id)} aria-label="Sterge" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-estompat/80 hover:text-accent">✕</button>
+      {!simplu && <button type="button" onClick={() => stergeReminder(r.id)} aria-label="Sterge" className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-estompat/80 hover:text-accent">✕</button>}
     </li>
   );
 }
 
 export default function Remindere() {
-  const { remindere, acum, sesiune } = useCasa();
+  const { remindere, acum, sesiune, simplu } = useCasa();
   const [filtru, setFiltru] = useState<'toate' | 'azi' | 'todo'>('azi');
 
-  if (!sesiune) return <Blocat text="Reminderele sunt private. Deblocati ecranul ca sa le vedeti." />;
+  if (!sesiune && !simplu) return <Blocat text="Reminderele sunt private. Deblocati ecranul ca sa le vedeti." />;
 
   const ordine = (r: Reminder) => momentAzi(r, acum) ?? Infinity;
   const lista = remindere
@@ -146,13 +146,13 @@ export default function Remindere() {
   return (
     <div className="aparitie space-y-4">
       <Titlu eticheta="Remindere si sarcini" titlu="De facut" dreapta={<div className="flex gap-1 rounded-xl bg-panou/55 p-1">{fil('azi', 'Azi')}{fil('todo', 'Fara ora')}{fil('toate', 'Toate')}</div>} />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_340px]">
+      <div className={simplu ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 md:grid-cols-[1fr_340px]'}>
         <Card className="p-3">
           {lista.length === 0 ? <p className="p-4 text-sm text-estompat">Nimic aici.</p> : <ul className="divide-y divide-scris/[.05]">{lista.map((r) => <Rand key={r.id} r={r} />)}</ul>}
         </Card>
-        <Formular />
+        {!simplu && <Formular />}
       </div>
-      <p className="text-[11px] text-estompat/80">La ora stabilita apare un ecran mare cu textul, citit cu voce, cu &quot;Am facut&quot; si &quot;Peste 10 minute&quot;.</p>
+      {!simplu && <p className="text-[11px] text-estompat/80">La ora stabilita apare un ecran mare cu textul, citit cu voce, cu &quot;Am facut&quot; si &quot;Peste 10 minute&quot;.</p>}
     </div>
   );
 }
