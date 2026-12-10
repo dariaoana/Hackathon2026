@@ -56,7 +56,18 @@ function cuDemo(s: StareCasa, d: typeof DEMO_INITIAL): StareCasa {
   if (relee === s.sistem.relee && lumini === s.sistem.lumini) return s;
   return { ...s, sistem: { ...s.sistem, relee, lumini } };
 }
-const BLOCARE_MS = 2 * 60_000;
+const BLOCARE_MS = 2 * 60_000;          // telefonul: se blocheaza dupa 2 minute fara atingere
+const CASA_GOALA_MS = 15 * 60_000;      // ecranul casei: se deconecteaza doar daca nu e nimeni acasa atat
+const REINNOIRE_MS = 10 * 60_000;       // ecranul casei: token nou inainte sa expire (15 min pe backend)
+
+/** E cineva acasa: o persoana vazuta intr-o camera sau miscare (PIR) in ultimele `fereastraMs`. */
+export function cinevaAcasa(s: StareCasa, acum: number, fereastraMs = CASA_GOALA_MS): boolean {
+  if (Object.values(s.persoane).some((p) => p.camera)) return true;
+  return CAMERE.some((c) => {
+    const m = s.camere[c].ultimaMiscare;
+    return m !== undefined && acum - m < fereastraMs;
+  });
+}
 
 export type RezultatPin = 'ok' | 'gresit' | 'blocat' | 'indisponibil';
 
@@ -300,9 +311,42 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     if (sesiune.rol === 'admin' || (sesiune.rol === 'locatar' && !sesiune.accesRedus)) void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
   }, [live, sesiune, reincarcari]);
 
-  // blocare automata dupa 2 minute fara atingere
+  // TELEFONUL: blocare automata dupa 2 minute fara atingere.
+  // ECRANUL CASEI: nu se blocheaza cat e cineva acasa (dupa 2 minute intra in repaus, components/Repaus.tsx);
+  // se deconecteaza doar dupa CASA_GOALA_MS fara nicio persoana vazuta, fara miscare si fara atingere.
+  const ultimaPrezenta = useRef(Date.now());
   useEffect(() => {
-    if (!sesiune) return;
+    if (cinevaAcasa(stare, acum)) ultimaPrezenta.current = Date.now();
+  }, [stare, acum]);
+  useEffect(() => {
+    if (!sesiune || !peEcranulCasei()) return;
+    ultimaPrezenta.current = Date.now();
+    const atins = () => { ultimaPrezenta.current = Date.now(); };
+    const t = setInterval(() => {
+      if (Date.now() - ultimaPrezenta.current > CASA_GOALA_MS) setSesiune(null);
+    }, 30_000);
+    window.addEventListener('pointerdown', atins);
+    window.addEventListener('keydown', atins);
+    return () => { clearInterval(t); window.removeEventListener('pointerdown', atins); window.removeEventListener('keydown', atins); };
+  }, [Boolean(sesiune), sesiune?.id, sesiune?.nume]);   // nu si la reinnoirea tokenului: altfel s-ar reseta numaratoarea
+
+  // ecranul casei: tokenul (15 min) se reinnoieste cat timp sesiunea e deschisa
+  const token = sesiune?.token;
+  useEffect(() => {
+    if (!token || !peEcranulCasei()) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await fetch(`${adresaApi()}/auth/reinnoieste`, { method: 'POST', headers: { Authorization: `Bearer ${sesRef.current?.token ?? ''}` } });
+        if (r.status === 401 || r.status === 403) { setSesiune(null); return; }   // cont sters / rol schimbat
+        const d = r.ok ? await r.json() : null;
+        if (d?.token) setSesiune((s) => (s ? { ...s, token: String(d.token) } : s));
+      } catch { /* backend-ul nu raspunde: incercam la urmatorul pas */ }
+    }, REINNOIRE_MS);
+    return () => clearInterval(t);
+  }, [token === undefined]);   // un singur temporizator pe sesiune, nu unul nou la fiecare token
+
+  useEffect(() => {
+    if (!sesiune || peEcranulCasei()) return;
     let t = setTimeout(() => setSesiune(null), BLOCARE_MS);
     const activ = () => { clearTimeout(t); t = setTimeout(() => setSesiune(null), BLOCARE_MS); };
     window.addEventListener('pointerdown', activ);

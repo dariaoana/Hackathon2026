@@ -436,6 +436,15 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raise interzis("Doar display-ul de pe Pi poate cere acest token")
         return raspuns_token(Utilizator(id=None, nume="Display", rol="afisaj"))
 
+    @app.post("/auth/reinnoieste", dependencies=ECRAN)
+    def auth_reinnoieste(request: Request):
+        """Ecranul casei rămâne conectat cât e cineva acasă: cere un token nou înainte să expire.
+        Doar pe ecran (telefonul se blochează după 2 minute) și doar pentru conturi încă valide."""
+        u = autentifica(request)
+        if u.rol == "afisaj":
+            raise interzis("Tokenul display-ului se cere cu /auth/dispozitiv")
+        return raspuns_token(Utilizator(id=u.id, nume=u.nume, rol=u.rol))
+
     @app.post("/auth/pin")
     @limiter.limit("5/minute")
     def auth_pin(request: Request, cerere: CererePin):
@@ -496,8 +505,17 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     def alerte(neconfirmate: bool = False, limita: int = Query(50, ge=1, le=500), _u: Utilizator = afisaj):
         return db.lista_alerte(neconfirmate=neconfirmate, limita=limita)
 
+    def poate_confirma(request: Request) -> Utilizator:
+        """„Sunt bine”: pe ecranul casei merge și fără PIN (cine apasă e lângă ecran, în casă: persoana
+        în pericol trebuie să poată opri alarma); de pe telefon cere un cont (vizitator+)."""
+        if display_local(request):
+            if token_din_cerere(request) is None:
+                return Utilizator(id=None, nume="Display", rol="afisaj")
+            return autentifica(request)
+        return cere("vizitator")(request)
+
     @app.post("/alerte/{alerta_id}/confirma")
-    async def confirma(alerta_id: int, request: Request, u: Utilizator = vizitator):
+    async def confirma(alerta_id: int, request: Request, u: Utilizator = Depends(poate_confirma)):
         alerta = db.confirma_alerta(alerta_id, u.nume)
         if alerta is None:
             raise HTTPException(status_code=404, detail="Alertă inexistentă")
