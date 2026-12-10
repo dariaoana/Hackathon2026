@@ -117,6 +117,11 @@ CREATE TABLE IF NOT EXISTS model_rutina (
     date  BLOB NOT NULL                            -- CRIPTAT: rutina casei + pragurile învățate (când e cineva acasă)
 );
 
+CREATE TABLE IF NOT EXISTS spotify (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- un singur cont Spotify, al casei
+    date  BLOB NOT NULL                            -- CRIPTAT: tokenul de reîmprospătare
+);
+
 CREATE TABLE IF NOT EXISTS chei_date (
     id        BLOB PRIMARY KEY,                    -- id-ul din fiecare valoare criptată
     invelita  BLOB NOT NULL,                       -- cheia de date, criptată cu cheia publică a casei
@@ -688,6 +693,23 @@ class BazaDate:
         self._exec("INSERT INTO model_rutina (id, date) VALUES (1, ?) "
                    "ON CONFLICT(id) DO UPDATE SET date = excluded.date",
                    (self._c(model, "model_rutina.date"),))
+
+    # ------------------------------------------------------------ Spotify (divertisment)
+
+    def spotify_token(self) -> str | None:
+        """Tokenul de reîmprospătare. None: neconectat sau datele blocate."""
+        if not self.deblocat:
+            return None
+        r = self._exec("SELECT date FROM spotify WHERE id = 1").fetchone()
+        token = self._d(r["date"], "spotify.date") if r else None
+        return token if isinstance(token, str) else None
+
+    def salveaza_spotify(self, token: str) -> None:
+        self._exec("INSERT INTO spotify (id, date) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date",
+                   (self._c(token, "spotify.date"),))
+
+    def sterge_spotify(self) -> None:
+        self._exec("DELETE FROM spotify WHERE id = 1")
 
     def schimba_rol(self, locatar_id: int, rol: str) -> None:
         """scripts/schimba_rol.py. Casa nu rămâne niciodată fără administrator."""

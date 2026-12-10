@@ -64,6 +64,8 @@ class Setari:
     telegram_bot_token: str
     telegram_chat_id: str
     stick_fara_serie: bool = False
+    spotify_client_id: str = ""
+    spotify_redirect_uri: str = ""
 
 
 def _cale(valoare: str) -> Path:
@@ -140,6 +142,8 @@ def incarca_setari() -> Setari:
         demo_fara_pin=os.getenv("DEMO_FARA_PIN", "0").strip() == "1",
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
+        spotify_client_id=os.getenv("SPOTIFY_CLIENT_ID", "").strip(),
+        spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", "").strip(),
     )
 
 
