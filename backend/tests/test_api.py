@@ -1042,3 +1042,36 @@ def test_ecranul_isi_reinnoieste_tokenul_telefonul_nu():
         assert c.post("/api/auth/reinnoieste", headers={"Authorization": f"Bearer {afisaj}"}).status_code == 403
     with m.client(TELEFON) as tel:
         assert tel.post("/api/auth/reinnoieste", headers=m.antet(tel, "111111")).status_code == 403
+
+
+def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c):
+    """Telefon (Tailscale) și ecranul casei văd aceeași stare: luminile pe care placa nu le are
+    sunt ținute de backend și trimise tuturor; cele montate merg la Arduino."""
+    m.injecteaza(c, sistem(relee="-1-0-", lumini="-1---"))  # placa: lumina din living și releele 2, 4
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        inceput = asteapta_ws(ws, lambda x: x["tip"] == "sistem")
+        assert inceput["lumini"] == "01000" and inceput["relee"] == "01100"
+        telefon = {**m.antet(c, "111111"), **PROXY}  # prin tailscale serve
+        assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=telefon).status_code == 200
+        assert asteapta_ws(ws, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
+        assert c.post("/api/comenzi", json={"comanda": "RELEU:1:ON"}, headers=telefon).status_code == 200
+        assert asteapta_ws(ws, lambda x: x["tip"] == "sistem")["relee"] == "11100"
+        # montate: la Arduino, nu în starea ținută de backend
+        assert c.post("/api/comenzi", json={"comanda": "LUMINA:LIVING:OFF"}, headers=telefon).status_code == 200
+        assert "LUMINA:LIVING:OFF" in m.cititor.comenzi
+        assert "LUMINA:BAIE:ON" not in m.cititor.comenzi and "RELEU:1:ON" not in m.cititor.comenzi
+    # un ecran nou primește direct starea curentă
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws2:
+        assert asteapta_ws(ws2, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
+    # pană de curent: luminile se sting și rămân stinse la revenire; pe baterie nu se aprind
+    m.injecteaza(c, sistem(curent=0, relee="-1-0-", lumini="-0---"))
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=m.antet(c, "111111")).status_code == 409
+    m.injecteaza(c, sistem(relee="-1-0-", lumini="-0---"))
+    assert m.nucleu.mesaj_sistem()["lumini"] == "00000"
+
+
+def test_fara_arduino_luminile_se_comuta_tot_pe_backend(m, c):
+    m.cititor.conectat = False
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:ON"}, headers=m.antet(c, "111111")).status_code == 200
+    assert m.nucleu.mesaj_sistem()["lumini"] == "10000"
+    assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "111111")).status_code == 503
