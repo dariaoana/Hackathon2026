@@ -78,7 +78,10 @@ export interface Cartela { la: number; rezultat: 'permis' | 'refuzat' | 'blocat'
 /** accesRedus: locatar cu dizabilitati (backend: acces_redus) -> fara Jurnal si Persoane. */
 export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string; accesRedus?: boolean }
 
+export interface MesajChat { de: 'persoana' | 'apartinator'; id: string; text: string; timp: number }
+
 export interface StareCasa {
+  mesaje: MesajChat[];
   camere: Record<CameraId, StareCamera>;
   alerte: Alerta[];
   istoric: Alerta[];        // alertele rezolvate (ultimele 50), doar in memorie

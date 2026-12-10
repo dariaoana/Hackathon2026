@@ -37,6 +37,7 @@ export function stareInitiala(): StareCasa {
     viziune: { disponibil: false, ids: [] },
     raportCurent: null,
     cartela: null,
+    mesaje: [],
   };
 }
 
@@ -146,6 +147,10 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       const a = s.alerte.find((x) => x.id === Number(m.id));
       const istoric = a ? [{ ...a, rezolvata: Number(m.timp ?? acum / 1000) }, ...s.istoric].slice(0, 50) : s.istoric;
       return { ...s, alerte: s.alerte.filter((x) => x.id !== Number(m.id)), istoric };
+    }
+    case 'mesaj_chat': {
+      const n = { de: m.de === 'persoana' ? 'persoana' : 'apartinator', id: String(m.id), text: String(m.text ?? ''), timp: Number(m.timp ?? acum / 1000) } as const;
+      return { ...s, mesaje: [...s.mesaje.filter((x) => !(x.timp === n.timp && x.id === n.id)), n].slice(-30) };
     }
     case 'alerta_confirmata':
       return { ...s, alerte: s.alerte.map((x) => (x.id === Number(m.id) ? { ...x, confirmata: true } : x)) };
