@@ -65,12 +65,10 @@ function AcasaCompleta() {
           {selectata ? <PanouCamera id={selectata} onInchide={() => setSelectata(null)} /> : (
             <>
               <div className="coloana-telefon-marit grid grid-cols-2 gap-3 [@media(max-height:540px)]:gap-2.5">
-                <StatCard index={0} glow="secundar" label="Temperatura" valoare={valori && tMedie !== undefined ? tMedie : '–'} zecimale={1} unitate="°C" detaliu={valori ? undefined : 'cu PIN'}
-                  ticuri={valori && tMedie !== undefined ? (tMedie - 10) / 25 : undefined} />
-                <StatCard index={1} glow="ardezie" label="Umiditate" valoare={hMedie !== undefined ? Math.round(hMedie) : '–'} unitate="%"
-                  ticuri={hMedie !== undefined ? hMedie / 100 : undefined} />
-                <StatCard index={2} glow={gazAlerta ? 'accent' : 'primar'} label="Gaz / CO" ton={gazAlerta ? 'alerta' : 'ok'} valoare={gazAlerta ? 'Alerta' : 'Normal'} />
-                <StatCard index={3} glow={ok === camere.length ? undefined : 'atentie'} label="Camere OK" ton={ok === camere.length ? 'ok' : 'atentie'} valoare={ok} unitate={`/ ${camere.length}`} />
+                <StatCard index={0} label="Temperatura" valoare={valori && tMedie !== undefined ? tMedie : '–'} zecimale={1} unitate="°C" detaliu={valori ? undefined : 'cu PIN'} />
+                <StatCard index={1} label="Umiditate" valoare={hMedie !== undefined ? Math.round(hMedie) : '–'} unitate="%" />
+                <StatCard index={2} label="Gaz / CO" ton={gazAlerta ? 'alerta' : 'ok'} valoare={gazAlerta ? 'Alerta' : 'Normal'} />
+                <StatCard index={3} label="Camere OK" ton={ok === camere.length ? 'ok' : 'atentie'} valoare={ok} unitate={`/ ${camere.length}`} />
               </div>
               <PanouLateral onCamera={setSelectata} />
             </>
