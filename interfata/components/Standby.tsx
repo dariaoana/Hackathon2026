@@ -1,18 +1,20 @@
 'use client';
 
 // PANA DE CURENT. Pi-ul si display-ul raman pornite pe baterie pana la 50% (apoi Arduino le taie):
-//  - ECRANUL CASEI trece pe pagina de standby a placii (ESP8266, /urgenta/standby, prin puntea
-//    deploy/server_interfata.py): doar ora si bateria, cu lumina display-ului redusa (/__lumina).
-//    Daca placa nu raspunde (sau e testul din prezentare), acelasi ecran e aratat de aici.
-//  - TELEFONUL (prin Tailscale) trece, dupa o numaratoare, pe interfata de urgenta a placii
-//    (/urgenta/), care ramane accesibila si direct pe placa dupa ce Pi-ul se opreste.
-// "Interfata completa" (atingere pe ecran / "Raman aici") opreste comutarea PAUZA_MS.
-import { useEffect, useState } from 'react';
+//  - ECRANUL CASEI trece pe MODUL PE BATERIE: doar planul casei cu senzorii care merg pe baterie
+//    (gaz, CO, flacara, temperatura), pe fundal inchis, cu banda galbena a bateriei sus si lumina
+//    display-ului redusa (/__lumina). Fara meniuri: se vede de la prima privire ca e pana.
+//  - TELEFONUL (prin Tailscale) arata acelasi mod si, daca placa raspunde, ofera dupa o numaratoare
+//    interfata de urgenta a placii (/urgenta/), care merge si dupa ce Pi-ul se opreste.
+// "Interfata completa" (atingere pe banda / "Raman aici") opreste comutarea PAUZA_MS.
+import { useEffect, useRef, useState } from 'react';
 import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { culoareCamera } from '@/lib/stare';
+import { CAMERE } from '@/lib/tipuri';
+import FloorPlan from './FloorPlan';
 
 const PAUZA_MS = 10 * 60_000;
 const ASTEPTARE_MS = 3_000;      // nu comutam la o clipire a curentului
-const REINCERCARE_MS = 30_000;   // placa isi porneste reteaua proprie abia dupa 30 s fara router
 const NUMARATOARE_S = 8;
 
 async function placaRaspunde(): Promise<boolean> {
@@ -46,9 +48,6 @@ function pauza() {
   try { sessionStorage.setItem('standby-pauza', String(Date.now())); } catch { /* */ }
 }
 
-const ora = (t: number) =>
-  new Date(t).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Bucharest' });
-
 function IconBaterie({ pct }: { pct: number }) {
   const culoare = pct < 0 ? 'bg-[#778da9]/50' : pct < 20 ? 'bg-accent' : pct < 50 ? 'bg-atentie' : 'bg-ok';
   return (
@@ -59,32 +58,89 @@ function IconBaterie({ pct }: { pct: number }) {
   );
 }
 
-/** Acelasi ecran ca /standby de pe placa, aratat de interfata cand placa nu raspunde. */
-function EcranStandby({ baterie, acum, iesi }: { baterie: number; acum: number; iesi: () => void }) {
+const ALARME: { nume: string; reguli: string[] }[] = [
+  { nume: 'Gaz', reguli: ['gaz'] },
+  { nume: 'CO', reguli: ['co'] },
+  { nume: 'Foc', reguli: ['flacara', 'incendiu'] },
+  { nume: 'Apa', reguli: ['apa'] },
+];
+
+function durata(ms: number) {
+  const min = Math.floor(ms / 60_000);
+  return min < 1 ? 'chiar acum' : min < 60 ? `de ${min} min` : `de ${Math.floor(min / 60)} h ${min % 60} min`;
+}
+
+/** Modul pe baterie: banda bateriei, planul casei si senzorii esentiali. Nimic altceva. */
+function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
+  const { stare, acum, sesiune } = useCasa();
+  const b = stare.sistem.baterie;
+  const scazuta = b >= 0 && b < 20;
+  const locale = stare.sistem.alarma.split(',').filter(Boolean);
+  const activ = (reguli: string[]) =>
+    locale.some((x) => reguli.includes(x)) || stare.alerte.some((a) => reguli.includes(a.regula));
+  const cuT = CAMERE.map((c) => stare.camere[c]).filter((c) => c.t !== undefined && culoareCamera(c, acum) !== 'gri');
+  const tMedie = cuT.length ? cuT.reduce((s, c) => s + c.t!, 0) / cuT.length : undefined;
+  const valori = Boolean(sesiune);
+
   return (
-    <button type="button" onClick={iesi} aria-label="Interfata completa"
-      className="aparitie fixed inset-0 z-[55] flex cursor-pointer flex-col items-center justify-center gap-[2vh] bg-[#02060b] text-[#aab6c6]">
-      <span className="font-extralight leading-[.9] tracking-[-.05em] tabular-nums text-[#d5dbe3]" style={{ fontSize: 'min(28vw,56vh)' }}>
-        {ora(acum)}
-      </span>
-      <span className="tabular-nums text-[#8fa1bd]" style={{ fontSize: 'min(7vw,9vh)' }}>
-        <IconBaterie pct={baterie} />{baterie >= 0 ? `${baterie}%` : 'Pe baterie'}
-      </span>
-      <span className="text-sm text-[#3a4859]">Atingeti ecranul pentru interfata completa</span>
-    </button>
+    <div role="region" aria-label="Mod pe baterie"
+      className="mod-baterie aparitie fixed inset-0 z-[35] flex flex-col bg-[var(--c-fond)] text-scris">
+      {/* banda bateriei: galbena (sub 20%: rosie), pe toata latimea */}
+      <button type="button" onClick={iesi} aria-label="Interfata completa"
+        className={`flex shrink-0 items-center gap-3 px-4 py-2.5 text-left sm:px-6 ${scazuta ? 'bg-accent text-white' : 'bg-atentie text-[#1d1a10]'}`}>
+        <span className="text-[1.6rem] leading-none sm:text-[2rem]"><IconBaterie pct={b} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[11px] font-bold uppercase tracking-[.18em] opacity-80">Mod pe baterie</span>
+          <span className="block truncate text-base font-semibold sm:text-lg">Curentul lipseste {durata(acum - inceput)}</span>
+        </span>
+        <span className="font-mono text-[2rem] font-semibold leading-none tabular-nums sm:text-[2.6rem]">
+          {b >= 0 ? `${b}%` : '--'}
+        </span>
+      </button>
+
+      {/* telefon: planul sus, senzorii dedesubt; ecranul de 7" si mai mare: senzorii in dreapta */}
+      <div className="grid min-h-0 flex-1 content-center gap-2 p-2 sm:p-3 md:grid-cols-[1fr_160px] md:content-stretch">
+        <div className="aspect-[3/2] min-h-0 rounded-2xl ring-1 ring-atentie/25 md:aspect-auto">
+          <FloorPlan camere={stare.camere} persoane={[]} acum={acum} arataValori={valori} lumini={{}} />
+        </div>
+
+        {/* senzorii care raman porniti pe baterie */}
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5 md:grid-cols-1 md:grid-rows-5 md:gap-1.5">
+          {ALARME.map(({ nume, reguli }) => {
+            const alerta = activ(reguli);
+            return (
+              <li key={nume} className={`flex min-h-0 flex-col justify-center rounded-xl px-3 py-1.5 ring-1 ${alerta ? 'animate-pulse bg-accent text-white ring-accent' : 'bg-panou ring-ok/30'}`}>
+                <span className={`text-[11px] font-semibold uppercase tracking-wider ${alerta ? '' : 'text-estompat'}`}>{nume}</span>
+                <span className={`text-lg font-semibold leading-tight ${alerta ? '' : 'text-ok'}`}>{alerta ? 'ALERTA' : 'Normal'}</span>
+              </li>
+            );
+          })}
+          <li className="flex min-h-0 flex-col justify-center rounded-xl bg-panou px-3 py-1.5 ring-1 ring-scris/10">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-estompat truncate">Temperatura</span>
+            <span className="font-mono text-lg font-semibold leading-tight tabular-nums">
+              {valori && tMedie !== undefined ? `${tMedie.toFixed(1)}°` : '–'}
+            </span>
+          </li>
+        </ul>
+      </div>
+      <p className="shrink-0 px-3 pb-1.5 text-center text-[11px] leading-tight text-estompat">
+        Senzorii neesentiali sunt opriti ca sa economiseasca bateria · atingeti banda pentru interfata completa
+      </p>
+    </div>
   );
 }
 
 export default function ComutareStandby() {
-  const { stare, panaTest, acum } = useCasa();
+  const { stare, panaTest } = useCasa();
   const pana = !stare.sistem.curent;
   const live = stare.sursa === 'live' && !panaTest;   // placa reala stie de pana
   // o alarma se vede pe interfata (ecranul de urgenta), cu lumina normala
   const alarma = !!stare.sistem.alarma || stare.alerte.some((a) => a.nivel === 'urgenta' && !a.confirmata);
 
   const [ecran, setEcran] = useState(false);
-  const [local, setLocal] = useState(false);                     // ecranul de standby al interfetei
+  const [mod, setMod] = useState(false);                         // modul pe baterie
   const [numaratoare, setNumaratoare] = useState<number | null>(null);   // telefon
+  const inceput = useRef(0);
 
   useEffect(() => {
     setEcran(peEcranulCasei());
@@ -92,32 +148,25 @@ export default function ComutareStandby() {
     if (new URLSearchParams(window.location.search).has('interfata')) pauza();
   }, []);
 
-  // ECRANUL CASEI
+  // MODUL PE BATERIE, dupa ASTEPTARE_MS (nu comutam la o clipire a curentului)
   useEffect(() => {
-    if (!ecran) return;
-    if (!pana) { setLocal(false); lumina('normal'); return; }
-    let anulat = false;
+    if (!pana) { setMod(false); inceput.current = 0; if (ecran) lumina('normal'); return; }
+    if (!inceput.current) inceput.current = Date.now();
+    if (mod) return;
+    // dupa "interfata completa": revine singur la sfarsitul pauzei
     let t: ReturnType<typeof setTimeout>;
-    const incearca = async () => {
-      if (anulat) return;
+    const incearca = () => {
       if (inPauza()) { t = setTimeout(incearca, 15_000); return; }
-      lumina('redus');
-      if (live && await placaRaspunde()) {
-        if (!anulat) window.location.replace('/urgenta/standby');
-        return;
-      }
-      if (anulat) return;
-      setLocal(true);
-      if (live) t = setTimeout(incearca, REINCERCARE_MS);   // poate placa raspunde intre timp
+      setMod(true);
     };
     t = setTimeout(incearca, ASTEPTARE_MS);
-    return () => { anulat = true; clearTimeout(t); };
-  }, [ecran, pana, live]);
+    return () => clearTimeout(t);
+  }, [ecran, pana, mod]);
 
-  // alarma peste standby: lumina normala cat dureaza
+  // lumina display-ului: redusa pe baterie, normala cat dureaza o alarma
   useEffect(() => {
-    if (ecran && pana && local) lumina(alarma ? 'normal' : 'redus');
-  }, [ecran, pana, local, alarma]);
+    if (ecran && pana && mod) lumina(alarma ? 'normal' : 'redus');
+  }, [ecran, pana, mod, alarma]);
 
   // TELEFONUL
   useEffect(() => {
@@ -136,13 +185,14 @@ export default function ComutareStandby() {
     return () => clearTimeout(t);
   }, [numaratoare]);
 
-  if (ecran && pana && local && !alarma) {
-    return <EcranStandby baterie={stare.sistem.baterie} acum={acum}
-      iesi={() => { pauza(); setLocal(false); lumina('normal'); }} />;
-  }
+  const vedere = pana && mod
+    ? <ModBaterie inceput={inceput.current || Date.now()} iesi={() => { pauza(); setMod(false); if (ecran) lumina('normal'); }} />
+    : null;
   if (numaratoare !== null && pana) {
     const b = stare.sistem.baterie;
     return (
+      <>
+      {vedere}
       <div role="alertdialog" aria-modal="true" aria-labelledby="standby-titlu"
         className="aparitie fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm">
         <div className="ridica w-full max-w-md rounded-[1.75rem] bg-panou p-6 text-center shadow-[var(--umbra-card)]">
@@ -165,7 +215,8 @@ export default function ComutareStandby() {
           </div>
         </div>
       </div>
+      </>
     );
   }
-  return null;
+  return vedere;
 }
