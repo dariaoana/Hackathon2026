@@ -55,7 +55,7 @@ function Schelet({ children }: { children: ReactNode }) {
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
-  const pagini = paginiPentru(sesiune?.rol);
+  const pagini = paginiPentru(sesiune);
   const index = indexPagina(cale, pagini);
   const anterior = useRef(index);
   const [directie, setDirectie] = useState<1 | -1>(1);

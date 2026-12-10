@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
+import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Ecran } from '@/components/Ecran';
 import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
@@ -256,6 +257,7 @@ export default function Persoane() {
   const [adauga, setAdauga] = useState(false);
   if (!sesiune) return <Blocat text="Profilurile sunt private. Deblocati ecranul ca sa le vedeti." />;
   if (sesiune.rol === 'vizitator') return <Blocat text="Vizitatorii nu au acces la profiluri." />;
+  if (!vedePersoaneSiJurnal(sesiune)) return <Blocat text="Pagina Persoane nu e disponibila pentru acest cont." />;
 
   return (
     <div className="aparitie space-y-4">

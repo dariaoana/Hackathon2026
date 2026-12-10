@@ -75,7 +75,8 @@ export interface Viziune { disponibil: boolean; model?: string; functioneaza?: b
 // Cartela RFID citita la usa (mesajul backend-ului {"tip":"cartela"}): permis = usa s-a deschis
 export interface Cartela { la: number; rezultat: 'permis' | 'refuzat' | 'blocat' | 'esuat'; nume: string | null }
 
-export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string }
+/** accesRedus: locatar cu dizabilitati (backend: acces_redus) -> fara Jurnal si Persoane. */
+export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string; accesRedus?: boolean }
 
 export interface StareCasa {
   camere: Record<CameraId, StareCamera>;
@@ -120,6 +121,10 @@ export const CATEGORII: Record<string, string> = {
   cardiac: 'Boli cardiace',
   deficiente_auz: 'Deficiente de auz',
   dementa: 'Dementa',
+  orb: 'Nevazator',
+  scaun_rotile: 'Scaun cu rotile',
+  amputat: 'Amputare / proteza',
+  hipertensiune: 'Hipertensiune',
 };
 
 export interface Locatar {

@@ -16,6 +16,7 @@ interface StareSecuritate {
   recuperare_expira_in: number | null;
   are_recuperare: boolean;
   recuperare_blocata_in: number;
+  blocat_manual?: boolean;
   stickuri: { folder: string; are_cheie: boolean }[];
 }
 
@@ -125,6 +126,12 @@ export default function Administratie() {
     if (r.ok) { setMesaj('Datele sunt blocate.'); reincarcaDate(); } else setEroare(String(r.date.detail ?? 'Eroare'));
   });
 
+  const redeschide = () => actiune(async () => {
+    const r = await cere('POST', 'admin/redeschide');
+    if (r.ok) { setMesaj('Datele sunt deschise din nou cu cheia din Raspberry Pi.'); reincarcaDate(); }
+    else setEroare(String(r.date.detail ?? 'Eroare'));
+  });
+
   const recuperareNoua = () => actiune(async () => {
     const r = await cere('POST', 'admin/recuperare/noua');
     if (r.ok) setParolaNoua(String(r.date.parola)); else setEroare(String(r.date.detail ?? 'Eroare'));
@@ -169,7 +176,23 @@ export default function Administratie() {
           </div>
         )}
         {deblocat && (
-          <button type="button" className={btnSecundar} disabled={lucrez} onClick={blocheaza}>Blocheaza datele acum</button>
+          <>
+            <p className="text-sm text-estompat">
+              Blocate, datele raman inchise chiar daca cheia sta mereu in Raspberry Pi. Se deschid la loc doar cu
+              butonul de aici, cu stick-ul scos si pus la loc sau cu parola de recuperare.
+            </p>
+            <button type="button" className={btnSecundar} disabled={lucrez} onClick={() => void blocheaza()}>
+              {lucrez ? 'Blochez...' : 'Blocheaza datele acum'}
+            </button>
+          </>
+        )}
+        {s && !deblocat && (s.blocat_manual || s.stickuri.some((st) => st.are_cheie)) && (
+          <>
+            <p className="text-sm text-estompat">Datele au fost blocate din acest ecran. Cheia casei e inca in Raspberry Pi.</p>
+            <button type="button" className={btnPrimar} disabled={lucrez} onClick={() => void redeschide()}>
+              {lucrez ? 'Deschid...' : 'Redeschide cu cheia'}
+            </button>
+          </>
         )}
       </Card>
 
@@ -234,7 +257,10 @@ export default function Administratie() {
               <ul className="space-y-2">
                 {s.stickuri.map((st) => (
                   <li key={st.folder} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-fond/60 p-3">
-                    <span className="min-w-0 break-all font-mono text-xs">{st.folder}</span>
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{st.folder.startsWith('/media/') ? 'Stick USB' : 'Cardul Raspberry Pi (mereu conectat)'}</span>
+                      <span className="block break-all font-mono text-xs text-estompat">{st.folder}</span>
+                    </span>
                     <span className="flex items-center gap-2">
                       {st.are_cheie && <Pill ton="gri">are deja o cheie</Pill>}
                       <button type="button" className={btnPrimar} disabled={lucrez} onClick={() => void scriePeStick(st.folder)}>
