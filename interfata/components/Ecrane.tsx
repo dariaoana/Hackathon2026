@@ -90,9 +90,9 @@ export function Deblocare() {
     return c;
   }, []);
 
-  // PIN de 4-6 cifre: la 6 se verifica singur, mai scurt -> butonul OK
+  // PIN de exact 6 cifre: la a 6-a cifra se verifica singur
   const verifica = async (p: string) => {
-    if (p.length < 4 || verific) return;
+    if (p.length !== 6 || verific) return;
     setVerific(true);
     const r = await deblocheaza(p);
     setVerific(false);
@@ -132,7 +132,7 @@ export function Deblocare() {
           ))}
           <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-xl text-sm text-estompat">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
-          <button type="button" onClick={() => void verifica(pin)} disabled={pin.length < 4 || verific}
+          <button type="button" onClick={() => void verifica(pin)} disabled={pin.length !== 6 || verific}
             className="min-h-14 rounded-xl bg-primar text-sm font-semibold text-pe-primar disabled:opacity-30">
             {verific ? '...' : 'OK'}
           </button>

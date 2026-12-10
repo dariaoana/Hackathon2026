@@ -52,13 +52,13 @@ def test_parola_noua_cere_datele_deblocate(tmp_path):
 def test_cheie_noua_pastreaza_datele_si_scoate_stickul_vechi(tmp_path):
     cale = tmp_path / "casa.db"
     db = baza(cale)
-    ion = db.adauga_locatar("Ion", "locatar", pin="1111", date_medicale={"afectiuni": ["diabet"]})
+    ion = db.adauga_locatar("Ion", "locatar", pin="111111", date_medicale={"afectiuni": ["diabet"]})
     parola_veche = db.parola_recuperare_noua()
 
     parola = db.cheie_noua()
     assert db.seif.publica_b64 != chei.PUBLICA
     assert db.locatar(ion, cu_date_sensibile=True)["date_medicale"] == {"afectiuni": ["diabet"]}
-    db.adauga_locatar("Maria", "admin", pin="2222")          # scrie mai departe, cu cheia nouă
+    db.adauga_locatar("Maria", "admin", pin="222222")          # scrie mai departe, cu cheia nouă
     with pytest.raises(EroareStick):
         db.deschide_cu_recuperare(normalizeaza_parola(parola_veche))
     db.inchide()
@@ -118,7 +118,7 @@ def mediu_fara_stick(**setari) -> tuple[Mediu, str]:
 def test_adminul_deschide_datele_cu_parola_de_pe_ecran():
     m, parola = mediu_fara_stick()
     with m.client(LOCAL) as c:
-        maria = m.antet(c, "2222")                       # adminul intră cu PIN-ul și fără stick
+        maria = m.antet(c, "222222")                       # adminul intră cu PIN-ul și fără stick
         s = c.get("/api/admin/securitate", headers=maria).json()
         assert s["date_deblocate"] is False and s["are_recuperare"] is True
         assert c.get(f"/api/locatari/{m.ion}", headers=maria).status_code == 423
@@ -142,10 +142,10 @@ def test_adminul_deschide_datele_cu_parola_de_pe_ecran():
 def test_administratia_doar_pentru_admin_si_doar_pe_ecran():
     m, parola = mediu_fara_stick()
     with m.client(LOCAL) as c:
-        ion = m.antet(c, "1111")
+        ion = m.antet(c, "111111")
         assert c.get("/api/admin/securitate", headers=ion).status_code == 403
         assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola}, headers=ion).status_code == 403
-        maria = m.antet(c, "2222")
+        maria = m.antet(c, "222222")
         # prin Tailscale (proxy local), chiar și cu tokenul adminului
         for cerere in (lambda: c.get("/api/admin/securitate", headers={**maria, **PROXY}),
                        lambda: c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola},
@@ -154,7 +154,7 @@ def test_administratia_doar_pentru_admin_si_doar_pe_ecran():
                                       headers={**maria, **PROXY})):
             assert cerere().status_code == 403
     with m.client(TELEFON) as t:
-        maria = m.antet(t, "2222")
+        maria = m.antet(t, "222222")
         assert t.post("/api/admin/recuperare/deblocheaza", json={"parola": parola}, headers=maria).status_code == 403
     assert not m.db.deblocat
 
@@ -162,7 +162,7 @@ def test_administratia_doar_pentru_admin_si_doar_pe_ecran():
 def test_parola_se_blocheaza_dupa_5_greseli():
     m, parola = mediu_fara_stick()
     with m.client(LOCAL) as c:
-        maria = m.antet(c, "2222")
+        maria = m.antet(c, "222222")
         for _ in range(4):
             assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": "X"}, headers=maria).status_code == 401
         assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": "X"}, headers=maria).status_code == 429
@@ -189,7 +189,7 @@ def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
     stick.mkdir()
     m, parola = mediu_fara_stick(stick_cauta=(str(stick / "casa-sigura.cheie"),), stick_fara_serie=True)
     with m.client(LOCAL) as c:
-        maria = m.antet(c, "2222")
+        maria = m.antet(c, "222222")
         # fără date deblocate nu se poate face cheie nouă
         assert c.post("/api/admin/cheie/noua", json={"confirmare": "CHEIE NOUA"}, headers=maria).status_code == 423
         assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola}, headers=maria).status_code == 200
@@ -223,6 +223,6 @@ def test_scrierea_pe_stick_cere_seria_usb(tmp_path):
     stick.mkdir()
     m = Mediu(deblocat=True, stick_cauta=(str(stick / "casa-sigura.cheie"),))
     with m.client(LOCAL) as c:
-        r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=m.antet(c, "2222"))
+        r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=m.antet(c, "222222"))
         assert r.status_code == 409
     assert not (stick / "casa-sigura.cheie").exists()

@@ -399,6 +399,21 @@ class BazaDate:
         r = self._exec("SELECT id FROM locatari WHERE rol = 'admin' ORDER BY id LIMIT 1").fetchone()
         return r["id"] if r else None
 
+    def schimba_pin(self, locatar_id: int, pin: str) -> None:
+        """PIN nou pentru un cont (scripts/schimba_pin.py). EroareDate dacă e invalid sau folosit."""
+        try:
+            pin = valideaza_pin(pin)
+        except ValueError as e:
+            raise EroareDate(str(e)) from None
+        amprenta = amprenta_pin(pin, self._secret_pin)
+        with self._tranzactie() as con:
+            alt = con.execute("SELECT id FROM locatari WHERE pin_amprenta = ?", (amprenta,)).fetchone()
+            if alt and alt["id"] != locatar_id:
+                raise EroareDate("PIN-ul este deja folosit")
+            if con.execute("UPDATE locatari SET pin_hash = ?, pin_amprenta = ? WHERE id = ?",
+                           (hash_pin(pin), amprenta, locatar_id)).rowcount == 0:
+                raise EroareDate("Locatar inexistent")
+
     def gaseste_dupa_pin(self, pin: str) -> dict | None:
         amprenta = amprenta_pin(pin, self._secret_pin)
         r = self._exec(
