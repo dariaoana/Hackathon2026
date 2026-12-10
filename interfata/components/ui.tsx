@@ -83,13 +83,13 @@ export function StatCard({ label, valoare, zecimale, unitate, detaliu, ton = 'ne
   label: string; valoare: ReactNode; zecimale?: number; unitate?: string; detaliu?: ReactNode; ton?: Ton; index?: number;
 }) {
   return (
-    <Card className="ridica flex min-w-0 flex-col p-4 sm:p-5" style={{ animationDelay: `${index * 70}ms` }}>
+    <Card className="ridica flex min-w-0 flex-col p-4 sm:p-5 [@media(max-height:540px)]:p-3" style={{ animationDelay: `${index * 70}ms` }}>
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-estompat">{label}</span>
         <span className={`h-2 w-2 shrink-0 rounded-full ${PUNCT[ton]}`} />
       </div>
-      <div className="mt-3 flex items-baseline gap-1">
-        <span className="text-[clamp(1.7rem,1.3rem+1.4vw,2.4rem)] font-medium leading-none tracking-[-0.04em] tabular-nums">
+      <div className="mt-3 flex items-baseline gap-1 [@media(max-height:540px)]:mt-2">
+        <span className="text-[clamp(1.7rem,1.3rem+1.4vw,2.4rem)] font-medium leading-none tracking-[-0.04em] tabular-nums [@media(max-height:540px)]:text-[1.65rem]">
           {typeof valoare === 'number' ? <Numar valoare={valoare} zecimale={zecimale} /> : valoare}
         </span>
         {unitate && <span className="text-sm text-estompat">{unitate}</span>}
