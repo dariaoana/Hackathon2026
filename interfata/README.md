@@ -104,9 +104,11 @@ Alte adrese (doar pentru dezvoltare): `.env.local` cu `NEXT_PUBLIC_WS_URL` /
 Filele arata numarul de alerte neconfirmate si de remindere scadente. Pe display-ul de 7"
 apar doar iconitele.
 
-**Codul QR de langa logo:** duce la `/prezentare/`, pagina de prezentare a proiectului (fara bara de
-sus si dock, servita tot de pe Pi). Atingere = codul se mareste peste un fundal intunecat. Pe ecranul
-casei adresa e cea Tailscale (`/acces/adresa`), altfel adresa din bara. Ascuns in modul simplu.
+**Butonul „Despre” (i) din bara de sus:** duce la `/prezentare/`, pagina de prezentare a proiectului, pe
+telefon si pe ecranul casei. Fara bara de sus si dock, cu butonul INAPOI; casa ramane conectata, iar
+urgentele, soneria si reminderele apar si peste ea.
+
+**SOS:** pe ecranul casei e in bara de sus; pe telefon e butonul rosu de deasupra dock-ului (orice pagina).
 
 **Luminile** au o pauza de 3 s intre doua comutari (`lib/lumini.ts`, si pe backend: 429), ca sa nu
 se arda becurile; comutatorul arata secundele ramase.

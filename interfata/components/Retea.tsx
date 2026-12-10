@@ -66,14 +66,15 @@ function Fereastra({ titlu, icon, children, onInchide }: { titlu: string; icon: 
   );
 }
 
-function PanouWifi({ stare, onSchimbat }: { stare: StareRetea['wifi']; onSchimbat: () => void }) {
-  const { sesiune, deschide } = useCasa();
+function PanouWifi({ stare, onSchimbat, onDeblocheaza }: { stare: StareRetea['wifi']; onSchimbat: () => void; onDeblocheaza: () => void }) {
+  const { sesiune } = useCasa();
   const [retele, setRetele] = useState<ReteaWifi[] | null>(null);
   const [aleasa, setAleasa] = useState<ReteaWifi | null>(null);
   const [parola, setParola] = useState('');
   const [lucrez, setLucrez] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<{ ok: boolean; text: string } | null>(null);
-  const admin = sesiune?.rol === 'admin' && !!sesiune.token;
+  // dupa rol, nu dupa token: in simulator (localhost) sesiunea nu are token; pe Pi cererile il trimit
+  const admin = sesiune?.rol === 'admin';
 
   const cauta = useCallback(async (rescan: boolean) => {
     setLucrez('Caut retele...');
@@ -102,7 +103,7 @@ function PanouWifi({ stare, onSchimbat }: { stare: StareRetea['wifi']; onSchimba
       {!admin ? (
         <div className="space-y-3 text-sm text-estompat">
           <p>Reteaua Wi-Fi o schimba doar administratorul: o retea gresita ar scoate casa de pe internet (telefoanele nu ar mai primi alertele).</p>
-          <button type="button" className={btnPrimar} onClick={() => deschide('pin')}>Deblocheaza cu PIN-ul de admin</button>
+          <button type="button" className={btnPrimar} onClick={onDeblocheaza}>Deblocheaza cu PIN-ul de admin</button>
         </div>
       ) : (
         <>
@@ -141,12 +142,12 @@ function PanouWifi({ stare, onSchimbat }: { stare: StareRetea['wifi']; onSchimba
   );
 }
 
-function PanouBt({ stare, onSchimbat }: { stare: StareRetea['bt']; onSchimbat: () => void }) {
-  const { sesiune, deschide } = useCasa();
+function PanouBt({ stare, onSchimbat, onDeblocheaza }: { stare: StareRetea['bt']; onSchimbat: () => void; onDeblocheaza: () => void }) {
+  const { sesiune } = useCasa();
   const [lista, setLista] = useState<DispozitivBt[] | null>(null);
   const [lucrez, setLucrez] = useState<string | null>(null);
   const [mesaj, setMesaj] = useState<{ ok: boolean; text: string } | null>(null);
-  const cont = !!sesiune?.token && sesiune.rol !== 'vizitator';
+  const cont = !!sesiune && sesiune.rol !== 'vizitator';
 
   const incarca = useCallback(async (cauta: boolean) => {
     setLucrez(cauta ? 'Caut dispozitive (8 secunde)... Puneti castile sau boxa in modul de asociere.' : 'Incarc...');
@@ -168,7 +169,7 @@ function PanouBt({ stare, onSchimbat }: { stare: StareRetea['bt']; onSchimbat: (
     return (
       <div className="space-y-3 text-sm text-estompat">
         <p>Castile sau boxa Bluetooth se conecteaza dupa ce deblocati cu PIN-ul.</p>
-        <button type="button" className={btnPrimar} onClick={() => deschide('pin')}>Deblocheaza</button>
+        <button type="button" className={btnPrimar} onClick={onDeblocheaza}>Deblocheaza</button>
       </div>
     );
   }
@@ -211,6 +212,16 @@ export default function Retea() {
   const [deschis, setDeschis] = useState<'wifi' | 'bt' | null>(null);
   useEffect(() => setEcran(peEcranulCasei()), []);
 
+  // „Deblocheaza”: fereastra se inchide (altfel PIN-ul ar aparea sub ea), iar dupa un PIN bun se redeschide
+  const { sesiune, deschide, fereastra } = useCasa();
+  const [revino, setRevino] = useState<{ id: 'wifi' | 'bt'; inainte: typeof sesiune } | null>(null);
+  const deblocheaza = (id: 'wifi' | 'bt') => { setDeschis(null); setRevino({ id, inainte: sesiune }); deschide('pin'); };
+  useEffect(() => {
+    if (!revino) return;
+    if (sesiune && sesiune !== revino.inainte) { setDeschis(revino.id); setRevino(null); }   // PIN nou, bun
+    else if (fereastra !== 'pin') setRevino(null);                                          // PIN anulat
+  }, [sesiune, fereastra, revino]);
+
   const citeste = useCallback(async () => {
     const r = await cere<StareRetea>('GET', '/__retea');
     setStare(r.ok && r.date.wifi ? r.date : { wifi: { disponibil: false }, bt: { disponibil: false } });
@@ -241,12 +252,12 @@ export default function Retea() {
       </span>
       {deschis === 'wifi' && stare && (
         <Fereastra titlu="Wi-Fi" icon={ICON_WIFI} onInchide={() => setDeschis(null)}>
-          <PanouWifi stare={stare.wifi} onSchimbat={() => void citeste()} />
+          <PanouWifi stare={stare.wifi} onSchimbat={() => void citeste()} onDeblocheaza={() => deblocheaza('wifi')} />
         </Fereastra>
       )}
       {deschis === 'bt' && stare && (
         <Fereastra titlu="Bluetooth" icon={ICON_BT} onInchide={() => setDeschis(null)}>
-          <PanouBt stare={stare.bt} onSchimbat={() => void citeste()} />
+          <PanouBt stare={stare.bt} onSchimbat={() => void citeste()} onDeblocheaza={() => deblocheaza('bt')} />
         </Fereastra>
       )}
     </>

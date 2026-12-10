@@ -6,6 +6,7 @@
 // Ilustratiile SVG: ./ilustratii.tsx; animatiile si formele (trepte, hexagon, romb): ./prezentare.css.
 // Etichetele mici sunt in Silkscreen, care nu are diacritice: le scriem fara.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import Logo, { MOTO, NumeLogo } from '@/components/Logo';
 import { useTema } from '@/lib/tema';
 import { CasaErou, Flux, Iconita, Puls, ScutOrbita, Trepte, type NumeIconita } from './ilustratii';
@@ -125,6 +126,11 @@ export default function Prezentare() {
 
       <div className="relative mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6">
         <header className="trepte flex items-center gap-3 bg-panou/90 p-2.5 pr-3">
+          {/* inapoi in aplicatie (pe ecranul casei nu exista bara de adrese) */}
+          <Link href="/" aria-label="Inapoi in Dome" className="pixel flex min-h-11 shrink-0 items-center gap-1.5 bg-primar px-3 text-[12px] text-pe-primar transition-transform active:scale-95">
+            <svg viewBox="0 0 8 8" className="h-2.5 w-2.5" fill="currentColor" shapeRendering="crispEdges" aria-hidden><path d="M4 0h2v2H4zM2 2h2v2H2zM0 4h2v0zM2 4h2v2H2zM4 6h2v2H4zM0 3h2v2H0z" /></svg>
+            INAPOI
+          </Link>
           <Logo className="h-10 w-10" animat />
           <NumeLogo className="text-xl" />
           <span className="pixel ml-1 hidden text-[11px] text-estompat sm:inline">// DOMUL DE APARARE AL CASEI</span>
