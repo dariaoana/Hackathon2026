@@ -4,7 +4,6 @@
 // Stick pierdut -> parola de recuperare (generata la instalare) deschide datele pentru 30 de minute
 // -> "Cheie noua" (stick-ul pierdut nu mai deschide nimic) -> se scrie cheia pe un stick nou.
 // Backend: GET/POST /admin/* (docs/api.md, docs/securitate.md).
-import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
@@ -156,8 +155,7 @@ export default function Administratie() {
 
   return (
     <div className="aparitie space-y-4">
-      <Titlu eticheta="Administratie" titlu="Cheia casei"
-        dreapta={<Link href="/persoane" className={btnSecundar}>Conturi si persoane</Link>} />
+      <Titlu eticheta="Administratie" titlu="Cheia casei" />
 
       {parolaNoua && <ParolaNoua parola={parolaNoua} onGata={() => setParolaNoua(null)} />}
       {mesaj && <p role="status" className="rounded-2xl bg-ok/15 px-4 py-2 text-sm">{mesaj}</p>}
@@ -282,15 +280,6 @@ export default function Administratie() {
           </Card>
         </>
       )}
-
-      <Card className="space-y-2 p-5">
-        <h2 className="font-semibold">Conturi noi</h2>
-        <p className="text-sm text-estompat">
-          Persoanele si conturile (PIN, rol, date medicale) se adauga din pagina Persoane, cu datele deschise
-          (stick-ul in Raspberry Pi sau parola de recuperare).
-        </p>
-        <Link href="/persoane" className={`${btnPrimar} inline-flex`}>Adauga persoana</Link>
-      </Card>
     </div>
   );
 }

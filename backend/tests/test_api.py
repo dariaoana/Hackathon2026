@@ -984,3 +984,33 @@ def test_modelul_rutinei_se_incarca_la_pornire_si_nu_e_suprascris_de_unul_mai_sa
     # cel încărcat învață mai departe și se salvează
     n2.motor.adaptiv.inregistreaza(pid, "baie", "zi", 400.0)
     assert n2.salveaza_model() is True
+
+
+def test_adminul_vede_si_schimba_pinul_unei_persoane():
+    m = Mediu()
+    with m.client(LOCAL) as c:
+        maria = m.antet(c, "222222")
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).json() == {"pin": "111111"}
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=m.antet(c, "111111")).status_code == 403   # nu și locatarul
+        assert c.get("/api/locatari/999/pin", headers=maria).status_code == 404
+
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "12ab"}, headers=maria).status_code == 422
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "222222"}, headers=maria).status_code == 409  # al Mariei
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "654321"}, headers=maria).json() == {"ok": True}
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).json() == {"pin": "654321"}
+        assert c.post("/api/auth/pin", json={"pin": "654321"}).json()["nume"] == "Ion"
+        assert c.post("/api/auth/pin", json={"pin": "111111"}).status_code == 401
+    # PIN-ul nu apare nici în jurnal, nici în clar în baza de date
+    assert "654321" not in str(m.db.jurnal(200))
+    assert any(i["actiune"] == "VEZI PIN" for i in m.db.jurnal(200))
+
+
+def test_pinul_nu_se_vede_de_pe_telefon_si_nici_cu_datele_blocate():
+    m = Mediu()
+    with m.client(TELEFON) as c:
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=m.antet(c, "222222")).status_code == 403
+    with m.client(LOCAL) as c:
+        maria = m.antet(c, "222222")
+        m.db.seif.blocheaza()
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).status_code == 423
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "654321"}, headers=maria).status_code == 423

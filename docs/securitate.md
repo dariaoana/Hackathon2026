@@ -7,7 +7,8 @@
 
 1. **Toate datele personale sunt criptate pe Raspberry Pi**: nume, profiluri de risc, vârste, date medicale,
    contacte, fețe, citirile senzorilor, alertele, jurnalul de acces, penele de curent, reminderele (medicamente),
-   modelul rutinei (la ce ore e cineva acasă, cât stă fiecare în baie).
+   modelul rutinei (la ce ore e cineva acasă, cât stă fiecare în baie), PIN-urile (o copie criptată, ca
+   adminul să le poată vedea pe ecranul casei; la conectare se verifică hash-ul Argon2).
 2. **Cheia de citire stă pe un stick USB** (cheia fizică). Fără stick, nimeni (nici backend-ul) nu poate citi datele.
 3. **Fără stick, casa protejează mai departe**: alarmele de gaz / fum / CO, căderea, SOS-ul, luminile, ușa și
    PIN-ul merg. Ce se întâmplă se scrie criptat și se poate citi când revine stick-ul.

@@ -308,3 +308,26 @@ def test_citirile_din_fire_diferite_nu_se_incurca():
     for f in fire:
         f.join()
     assert gresite == []
+
+
+def test_pinul_e_pastrat_criptat_iar_bazele_vechi_primesc_coloana(tmp_path):
+    import sqlite3
+    from tests import chei
+    from app.db import BazaDate
+
+    cale = tmp_path / "casa.db"
+    db = BazaDate(cale, chei.seif(), secret_pin="test")
+    ion = db.adauga_locatar("Ion", "locatar", pin="135790")
+    assert db.pin_locatar(ion) == "135790"
+    db.inchide()
+    assert b"135790" not in b"".join(f.read_bytes() for f in tmp_path.glob("casa.db*"))
+
+    # bază de dinainte: fără coloană -> se adaugă; PIN-ul vechi (doar hash) nu se poate arăta
+    con = sqlite3.connect(cale)
+    con.execute("ALTER TABLE locatari DROP COLUMN pin_criptat")
+    con.commit()
+    con.close()
+    db = BazaDate(cale, chei.seif(), secret_pin="test")
+    assert db.pin_locatar(ion) is None
+    db.schimba_pin(ion, "246802")
+    assert db.pin_locatar(ion) == "246802"

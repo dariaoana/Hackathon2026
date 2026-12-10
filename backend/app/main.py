@@ -180,6 +180,10 @@ def _text_contact(date: dict | None) -> str:
     return " – ".join(str(date[k]) for k in ("nume", "telefon") if date.get(k))
 
 
+class CererePin(BaseModel):
+    pin: str = Field(min_length=1, max_length=16)
+
+
 class CerereInrolare(BaseModel):
     consimtamant: bool  # GDPR: fără bifă, nu înrolăm
 
@@ -601,6 +605,28 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         await nucleu.sincronizeaza_fete()
         jurnal(request, u, f"permis (față înregistrată pentru #{locatar_id}, cu consimțământ)")
         return {"ok": True, "poze_folosite": rezultat.get("poze_folosite")}
+
+    @app.get("/locatari/{locatar_id}/pin", dependencies=ECRAN_STICK)
+    def vezi_pin(locatar_id: int, request: Request, u: Utilizator = admin):
+        """Adminul vede PIN-ul unei persoane (ecranul casei, date deblocate). PIN-ul nu ajunge în jurnal."""
+        try:
+            pin = db.pin_locatar(locatar_id)
+        except EroareDate:
+            raise HTTPException(status_code=404, detail="Locatar inexistent") from None
+        jurnal(request, u, f"permis (PIN-ul lui #{locatar_id} afișat)", "VEZI PIN")
+        return {"pin": pin}
+
+    @app.post("/locatari/{locatar_id}/pin", dependencies=ECRAN_STICK)
+    def schimba_pin_locatar(locatar_id: int, cerere: CererePin, request: Request, u: Utilizator = admin):
+        try:
+            db.schimba_pin(locatar_id, cerere.pin)
+        except EroareDate as e:
+            mesaj = str(e)
+            cod = 404 if "inexistent" in mesaj else 409 if "deja folosit" in mesaj else 422
+            jurnal(request, u, f"refuzat ({mesaj})", "SCHIMBA PIN")
+            raise HTTPException(status_code=cod, detail=mesaj) from None
+        jurnal(request, u, f"permis (PIN nou pentru #{locatar_id})", "SCHIMBA PIN")
+        return {"ok": True}
 
     @app.post("/locatari/{locatar_id}/cartela", status_code=201, dependencies=ECRAN)
     async def inroleaza_cartela(locatar_id: int, request: Request, u: Utilizator = admin):
