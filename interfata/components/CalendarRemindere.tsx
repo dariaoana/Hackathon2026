@@ -167,8 +167,10 @@ export function LunaCalendar({ aleasa, onAlege, className = '' }: { aleasa: stri
                   className={`relative flex flex-col items-center justify-center gap-1 transition-colors ${eAleasa ? 'bg-primar text-pe-primar' : data === azi ? 'bg-primar/15 text-scris ring-2 ring-primar' : inLuna ? 'bg-fond/60 text-scris' : 'text-estompat/50'}`}>
                   <span className="cifre text-sm leading-none">{d.getDate()}</span>
                   {ale.length > 0 && (
-                    <span className="flex gap-0.5" aria-hidden>
-                      {ale.slice(0, 3).map((r) => <i key={r.id} className={`h-1.5 w-1.5 ${eAleasa ? 'bg-pe-primar' : 'bg-secundar'}`} />)}
+                    <span className="flex items-center gap-0.5" aria-hidden>
+                      {/* cate un patratel pentru fiecare reminder (pana la 4); peste 4: trei patratele si +N */}
+                      {ale.slice(0, ale.length > 4 ? 3 : 4).map((r) => <i key={r.id} className={`h-1.5 w-1.5 ${eAleasa ? 'bg-pe-primar' : 'bg-secundar'}`} />)}
+                      {ale.length > 4 && <span className={`pixel text-[9px] leading-none ${eAleasa ? 'text-pe-primar' : 'text-secundar'}`}>+{ale.length - 3}</span>}
                     </span>
                   )}
                 </button>

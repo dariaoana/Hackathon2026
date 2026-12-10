@@ -2,7 +2,8 @@
 
 import { useCasa, useAcum } from '@/lib/casa';
 import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
-import { NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
+import { CAMERE, NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
+import { useSlide } from '@/lib/slide';
 import { Card, Pill, Toggle, btnSecundar } from './ui';
 import GraficSenzori, { type Serie } from './GraficSenzori';
 import ToggleLumina from './ToggleLumina';
@@ -31,6 +32,8 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
   const c = stare.camere[id];
   const { relee, curent } = stare.sistem;
   const culoare = culoareCamera(c, acum);
+  // prima deschidere: apare; de la o camera la alta: aluneca in directia camerei noi
+  const slide = useSlide(id, CAMERE, 'aparitie');
   const persoane = Object.values(stare.persoane).filter((p) => p.camera === id);
   // un singur grafic al ultimei ore, cu toti senzorii pe care ii are camera
   const serii: Serie[] = ([
@@ -43,7 +46,7 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
   const comuta = (nr: number) => comanda(`RELEU:${nr}:${releuPornit(relee, nr) ? 'OFF' : 'ON'}`);
 
   return (
-    <Card key={id} className="aparitie flex flex-col p-5">
+    <Card key={id} className={`${slide} flex flex-col p-5`}>
       <div className="flex items-start justify-between gap-2">
         <div>
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat">Camera</span>
