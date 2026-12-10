@@ -386,7 +386,7 @@ export function Setari() {
               {stare.sursa === 'simulator' ? 'Test (simulator)' : 'Test (prezentare: camerele simulate)'}
             </h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              {SCENARII.map((s) => (
+              {SCENARII.filter((s) => s.id !== 'profile' || stare.sursa === 'live').map((s) => (
                 <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>
                   {s.id === 'curent' && !stare.sistem.curent && stare.sursa === 'live' ? 'Revine curentul' : s.nume}
                 </button>

@@ -36,3 +36,21 @@ def test_telefonul_fara_token_nu_poate_trimite(m):
         h = m.antet(telefon, "111111")
         assert telefon.post("/mesaje", json={"id": "vin"}, headers=h).status_code == 200
         assert telefon.post("/mesaje", json={"id": "ajutor"}, headers=h).status_code == 422
+
+
+def test_demo_profile_trimite_alertele_celor_3_persoane_fara_sa_atinga_casa(m, c):
+    import asyncio
+
+    primite: list[dict] = []
+
+    async def aduna(mesaj):
+        primite.append(mesaj)
+
+    m.nucleu.difuzeaza = aduna
+    arduino = len(m.cititor.comenzi)
+    c.portal.call(m.nucleu.joaca_demo_profile, 5000.0)
+    alerte = [x for x in primite if x["tip"] == "alerta"]
+    assert [a["regula"] for a in alerte] == ["inactivitate_baie", "inactivitate_baie", "ajutor"]
+    assert all(a["id"] >= 9000 for a in alerte)
+    assert len(m.cititor.comenzi) == arduino               # fără buzzer / relee reale
+    assert m.db.max_id_alerta() < 9000                      # nimic scris în baza de date
