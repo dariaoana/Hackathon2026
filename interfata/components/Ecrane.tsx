@@ -384,7 +384,9 @@ export function Setari() {
             </h3>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {SCENARII.map((s) => (
-                <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>{s.nume}</button>
+                <button key={s.id} type="button" className={btnSecundar} onClick={() => { scenariu(s.id); deschide(null); }}>
+                  {s.id === 'curent' && !stare.sistem.curent && stare.sursa === 'live' ? 'Revine curentul' : s.nume}
+                </button>
               ))}
             </div>
           </>

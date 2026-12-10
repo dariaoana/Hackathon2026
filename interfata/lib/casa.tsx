@@ -416,9 +416,17 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       }
       if (!live) { sim.current?.ruleaza(s); return; }
       // live (prezentare): placa reala ramane neatinsa
-      if (s === 'curent') {        // doar pe ecran: o pana adevarata ar opri Pi-ul
-        setPanaDemo(true);
-        setTimeout(() => setPanaDemo(false), 30_000);
+      if (s === 'curent') {
+        // placa simuleaza pana (bateria scade, Pi-ul se opreste la 55%); a doua apasare o opreste.
+        // Fara simulare pe placa: doar pe ecran, 30 s.
+        const porneste = brutaRef.current.sistem.curent;
+        try { sessionStorage.removeItem('standby-pauza'); } catch { /* */ }
+        void cerere('POST', 'demo/scenariu', { nume: porneste ? 'pana' : 'pana_stop' }, peEcranulCasei() ? undefined : sesRef.current?.token)
+          .then((r) => {
+            if (r || !porneste) return;
+            setPanaDemo(true);
+            setTimeout(() => setPanaDemo(false), 30_000);
+          });
       } else if (s === 'cartela') {
         primeste({ tip: 'cartela', rezultat: 'permis', nume: 'Ion' });
       } else {

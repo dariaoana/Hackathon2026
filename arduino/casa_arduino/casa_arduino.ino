@@ -107,6 +107,11 @@ unsigned long ultimCautareRfid = 0, ultimaCartela = 0, ultimaVerificareRfid = 0;
 bool curentPrezent = true;
 uint8_t cntCurentJos = 0, cntCurentSus = 0;
 int8_t bateriePct = -1;
+bool simPana = false;              // pană simulată (SIMULARE_ALIMENTARE)
+unsigned long simStart = 0;
+#if SIMULARE_ALIMENTARE && (DETECTIE_CURENT || MASURARE_BATERIE)
+#error "SIMULARE_ALIMENTARE 1 cere DETECTIE_CURENT 0 si MASURARE_BATERIE 0"
+#endif
 uint8_t cntBaterieCritica = 0, cntBaterieTaiePi = 0;
 unsigned long ultimCurentMs = 0, ultimBaterieMs = 0;
 
@@ -558,6 +563,7 @@ void trimiteSistem(unsigned long acum) {
   jText(F("tip"), "sistem");
   jNr(F("curent"), curentPrezent ? 1 : 0);
   jNr(F("baterie"), bateriePct);
+  if (simPana) jNr(F("simulare"), 1);
   jText(F("mod"), textMod());
   jNr(F("autonom"), autonom ? 1 : 0);
   {
@@ -675,6 +681,9 @@ void actualizeazaIesiri(unsigned long acum) {
     else { ciclarePi = false; piPornitLa = acum; piRaspunsDupaPornire = false; }   // Pi-ul pornește acum
   }
   scrieReleu(R_PI_DISPLAY, r3);
+#if SIMULARE_ALIMENTARE
+  if (SIM_RELEU_D3_TAIE_PI) scrieReleu(R_BATERIE, simPana && piTaiat);
+#endif
   scrieReleu(R_VALVA, normal && cerutReleu[R_VALVA] && !apaBlocata);
 
   // lumina de la intrare: se stinge singură; pe baterie e neesențială
@@ -869,6 +878,8 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
     espVazut = true; ultimPingEsp = acum;
     if (!strcmp(cmd, "ESP:PING")) return;
     if (!strcmp(cmd, "STARE")) { trimiteConfig(); trimiteTot(acum); return; }
+    // oprirea penei SIMULATE din pagina plăcii (cu parolă); nu atinge nimic real
+    if (!strcmp(cmd, "PANA:OFF") && simPana) { simuleazaPana(false, acum); trimiteAck(cmd, true, NULL, sursa); return; }
     bool ventOn = !strcmp(cmd, "RELEU:1:ON"), ventOff = !strcmp(cmd, "RELEU:1:OFF");
     if (!ventOn && !ventOff) { trimiteAck(cmd, false, "interzis_esp", sursa); return; }
     // ESP-ul comandă doar cât timp Pi-ul e căzut (apărare în adâncime)
@@ -931,6 +942,11 @@ void executaComanda(char *cmd, unsigned long acum, Sursa sursa) {
       actualizeazaIesiri(acum);
       trimiteAck(cmd, true, NULL, sursa);
       trimiteSistem(acum);   // interfata vede imediat starea noua
+      return;
+    }
+    if (!strcmp(cmd, "PANA:ON") || !strcmp(cmd, "PANA:OFF")) {
+      if (SIMULARE_ALIMENTARE) simuleazaPana(!strcmp(cmd + 5, "ON"), acum);
+      trimiteAck(cmd, SIMULARE_ALIMENTARE, SIMULARE_ALIMENTARE ? NULL : "fara_simulare", sursa);
       return;
     }
     if (!strcmp(cmd, "LOG:CITESTE")) { incepeDump(); return; }
@@ -1179,7 +1195,39 @@ void iesiStandby(unsigned long acum) {
   trimiteSistem(acum);
 }
 
+// ------------------------- pana SIMULATĂ (prezentare) -------------------
+void simuleazaPana(bool porneste, unsigned long acum) {
+  if (porneste == simPana) return;
+  simPana = porneste;
+  curentPrezent = !porneste;
+  if (porneste) {
+    simStart = acum;
+    bateriePct = SIM_BATERIE_START;
+    intraStandby(acum);
+  } else {
+    bateriePct = -1;
+    cntBaterieTaiePi = 0;
+    iesiStandby(acum);
+  }
+}
+
+void pasSimulare(unsigned long acum) {
+  if (!simPana) return;
+  unsigned long t = acum - simStart;
+  if ((long)t < 0) return;
+  if (t >= SIM_REVENIRE_MS) { simuleazaPana(false, acum); return; }
+  long pct = (long)SIM_BATERIE_START - (long)(t / SIM_PAS_MS);
+  if (pct < SIM_BATERIE_MIN) pct = SIM_BATERIE_MIN;
+  if (pct == bateriePct) return;
+  bateriePct = (int8_t)pct;
+  cntBaterieTaiePi = pct < BAT_TAIE_PI_PCT ? 10 : 0;   // pragul de tăiere, ca la bateria reală
+  trimiteSistem(acum);
+}
+
 void verificaAlimentare(unsigned long acum) {
+#if SIMULARE_ALIMENTARE
+  pasSimulare(acum);
+#endif
 #if DETECTIE_CURENT
   if (acum - ultimCurentMs >= 100) {
     ultimCurentMs = acum;

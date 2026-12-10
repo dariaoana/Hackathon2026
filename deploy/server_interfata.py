@@ -605,6 +605,7 @@ Handler._acces = _acces
 
 
 if __name__ == "__main__":
+    seteaza_lumina(ceruta="normal")   # Pi-ul oprit pe baterie reporneste cu lumina redusa salvata
     server = http.server.ThreadingHTTPServer((ASCULTA, PORT), functools.partial(Handler, directory=DIRECTOR))
     server.daemon_threads = True
     print(f"Interfata: {DIRECTOR} pe portul {PORT} | iesire din kiosk: {'DA' if IESIRE else 'nu'} | "

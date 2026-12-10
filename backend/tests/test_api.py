@@ -933,3 +933,11 @@ def test_demo_fara_pin_doar_pe_ecranul_pi_ului_si_doar_cand_e_pornit():
     oprit = Mediu()
     with oprit.client(LOCAL) as c:
         assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # implicit: oprit
+
+
+def test_pana_simulata_trimite_comanda_placii(m, c):
+    """Butonul „Pana de curent” (prezentare): backend-ul cere plăcii să simuleze pana."""
+    for nume, cmd in (("pana", "PANA:ON"), ("pana_stop", "PANA:OFF")):
+        r = c.post("/demo/scenariu", json={"nume": nume})
+        assert r.status_code in (200, 409)
+        assert cmd in m.cititor.comenzi
