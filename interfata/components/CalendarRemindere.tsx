@@ -13,7 +13,7 @@ const LUNI = ['ianuarie', 'februarie', 'martie', 'aprilie', 'mai', 'iunie', 'iul
 const ORA_PX = 52;   // inaltimea unei ore pe linia zilei
 
 /** Reminderul apare in ziua data? (o data: doar in ziua lui; zilnic: din ziua primei aparitii incolo) */
-const peZi = (r: Reminder, data: string) => (r.repetare === 'zilnic' ? data >= r.data : r.data === data);
+export const peZi = (r: Reminder, data: string) => (r.repetare === 'zilnic' ? data >= r.data : r.data === data);
 
 /** Cele 6 x 7 zile afisate pentru luna (an, luna), incepand cu lunea. */
 function zileLuna(an: number, luna: number) {
@@ -133,21 +133,17 @@ function ZiuaPeOre({ data, lista, onInchide }: { data: string; lista: Reminder[]
   );
 }
 
-export default function CalendarRemindere() {
+/** Luna cu zilele (6 x 7), sagetile pentru luna trecuta / viitoare si punctele pentru remindere.
+ *  Aceeasi pe ecranul casei (zi aleasa -> ziua pe ore) si pe telefon (zi aleasa -> reminder nou). */
+export function LunaCalendar({ aleasa, onAlege, className = '' }: { aleasa: string | null; onAlege: (data: string | null) => void; className?: string }) {
   const { remindere } = useCasa();
   const acum = useAcum();
   const azi = zi(acum);
   const [luna, setLuna] = useState(() => { const d = new Date(); return { an: d.getFullYear(), luna: d.getMonth() }; });
-  const [aleasa, setAleasa] = useState<string | null>(null);
   const zile = useMemo(() => zileLuna(luna.an, luna.luna), [luna]);
   const muta = (pas: number) => setLuna(({ an, luna: l }) => { const d = new Date(an, l + pas, 1); return { an: d.getFullYear(), luna: d.getMonth() }; });
-
   return (
-    <div className="relative h-[calc(100dvh-11.5rem)] min-h-[18rem] overflow-hidden">
-      {/* calendarul: 48% din latime; centrat = mutat cu (100% - 48%) / 2 = 54,17% din propria latime */}
-      <div className="absolute left-0 top-0 flex h-full w-[48%] flex-col transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]"
-        style={{ transform: aleasa ? 'none' : 'translateX(54.1667%)' }}>
-        <div className="colt-pixel flex min-h-0 flex-1 flex-col border border-scris/10 bg-panou p-3">
+        <div className={`colt-pixel flex min-h-0 flex-1 flex-col border border-scris/10 bg-panou p-3 ${className}`}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <Sageata inapoi eticheta="Luna trecuta" onClick={() => muta(-1)} />
             <div className="text-center">
@@ -166,7 +162,7 @@ export default function CalendarRemindere() {
               const inLuna = d.getMonth() === luna.luna;
               const eAleasa = data === aleasa;
               return (
-                <button key={data} type="button" onClick={() => setAleasa(eAleasa ? null : data)} aria-pressed={eAleasa}
+                <button key={data} type="button" onClick={() => onAlege(eAleasa ? null : data)} aria-pressed={eAleasa}
                   aria-label={`${d.getDate()} ${LUNI[d.getMonth()]}: ${ale.length} remindere`}
                   className={`relative flex flex-col items-center justify-center gap-1 transition-colors ${eAleasa ? 'bg-primar text-pe-primar' : data === azi ? 'bg-primar/15 text-scris ring-2 ring-primar' : inLuna ? 'bg-fond/60 text-scris' : 'text-estompat/50'}`}>
                   <span className="cifre text-sm leading-none">{d.getDate()}</span>
@@ -180,6 +176,19 @@ export default function CalendarRemindere() {
             })}
           </div>
         </div>
+  );
+}
+
+export default function CalendarRemindere() {
+  const { remindere } = useCasa();
+  const [aleasa, setAleasa] = useState<string | null>(null);
+
+  return (
+    <div className="relative h-[calc(100dvh-11.5rem)] min-h-[18rem] overflow-hidden">
+      {/* calendarul: 48% din latime; centrat = mutat cu (100% - 48%) / 2 = 54,17% din propria latime */}
+      <div className="absolute left-0 top-0 flex h-full w-[48%] flex-col transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)]"
+        style={{ transform: aleasa ? 'none' : 'translateX(54.1667%)' }}>
+        <LunaCalendar aleasa={aleasa} onAlege={setAleasa} />
         <p className="mt-2 text-center text-[11px] text-estompat">Reminderele se adauga de pe telefon (Remindere, cu PIN).</p>
       </div>
 

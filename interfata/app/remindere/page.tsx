@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
-import CalendarRemindere from '@/components/CalendarRemindere';
+import CalendarRemindere, { LunaCalendar, peZi } from '@/components/CalendarRemindere';
+import { createPortal } from 'react-dom';
 import { cuAlarma, facutAzi, intelegeDictare, interval, momentAzi, stareReminder, textDurata, durataMin, zi } from '@/lib/remindere';
 import type { Reminder, Repetare } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
@@ -20,15 +21,22 @@ const IconClopot = ({ taiat = false, className = 'h-5 w-5' }: { taiat?: boolean;
   </svg>
 );
 
-/** Telefon / laptop: reminder nou cu titlu, zi, ora, durata si tipul (cu sau fara alarma). */
-function Formular() {
+/** Ziua aleasa din calendar -> optiunea de zi a formularului (azi / maine / alta zi). */
+function candPentru(data: string | undefined, acum: number): Cand {
+  if (!data || data === zi(acum)) return 'azi';
+  return data === zi(acum + 86_400_000) ? 'maine' : 'alta';
+}
+
+/** Telefon / laptop: reminder nou cu titlu, zi, ora, durata si tipul (cu sau fara alarma).
+ *  dataInitiala: ziua atinsa in calendar; onGata: dupa adaugare (inchide fereastra). */
+function Formular({ dataInitiala, onGata }: { dataInitiala?: string; onGata?: () => void } = {}) {
   const { adaugaReminder, locatari, sesiune } = useCasa();
   const acum = useAcum();
   const nume = locatari.length ? locatari.map((l) => l.nume) : [sesiune?.nume ?? 'Ion'];
   const [text, setText] = useState('');
   const [ora, setOra] = useState('');
-  const [cand, setCand] = useState<Cand>('azi');
-  const [dataAlta, setDataAlta] = useState(() => zi(Date.now() + 2 * 86_400_000));
+  const [cand, setCand] = useState<Cand>(() => candPentru(dataInitiala, Date.now()));
+  const [dataAlta, setDataAlta] = useState(() => (dataInitiala && candPentru(dataInitiala, Date.now()) === 'alta' ? dataInitiala : zi(Date.now() + 2 * 86_400_000)));
   const [durata, setDurata] = useState(30);
   const [alarma, setAlarma] = useState(true);
   const [pentru, setPentru] = useState(sesiune?.nume && nume.includes(sesiune.nume) ? sesiune.nume : nume[0]);
@@ -62,6 +70,7 @@ function Formular() {
     });
     setAdaugat(text.trim());
     setText(''); setOra(''); setDiscret(false);
+    onGata?.();
   };
 
   const pastila = (activ: boolean) => `min-h-11 px-3 text-sm transition-colors ${activ ? 'bg-primar font-semibold text-pe-primar' : 'bg-fond/70 text-estompat ring-1 ring-scris/10'}`;
@@ -186,10 +195,51 @@ export default function Remindere() {
   return <ListaTelefon />;
 }
 
+/** Fereastra de jos (telefon), deschisa din calendar: reminderele zilei si formularul pentru un reminder nou. */
+function FereastraZi({ data, onInchide, onAdaugat }: { data: string; onInchide: () => void; onAdaugat: () => void }) {
+  const { remindere } = useCasa();
+  const acum = useAcum();
+  const [an, luna, z] = data.split('-').map(Number);
+  const titlu = new Date(an, luna - 1, z).toLocaleDateString('ro-RO', { weekday: 'long', day: 'numeric', month: 'long' });
+  const trecuta = data < zi(acum);
+  const ale = remindere.filter((r) => peZi(r, data)).sort((x, y) => (x.ora ?? '').localeCompare(y.ora ?? ''));
+  useEffect(() => {
+    const tasta = (e: KeyboardEvent) => e.key === 'Escape' && onInchide();
+    window.addEventListener('keydown', tasta);
+    return () => window.removeEventListener('keydown', tasta);
+  }, [onInchide]);
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`Reminder nou: ${titlu}`} className="aparitie fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" onClick={onInchide}>
+      <div className="ridica max-h-[92dvh] w-full max-w-lg overflow-y-auto bg-fond p-3 pb-6 shadow-[0_-8px_30px_rgba(0,0,0,.35)]" onClick={(e) => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-2 px-1">
+          <div className="min-w-0">
+            <p className="pixel text-[11px] text-primar">{data === zi(acum) ? 'AZI' : trecuta ? 'ZI TRECUTA' : 'ZIUA ALEASA'}</p>
+            <h2 className="truncate text-xl font-bold capitalize">{titlu}</h2>
+          </div>
+          <button type="button" onClick={onInchide} aria-label="Inchide" className="grid h-11 w-11 shrink-0 place-items-center text-estompat ring-1 ring-scris/15">✕</button>
+        </div>
+        {ale.length > 0 && (
+          <Card className="mb-3 p-2">
+            <p className="pixel px-2 pt-1 text-[10px] text-estompat">IN ACEASTA ZI · {ale.length}</p>
+            <ul className="divide-y divide-scris/[.06]">{ale.map((r) => <Rand key={r.id} r={r} />)}</ul>
+          </Card>
+        )}
+        {trecuta
+          ? <p className="px-1 text-sm text-estompat">Ziua a trecut: nu se mai pot adauga remindere pentru ea.</p>
+          : <Formular dataInitiala={data} onGata={() => { onAdaugat(); onInchide(); }} />}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function ListaTelefon() {
   const { remindere, simplu } = useCasa();
   const acum = useAcum();
   const [filtru, setFiltru] = useState<'toate' | 'azi' | 'todo'>('azi');
+  const [ziua, setZiua] = useState<string | null>(null);
+  const [adaugat, setAdaugat] = useState(false);
+  useEffect(() => { if (!adaugat) return; const t = setTimeout(() => setAdaugat(false), 2500); return () => clearTimeout(t); }, [adaugat]);
 
   const ordine = (r: Reminder) => momentAzi(r, acum) ?? Infinity;
   const lista = remindere
@@ -202,13 +252,30 @@ function ListaTelefon() {
 
   return (
     <div className="aparitie space-y-4">
-      <Titlu eticheta="Remindere si sarcini" titlu="De facut" dreapta={<div className="flex gap-1 rounded-xl bg-panou/55 p-1">{fil('azi', 'Azi')}{fil('todo', 'Fara ora')}{fil('toate', 'Toate')}</div>} />
-      <div className={simplu ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 md:grid-cols-[1fr_340px]'}>
-        <Card className="p-3">
-          {lista.length === 0 ? <p className="p-4 text-sm text-estompat">Nimic aici.</p> : <ul className="divide-y divide-scris/[.05]">{lista.map((r) => <Rand key={r.id} r={r} />)}</ul>}
-        </Card>
-        {!simplu && <div className="order-first md:order-none"><Formular /></div>}
+      <Titlu eticheta="Remindere si sarcini" titlu="Calendar" />
+      <div className={simplu ? 'grid grid-cols-1 gap-4' : 'grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'}>
+        {!simplu && (
+          // calendarul: atingerea unei zile deschide reminderul nou pentru ziua aceea
+          <div className="flex flex-col gap-2">
+            <div className="flex h-[22rem] flex-col"><LunaCalendar aleasa={ziua} onAlege={setZiua} /></div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-estompat">Atingeti o zi ca sa adaugati un reminder.</p>
+              <button type="button" className={`${btnPrimar} shrink-0`} onClick={() => setZiua(zi(acum))}>+ Azi</button>
+            </div>
+            {adaugat && <p role="status" className="aparitie text-sm font-semibold text-ok">Reminder adaugat. Apare si pe ecranul casei.</p>}
+          </div>
+        )}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">De facut</h2>
+            <div className="flex gap-1 bg-panou/55 p-1">{fil('azi', 'Azi')}{fil('todo', 'Fara ora')}{fil('toate', 'Toate')}</div>
+          </div>
+          <Card className="p-3">
+            {lista.length === 0 ? <p className="p-4 text-sm text-estompat">Nimic aici.</p> : <ul className="divide-y divide-scris/[.05]">{lista.map((r) => <Rand key={r.id} r={r} />)}</ul>}
+          </Card>
+        </div>
       </div>
+      {ziua && <FereastraZi data={ziua} onInchide={() => setZiua(null)} onAdaugat={() => setAdaugat(true)} />}
       {!simplu && <p className="text-[11px] text-estompat/80">Cu alarma: la ora stabilita apare pe ecranul casei un ecran mare cu textul, citit cu voce, cu &quot;Am facut&quot; si &quot;Peste 10 minute&quot;. Fara alarma: apare doar in calendar.</p>}
     </div>
   );

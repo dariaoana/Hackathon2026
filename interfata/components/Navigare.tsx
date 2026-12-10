@@ -119,7 +119,7 @@ export function Antet() {
           aria-label={LOGO_IESE_IN_OS ? 'Iesire in desktop (apasare lunga: demo)' : 'Dome (apasare lunga: demo)'}
         >
           <Logo className="h-9 w-9" />
-          <NumeLogo className="ascunde-marit hidden text-[17px] sm:inline-flex" />
+          <span className="ascunde-marit hidden sm:inline-flex"><NumeLogo className="text-[17px]" /></span>
         </button>
         {/* langa logo: codul QR spre prezentarea proiectului (atingere = se mareste); in modul
             simplu / de asistenta nu: acolo bara arata doar ce e important */}
