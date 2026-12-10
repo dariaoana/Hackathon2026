@@ -8,6 +8,7 @@ import FloorPlan from '@/components/FloorPlan';
 import PanouCamera from '@/components/PanouCamera';
 import PanouLateral from '@/components/PanouLateral';
 import Divertisment from '@/components/Divertisment';
+import Jocuri from '@/components/Jocuri';
 import { Card, StatCard } from '@/components/ui';
 
 export default function Acasa() {
@@ -69,8 +70,9 @@ export default function Acasa() {
         </div>
       </section>
 
-      {/* mai jos (cu derulare): muzica */}
+      {/* mai jos (cu derulare): muzica si jocuri */}
       <Divertisment />
+      <Jocuri />
     </div>
   );
 }

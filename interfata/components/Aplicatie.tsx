@@ -5,6 +5,7 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CasaProvider, useCasa } from '@/lib/casa';
+import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { TemaProvider } from '@/lib/tema';
 import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
@@ -102,7 +103,9 @@ export default function Aplicatie({ children }: { children: ReactNode }) {
   return (
     <TemaProvider>
       <CasaProvider>
-        <Schelet>{children}</Schelet>
+        <RadioProvider>
+          <Schelet>{children}</Schelet>
+        </RadioProvider>
       </CasaProvider>
     </TemaProvider>
   );
