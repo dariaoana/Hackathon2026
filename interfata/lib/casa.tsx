@@ -60,11 +60,21 @@ export function cinevaAcasa(s: StareCasa, acum: number, fereastraMs = CASA_GOALA
 
 export type RezultatPin = 'ok' | 'gresit' | 'blocat' | 'indisponibil';
 
+// Ora curenta (se schimba in fiecare secunda) sta in contextul ei, separat: asa, la fiecare secunda
+// se redeseneaza doar componentele care chiar arata ora sau timpul scurs (useAcum), nu toata aplicatia.
+const AcumCtx = createContext<number>(0);
+/** Timpul curent (ms), actualizat in fiecare secunda. */
+export const useAcum = () => useContext(AcumCtx);
+
+// Mesajele de la senzori vin des (cateva pe secunda); le aplicam impreuna, o data la LOT_MS, ca
+// interfata sa se redeseneze o data pentru toate. Restul (alerte, sonerie, recunoastere, chat...) imediat.
+const LOT_MS = 300;
+const IN_LOT = new Set<string | undefined>([undefined, 'citire', 'senzori', 'sistem', 'stare_camera', 'persoana']);
+
 interface Context {
   stare: StareCasa;
   /** Testul "pana de curent" din prezentare (doar pe ecran): placa nu stie de el. */
   panaTest: boolean;
-  acum: number;
   sesiune: Sesiune | null;
   /** Modul simplu e pornit de aparatinator (setare a casei, pastrata pe backend). */
   modSimplu: boolean;
@@ -183,7 +193,21 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   sesRef.current = sesiune;
   const live = !simulat;
 
-  const primeste = useCallback((m: Mesaj) => dispatch({ tip: 'mesaj', m, acum: Date.now() }), []);
+  const lot = useRef<{ m: Mesaj; acum: number }[]>([]);
+  const lotTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const golesteLot = useCallback(() => {
+    clearTimeout(lotTimer.current);
+    lotTimer.current = undefined;
+    const l = lot.current;
+    lot.current = [];
+    if (l.length) dispatch({ tip: 'mesaje', lista: l });
+  }, []);
+  const primeste = useCallback((m: Mesaj) => {
+    lot.current.push({ m, acum: Date.now() });   // fiecare mesaj cu ora la care a sosit
+    if (!IN_LOT.has(m.tip)) golesteLot();        // urgent: impreuna cu ce astepta inainte (ordinea ramane)
+    else if (lotTimer.current === undefined) lotTimer.current = setTimeout(golesteLot, LOT_MS);
+  }, [golesteLot]);
+  useEffect(() => () => clearTimeout(lotTimer.current), []);
 
   // jurnalul de acces: in simulator il tinem local (lant de hash-uri); live il tine backend-ul
   // (o coada de promisiuni: hash-ul e asincron, iar ordinea intrarilor trebuie pastrata)
@@ -458,10 +482,17 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     setRemindere((l) => { const n = f(l); salveaza(n); return n; });
   }, [salveaza]);
 
-  const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
+  // aceeasi lista (aceeasi referinta) cat timp nu se schimba ce suna: fara redesenari in fiecare secunda
+  const sunaRef = useRef<Reminder[]>([]);
+  const sunaAcum = useMemo(() => {
+    const n = deSunat(remindere, acum);
+    const v = sunaRef.current;
+    if (n.length === v.length && n.every((r, i) => r === v[i])) return v;
+    return (sunaRef.current = n);
+  }, [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, panaTest: panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -575,7 +606,11 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
     trimiteMesaj,
-  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
+  }), [stare, panaDemo, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
 
-  return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
+  return (
+    <AcumCtx.Provider value={acum}>
+      <Ctx.Provider value={valoare}>{children}</Ctx.Provider>
+    </AcumCtx.Provider>
+  );
 }

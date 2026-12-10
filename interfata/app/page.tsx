@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { useCasa } from '@/lib/casa';
+import { useCasa, useAcum } from '@/lib/casa';
 import { culoareCamera, luminaPornita } from '@/lib/stare';
 import { CAMERE, type CameraId } from '@/lib/tipuri';
 import FloorPlan from '@/components/FloorPlan';
@@ -18,7 +18,8 @@ export default function Acasa() {
 }
 
 function AcasaCompleta() {
-  const { stare, acum, sesiune, deschideCameraUsa } = useCasa();
+  const { stare, sesiune, deschideCameraUsa } = useCasa();
+  const acum = useAcum();
   const [selectata, setSelectata] = useState<CameraId | null>(null);
 
   const camere = CAMERE.map((c) => stare.camere[c]);

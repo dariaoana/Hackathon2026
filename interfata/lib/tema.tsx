@@ -56,6 +56,8 @@ function aplica(tema: Tema, luminozitate: number) {
   html.classList.toggle('dark', intunecat);
   if (Math.abs(luminozitate - 1) < 0.01) html.style.removeProperty('--luminozitate');
   else html.style.setProperty('--luminozitate', String(luminozitate));
+  // sub 100%: strat negru (ieftin); peste 100%: filtru (globals.css)
+  html.toggleAttribute('data-luminos', luminozitate > 1.01);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', intunecat ? '#0b0e0d' : '#f7f3ea');
 }
 

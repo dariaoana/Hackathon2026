@@ -34,7 +34,7 @@
   color-scheme: light;
 }
 /* TEMA LUMEN (implicita): aproape negru, panouri de sticla, carduri care lumineaza din interior
-   in culorile paletei (turcoaz, galben, portocaliu, corai, ardezie) si cifre din puncte (Doto). */
+   in culorile paletei (turcoaz, galben, portocaliu, corai, ardezie). Text si cifre: Figtree. */
 html.dark {
   --c-fond: #0b0e0d;            /* aproape negru, cu o umbra de verde */
   --c-fond-2: #0e1615;
@@ -79,7 +79,6 @@ html.dark {
 @theme inline {
   --font-sans: var(--font-text);
   --font-mono: var(--font-geist-mono);
-  --font-puncte: var(--font-doto);
 
   --color-fond: var(--c-fond);
   --color-panou: var(--c-panou);
@@ -96,9 +95,17 @@ html.dark {
 }
 
 html { background: var(--c-fond); }
-/* luminozitatea din Setari (60%-130%); 1 = normal */
-html[style*="--luminozitate"], html[data-gri], html[data-inversat] {
+/* Luminozitatea din Setari (60%-130%); 1 = normal.
+   Sub 100%: un strat negru, transparent, peste tot ecranul. brightness(b) inmulteste fiecare culoare
+   cu b; negru cu opacitatea 1-b peste ea da exact acelasi rezultat. Dar un filtru pe toata pagina o
+   redeseneaza integral la fiecare schimbare (scump pe Raspberry Pi), stratul nu costa aproape nimic.
+   Peste 100% (data-luminos, pus de lib/tema.tsx) si pentru gri / inversat ramane filtrul. */
+html[data-luminos], html[data-gri], html[data-inversat] {
   filter: brightness(var(--luminozitate, 1)) grayscale(var(--f-gri, 0)) invert(var(--f-invers, 0));
+}
+html[style*="--luminozitate"]:not([data-luminos], [data-gri], [data-inversat])::after {
+  content: ""; position: fixed; inset: 0; z-index: 2147483647; pointer-events: none;
+  background: #000; opacity: calc(1 - var(--luminozitate, 1));
 }
 
 /* ------------------------------------------------------------------ Accesibilitate (lib/tema.tsx) */
@@ -144,45 +151,53 @@ html[data-marit] .ascunde-marit { display: none; }
 
 /* Fundal placut, static (fara animatii mari: ieftin pe Raspberry Pi): un gradient diagonal fin,
    trei "lumini" colorate in colturi (in procente de ecran: se vad si pe display-ul de 800x480),
-   o grila de puncte fina si o linie de culoare sus (accentul paginii). */
+   o grila de puncte fina si o linie de culoare sus (accentul paginii).
+   Fundalul sta pe un strat fix, separat (body::after), nu pe body cu background-attachment: fixed:
+   asa, la derulare placa video doar muta continutul peste el; cu "fixed" pe body, Chromium redesena
+   tot fundalul (patru gradienti pe tot ecranul) la fiecare pas al derularii. Arata la fel. */
 body {
   --lumina-1: color-mix(in srgb, var(--c-primar) 20%, transparent);
   --lumina-2: color-mix(in srgb, var(--c-secundar) 18%, transparent);
   --lumina-3: color-mix(in srgb, var(--c-atentie) 14%, transparent);
+  transition: background-color .3s ease, color .3s ease;
+}
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background:
     radial-gradient(circle at 1px 1px, rgb(var(--c-grila) / .06) 1px, transparent 0) 0 0 / 22px 22px,
     radial-gradient(70vmax 55vmax at -5% -10%, var(--lumina-1), transparent 62%),
     radial-gradient(55vmax 45vmax at 108% 18%, var(--lumina-2), transparent 60%),
     radial-gradient(60vmax 40vmax at 40% 115%, var(--lumina-3), transparent 62%),
     linear-gradient(155deg, var(--c-fond) 0%, var(--c-fond) 35%, var(--c-fond-2) 100%);
-  background-attachment: fixed;
-  transition: background-color .3s ease, color .3s ease;
 }
 html.dark body {
   --lumina-1: color-mix(in srgb, var(--c-primar) 20%, transparent);
   --lumina-2: color-mix(in srgb, var(--c-accent) 10%, transparent);
   --lumina-3: color-mix(in srgb, var(--c-secundar) 9%, transparent);
-  /* Lumen: fara grila de puncte, doar lumini moi pe negru */
+}
+/* Lumen: fara grila de puncte, doar lumini moi pe negru */
+html.dark body::after {
   background:
     radial-gradient(70vmax 55vmax at -5% -10%, var(--lumina-1), transparent 62%),
     radial-gradient(55vmax 45vmax at 108% 18%, var(--lumina-2), transparent 60%),
     radial-gradient(60vmax 40vmax at 40% 120%, var(--lumina-3), transparent 62%),
     var(--c-fond);
-  background-attachment: fixed;
 }
+/* contrast ridicat: fundal plin, fara lumini */
+html[data-contrast] body::after { display: none; }
 
 /* ------------------------------------------------------------------ elementele temei Lumen */
-/* cifre din puncte, ca un afisaj LED (ora, temperaturi, valori) */
+/* cifrele (ora, temperaturi, valori): acelasi font ca restul aplicatiei, cu cifre de latime egala
+   (ora nu "tremura" cand se schimba minutul). Cu "Font usor de citit", tot fontul acela. */
 .cifre {
-  font-family: var(--font-doto), ui-monospace, monospace;
-  font-weight: 800;
-  font-variation-settings: "ROND" 100;
-  letter-spacing: .02em;
+  font-family: var(--font-text), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.015em;
   font-variant-numeric: tabular-nums;
 }
-html[data-font] .cifre { font-family: var(--font-lizibil); font-weight: 700; letter-spacing: 0; }
-/* ceasul ramane din puncte si cu "Font usor de citit" (cifrele mari ale orei se citesc oricum usor) */
-html[data-font] .cifre.ceas { font-family: var(--font-doto), ui-monospace, monospace; font-weight: 800; letter-spacing: .02em; }
+/* ceasul mare (repaus): mai subtire si strans, ca titlurile */
+.cifre.ceas { font-weight: 500; letter-spacing: -0.045em; }
+html[data-font] .cifre { font-weight: 700; letter-spacing: 0; }
 
 /* sticla (ferestre, panouri) si butoanele rotunde din antet */
 .card-sticla {
@@ -215,10 +230,12 @@ html[data-contrast] body::before { display: none; }
 @keyframes plutire-1 { 0%,100% { transform: translate(0,0) scale(1) } 50% { transform: translate(8%, 6%) scale(1.15) } }
 @keyframes plutire-2 { 0%,100% { transform: translate(0,0) scale(1.1) } 50% { transform: translate(-10%, -4%) scale(.95) } }
 @keyframes deseneaza { from { stroke-dashoffset: var(--lungime, 120) } to { stroke-dashoffset: 0 } }
-@keyframes umple { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 @keyframes puls-usa { 0%,100% { opacity: .14 } 50% { opacity: .32 } }
 @keyframes puls-inel { 0% { transform: scale(.8); opacity: .7 } 100% { transform: scale(1.6); opacity: 0 } }
 @keyframes defilare { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+/* ecranul de pornire: undele de veghe din jurul logo-ului si lumina care respira */
+@keyframes unda-veghe { 0% { transform: scale(.7); opacity: 0 } 12% { opacity: .7 } 100% { transform: scale(2.15); opacity: 0 } }
+@keyframes respiratie { 0%, 100% { transform: scale(.9); opacity: .55 } 50% { transform: scale(1.08); opacity: 1 } }
 
 .aparitie       { animation: aparitie .2s ease-out both; }
 .intra-dreapta  { animation: intra-dreapta .32s cubic-bezier(.2,.8,.2,1) both; }
@@ -280,6 +297,10 @@ html[data-fara-animatii] .defilare { overflow-x: auto; mask-image: none; }
 * { -webkit-tap-highlight-color: transparent; }
 
 html.pornit .ecran-pornire { display: none; }
+
+/* Ecranul de repaus acopera tot: pagina de dedesubt nu se mai deseneaza (datele noi de la senzori
+   nu o mai redeseneaza degeaba). Repaus.tsx scoate atributul la prima atingere, inainte sa se vada. */
+html[data-repaus] .sub-repaus { visibility: hidden; }
 
 /* ecranul Pi-ului (?kiosk): fara bare de scroll, se deruleaza cu degetul */
 html.kiosk, html.kiosk * { scrollbar-width: none; }

@@ -9,7 +9,7 @@
 //  - o atingere duce la interfata completa (PAUZA_MS), apoi ecranul minimal revine singur.
 // Pe telefon (prin Tailscale) se vede acelasi ecran; starea vine si fara PIN, din GET /health.
 import { useEffect, useRef, useState } from 'react';
-import { adresaApi, peEcranulCasei, useCasa } from '@/lib/casa';
+import { adresaApi, peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 
 const PAUZA_MS = 10 * 60_000;
 const ASTEPTARE_MS = 3_000;      // nu comutam la o clipire a curentului
@@ -79,7 +79,8 @@ function Baterie({ pct }: { pct: number }) {
 
 /** Ecranul minimal pe baterie: procentul si durata penei. Nimic altceva. */
 function EcranBaterie({ inceput, iesi, urgente }: { inceput: number; iesi: () => void; urgente: number }) {
-  const { stare, acum } = useCasa();
+  const { stare } = useCasa();
+  const acum = useAcum();
   const b = stare.conectat ? stare.sistem.baterie : -1;
   return (
     <button type="button" onClick={iesi} aria-label="Pana de curent. Atingeti pentru interfata completa"

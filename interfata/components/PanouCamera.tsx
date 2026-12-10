@@ -1,6 +1,6 @@
 'use client';
 
-import { useCasa } from '@/lib/casa';
+import { useCasa, useAcum } from '@/lib/casa';
 import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
 import { NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
 import { Card, Pill, Sparkline, Toggle, btnSecundar } from './ui';
@@ -24,7 +24,8 @@ function Valoare({ eticheta, valoare, unitate }: { eticheta: string; valoare?: n
 }
 
 export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide: () => void }) {
-  const { stare, acum, sesiune, comanda, deschideCameraUsa } = useCasa();
+  const { stare, sesiune, comanda, deschideCameraUsa } = useCasa();
+  const acum = useAcum();
   const c = stare.camere[id];
   const { relee, curent } = stare.sistem;
   const culoare = culoareCamera(c, acum);

@@ -7,6 +7,10 @@ WorkingDirectory=/home/fourtrace/casa/viziune
 ExecStart=/home/fourtrace/casa/viziune/.venv/bin/python serviciu.py
 Restart=always
 RestartSec=3
+# Prioritate mai mica decat ecranul: recunoasterea ocupa ~1,5 nuclee din 4 tot timpul; cand ecranul
+# are nevoie de procesor (derulare, animatii), il primeste el intai. Cand ecranul sta, viziunea are
+# tot procesorul, ca inainte: aceeasi analiza, aceleasi cadre.
+Nice=10
 
 [Install]
 WantedBy=default.target

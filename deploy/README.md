@@ -25,6 +25,7 @@ cd ~/casa/viziune && python3 -m venv --system-site-packages .venv
 .venv/bin/pip install -r requirements.txt && .venv/bin/python descarca_modele.py
 mkdir -p ~/.config/systemd/user && cp ~/casa/deploy/casa-viziune.user.service ~/.config/systemd/user/casa-viziune.service
 systemctl --user daemon-reload && systemctl --user enable --now casa-viziune
+# (unitatea are Nice=10: ecranul are prioritate la procesor; dupa ce o actualizati, la fel: cp + daemon-reload + restart)
 journalctl --user -u casa-viziune -f      # ce face camera
 ```
 

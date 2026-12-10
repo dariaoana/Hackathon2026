@@ -68,9 +68,12 @@ function ButonMare({ ruleaza, eticheta, culoare, onClick, iconOprit = ICON.pauza
       className={`relative grid ${mare ? 'h-20 w-20' : 'h-16 w-16'} place-items-center rounded-full text-white shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_10px_24px_-10px_var(--culoare)] transition-[transform,background-color] duration-300 active:scale-90`}
       style={{ background: `linear-gradient(180deg, rgb(255 255 255 / .18), transparent 60%), ${culoare}`, ['--culoare' as string]: culoare }}>
       {seIncarca && (
-        <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full" aria-hidden style={{ animation: 'rotire 1.1s linear infinite' }}>
-          <circle cx="32" cy="32" r="30" fill="none" stroke="rgb(255 255 255 / .85)" strokeWidth="3" strokeLinecap="round" strokeDasharray="40 160" />
-        </svg>
+        // rotirea pe un <span>, nu pe <svg>: ramane pe placa video si cu interfata marita (components/Puls.tsx)
+        <span className="absolute inset-0" aria-hidden style={{ animation: 'rotire 1.1s linear infinite' }}>
+          <svg viewBox="0 0 64 64" className="h-full w-full">
+            <circle cx="32" cy="32" r="30" fill="none" stroke="rgb(255 255 255 / .85)" strokeWidth="3" strokeLinecap="round" strokeDasharray="40 160" />
+          </svg>
+        </span>
       )}
       <span key={ruleaza ? 'oprit' : 'pornit'} className="aparitie">
         <Icon d={ruleaza ? iconOprit : ICON.play} plin className={mare ? 'h-9 w-9' : 'h-7 w-7'} />

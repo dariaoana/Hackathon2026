@@ -1,6 +1,8 @@
 // Logo-ul "Veghe": o casa cu o lumina calda aprinsa inauntru (cineva vegheaza), pe o pastila
 // turcoaz rotunjita, ca butoanele aplicatiei. Punctul corai din colt = senzorul care asculta.
 // animat = casa se deseneaza si lumina se aprinde (ecranul de pornire).
+import { PulsSvg } from './Puls';
+
 export const NUME_APLICATIE = 'Veghe';
 
 export default function Logo({ className = 'h-9 w-9', animat = false }: { className?: string; animat?: boolean }) {
@@ -40,8 +42,8 @@ export default function Logo({ className = 'h-9 w-9', animat = false }: { classN
       {/* senzorul: punct corai care pulseaza */}
       <circle cx="47.5" cy="16.5" r="3.8" fill="#e76f51" stroke="#fff" strokeWidth="1.6"
         style={animat ? { animation: 'ridica .4s 1.3s both' } : undefined} />
-      <circle cx="47.5" cy="16.5" r="3.8" fill="#e76f51"
-        style={{ animation: 'puls-inel 2.2s ease-out infinite', transformBox: 'fill-box', transformOrigin: 'center', ...(animat ? { animationDelay: '1.6s' } : {}) }} />
+      {/* pulsul: HTML in SVG, ca sa ramana pe placa video si cand interfata e marita/micsorata (components/Puls.tsx) */}
+      <PulsSvg cx={47.5} cy={16.5} r={3.8} culoare="#e76f51" durata="2.2s" intarziere={animat ? '1.6s' : undefined} />
     </svg>
   );
 }

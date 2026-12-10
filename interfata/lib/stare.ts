@@ -10,6 +10,7 @@ export type Mesaj = Record<string, unknown> & { tip?: string };
 
 export type Actiune =
   | { tip: 'mesaj'; m: Mesaj; acum: number }
+  | { tip: 'mesaje'; lista: { m: Mesaj; acum: number }[] }   // mai multe deodata (lib/casa.tsx)
   | { tip: 'conectat'; conectat: boolean; sursa: 'live' | 'simulator' }
   | { tip: 'inchide_sonerie' }
   | { tip: 'camera_usa'; acum: number }
@@ -106,6 +107,8 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       return { ...s, raportCurent: null };
     case 'inchide_cartela':
       return { ...s, cartela: null };
+    case 'mesaje':
+      return a.lista.reduce((x, { m, acum }) => reducer(x, { tip: 'mesaj', m, acum }), s);
     case 'mesaj':
       break;
   }
@@ -133,24 +136,27 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
       if (r !== 'permis' && r !== 'refuzat' && r !== 'blocat' && r !== 'esuat') return s;
       return { ...s, cartela: { la: acum, rezultat: r, nume: typeof m.nume === 'string' ? m.nume : null } };
     }
-    case 'sistem': {
+    case 'sistem': {   // vine la 2 s, de obicei neschimbat: atunci aceeasi stare (fara redesenare)
       const curent = m.curent === undefined ? s.sistem.curent : m.curent === 1;
-      return {
-        ...s,
-        sistem: {
-          curent,
-          baterie: nr(m.baterie) ?? s.sistem.baterie,
-          mod: (m.mod as StareCasa['sistem']['mod']) ?? s.sistem.mod,
-          relee: typeof m.relee === 'string' ? m.relee : s.sistem.relee,
-          lumini: typeof m.lumini === 'string' ? m.lumini : s.sistem.lumini,
-          alarma: typeof m.alarma === 'string' ? m.alarma : s.sistem.alarma,
-        },
+      const sistem = {
+        curent,
+        baterie: nr(m.baterie) ?? s.sistem.baterie,
+        mod: (m.mod as StareCasa['sistem']['mod']) ?? s.sistem.mod,
+        relee: typeof m.relee === 'string' ? m.relee : s.sistem.relee,
+        lumini: typeof m.lumini === 'string' ? m.lumini : s.sistem.lumini,
+        alarma: typeof m.alarma === 'string' ? m.alarma : s.sistem.alarma,
       };
+      const v = s.sistem;
+      if (sistem.curent === v.curent && sistem.baterie === v.baterie && sistem.mod === v.mod && sistem.relee === v.relee
+        && sistem.lumini === v.lumini && sistem.alarma === v.alarma) return s;
+      return { ...s, sistem };
     }
     case 'stare_camera': {
       if (!esteCamera(m.camera)) return s;
       const c = s.camere[m.camera];
-      return { ...s, camere: { ...s.camere, [m.camera]: { ...c, culoareMotor: (m.culoare as Culoare) ?? 'verde', scor: nr(m.scor) ?? 0 } } };
+      const culoareMotor = (m.culoare as Culoare) ?? 'verde', scor = nr(m.scor) ?? 0;
+      if (c.culoareMotor === culoareMotor && c.scor === scor) return s;
+      return { ...s, camere: { ...s.camere, [m.camera]: { ...c, culoareMotor, scor } } };
     }
     case 'alerta': {
       const n = alerta(m);
@@ -199,6 +205,12 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
 }
 
 export const releuPornit = (relee: string, nr: number) => relee[nr - 1] === '1';
+
+/** Fereastra mare a camerei de la usa: la sonerie, deschisa de mana, sau cand senzorul de prezenta
+ *  a adus pe cineva in fata camerei (recunoscut, necunoscut, rugat sa miste capul). Doar miscare
+ *  (senzorul din hol, la 20 s) = o banda mica sus, care nu acopera ecranul (components/Ecrane.tsx). */
+export const sonerieMare = (s: StareCasa['sonerie']) =>
+  !!s && (s.motiv !== 'prezenta' || !!s.identificat || s.necunoscut || !!s.mesaj);
 
 // Luminile pe camere (mesajul "sistem", campul "lumini"). Fara curent de la retea: stinse.
 export const luminaPornita = (s: StareCasa['sistem'], c: CameraId) => s.curent && s.lumini[CAMERE.indexOf(c)] === '1';

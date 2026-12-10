@@ -58,25 +58,28 @@ const faraAnimatii = () =>
   typeof window === 'undefined' || document.documentElement.hasAttribute('data-fara-animatii') ||
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Numar care "urca" pana la valoare (CountUp din Paymark). Fara animatii: direct valoarea. */
+/** Numar care "urca" pana la valoare (CountUp din Paymark). Fara animatii: direct valoarea.
+ *  In stare tinem textul afisat, nu numarul: React redeseneaza doar cand se schimba ce se vede
+ *  (23,4 -> 23,5 = o data sau de doua ori), nu la fiecare cadru al animatiei (pe Pi: ~25 pe secunda,
+ *  aproape continuu, pentru ca media temperaturii se misca la fiecare mesaj de la senzori). */
 export function Numar({ valoare, zecimale = 0 }: { valoare: number; zecimale?: number }) {
-  const [afisat, setAfisat] = useState(valoare);
+  const [afisat, setAfisat] = useState(() => valoare.toFixed(zecimale));
   const anterior = useRef<number | null>(null);
   useEffect(() => {
     const de = anterior.current ?? 0;
     anterior.current = valoare;
-    if (faraAnimatii() || de === valoare) { setAfisat(valoare); return; }
+    if (faraAnimatii() || de === valoare) { setAfisat(valoare.toFixed(zecimale)); return; }
     const start = performance.now(), durata = 900;
     let cadru = 0;
     const pas = (t: number) => {
       const p = Math.min(1, (t - start) / durata);
-      setAfisat(de + (valoare - de) * (1 - Math.pow(1 - p, 3)));   // incetineste la final
+      setAfisat((de + (valoare - de) * (1 - Math.pow(1 - p, 3))).toFixed(zecimale));   // incetineste la final
       if (p < 1) cadru = requestAnimationFrame(pas);
     };
     cadru = requestAnimationFrame(pas);
     return () => cancelAnimationFrame(cadru);
-  }, [valoare]);
-  return <>{afisat.toFixed(zecimale)}</>;
+  }, [valoare, zecimale]);
+  return <>{afisat}</>;
 }
 
 export function StatCard({ label, valoare, zecimale, unitate, detaliu, ton = 'neutru', index = 0 }: {

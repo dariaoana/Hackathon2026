@@ -68,6 +68,16 @@ export default function Repaus() {
     return () => clearInterval(t);
   }, [activ]);
 
+  // Repausul acopera tot ecranul: pagina de dedesubt (antet, pagina, dock) nu se mai deseneaza
+  // (globals.css, .sub-repaus). La atingere / glisare atributul dispare inainte ca pagina sa se vada.
+  const acopera = activ && !alerta && !fereastra && !iese && !trage && dy === 0;
+  useEffect(() => {
+    const html = document.documentElement;
+    if (!acopera) { html.removeAttribute('data-repaus'); return; }
+    const t = setTimeout(() => html.setAttribute('data-repaus', ''), 900);   // dupa aparitie (.8 s)
+    return () => { clearTimeout(t); html.removeAttribute('data-repaus'); };
+  }, [acopera]);
+
   // tastatura (si cititoarele de ecran): sageata sus / Enter / spatiu = glisare
   useEffect(() => {
     if (!activ) return;
@@ -164,7 +174,7 @@ export default function Repaus() {
 
       <span key={indiciu} className="absolute bottom-5 flex flex-col items-center gap-1.5 text-sm text-estompat"
         style={{ opacity: 1 - progres, animation: indiciu ? 'indiciu-glisare .9s cubic-bezier(.3,.7,.3,1)' : undefined }}>
-        <svg viewBox="0 0 24 24" className="h-6 w-6 animate-bounce" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 15 6-6 6 6" /></svg>
+        <span className="animate-bounce" aria-hidden><svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 15 6-6 6 6" /></svg></span>
         {sesiune && !deschidere ? `${text} · ${sesiune.nume}` : text}
         <span aria-hidden className="mt-1 h-1.5 w-32 rounded-full bg-scris/25" />
       </span>
