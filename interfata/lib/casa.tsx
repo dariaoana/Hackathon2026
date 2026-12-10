@@ -31,7 +31,9 @@ const eLocalhost = (u: string) => /^(https?|wss?):\/\/(localhost|127\.0\.0\.1)([
 /** ?telefon in adresa (tinut minte in fila): pe localhost, interfata se poarta ca pe telefon (test). */
 function testTelefon(): boolean {
   try {
-    if (new URLSearchParams(window.location.search).has('telefon')) sessionStorage.setItem('casa-telefon', '1');
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('telefon')) sessionStorage.setItem('casa-telefon', '1');
+    else if (q.has('kiosk')) sessionStorage.removeItem('casa-telefon'); // inapoi la ecranul casei in aceeasi fila
     return sessionStorage.getItem('casa-telefon') === '1';
   } catch { return false; }
 }
@@ -255,7 +257,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       const e = await adaugaIntrare(lantRef.current, autor, ce, rezultat);
       lantRef.current = [...lantRef.current, e];
       setJurnal(lantRef.current);
-    });
+    }).catch((err) => console.error('jurnal: intrarea nu a putut fi scrisa', err)); // coada nu ramane blocata
   }, []);
 
   // Camera de la usa: serviciul de viziune de pe Pi, prin puntea serverului interfetei (/viziune/*).
