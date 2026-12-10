@@ -66,6 +66,17 @@ Tailscale: telefonul din afara casei nu mai ajunge la Pi. Ca ecranul casei să a
 fără router, Pi-ul trebuie să aibă un profil Wi-Fi pentru `CasaSigura-Urgenta`
 (`deploy/README.md`).
 
+### Prezentare fără divizoare (`SIMULARE_ALIMENTARE 1`, activ acum)
+
+1. Ecranul casei → **Setări → Test → Pana de curent**. Bateria pornește de la 70% și scade
+   cu 1% la 6 s. După 3 s ecranul trece pe ora + bateria.
+2. La **55%** (după ~90 s) backend-ul oprește Pi-ul. Rămâne doar placa: telefonul, pe Wi-Fi-ul
+   casei, la http://casa-urgenta.local.
+3. Oprire mai devreme: **Revine curentul** (Setări, cât Pi-ul merge) sau, din pagina plăcii,
+   **Valori → Revine curentul (simulare)**. Altfel revine singur după 5 minute.
+4. Releul Pi-ului (RELEU:3) nu e montat: Pi-ul oprit se repornește scoțând și punând la loc
+   alimentarea. Vezi `SIM_RELEU_D3_TAIE_PI` în `config.h`.
+
 ## Mod autonom (Pi-ul s-a oprit)
 
 La 15 s fără HEARTBEAT, Arduino trece singur în mod autonom, ca să folosească tot timpul

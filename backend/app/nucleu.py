@@ -487,7 +487,7 @@ class Nucleu:
                 return
             baterie = self.sistem_arduino.get("baterie")
             if isinstance(baterie, (int, float)) and baterie >= 0:
-                if baterie < self.setari.oprire_baterie_pct:
+                if baterie <= self.setari.oprire_baterie_pct:
                     motiv = f"baterie {baterie}%"
                     break
             elif time.monotonic() - inceput >= self.setari.oprire_dupa_s:

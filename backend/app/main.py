@@ -500,6 +500,13 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         casei sau cu cont de admin; placa reală nu e atinsă."""
         u = (Utilizator(id=None, nume="Display", rol="afisaj")
              if token_din_cerere(request) is None and display_local(request) else cere("admin")(request))
+        if cerere.nume in ("pana", "pana_stop"):
+            # pana de curent SIMULATĂ de placă (SIMULARE_ALIMENTARE): bateria scade singură
+            ack = await nucleu.comanda("PANA:ON" if cerere.nume == "pana" else "PANA:OFF")
+            if not ack or not ack.get("ok"):
+                raise HTTPException(status_code=409, detail="Placa nu poate simula pana de curent")
+            jurnal(request, u, "permis", f"DEMO:{cerere.nume}")
+            return {"ok": True, "scenariu": cerere.nume}
         if not setari.camere_simulate:
             raise HTTPException(status_code=409, detail="Nu există camere simulate (CAMERE_SIMULATE)")
         try:

@@ -60,7 +60,7 @@ Camera cam[NR_CAMERE];
 
 struct Sistem {
   bool vazut;
-  int curent, baterie, pi, autonom, incalzire, apa, pragGaz, pragCo;
+  int curent, baterie, pi, autonom, incalzire, apa, pragGaz, pragCo, simulare;
   char mod[12], alarma[24], erori[96], relee[8];
 } sis;
 
@@ -146,6 +146,7 @@ void proceseazaLinie(char *l) {
     sis.vazut = true;
     sis.curent = nr(l, "curent", 1);
     sis.baterie = nr(l, "baterie", -1);
+    sis.simulare = nr(l, "simulare", 0);   // pană simulată pentru prezentare
     sis.pi = nr(l, "pi", 0);
     sis.autonom = nr(l, "autonom", 0);
     sis.incalzire = nr(l, "incalzire", 0);
@@ -186,7 +187,11 @@ void citesteMega() {
 }
 
 // ============================== STARE ==============================
-bool megaOnline() { return megaVazut && millis() - ultimaLinieMega < MEGA_TIMEOUT_MS; }
+// Pe baterie Mega trimite rar (10 s în standby, 30 s în critic): limita crește odată cu modul.
+bool megaOnline() {
+  unsigned long limita = !strcmp(sis.mod, "critic") ? 70000UL : (!strcmp(sis.mod, "standby") ? 25000UL : MEGA_TIMEOUT_MS);
+  return megaVazut && millis() - ultimaLinieMega < limita;
+}
 // Pagina e activă la pană de curent, dacă Pi-ul e căzut SAU dacă Arduino nu mai răspunde.
 bool modUrgenta() { return !megaOnline() || (sis.vazut && (sis.pi == 0 || sis.curent == 0)); }
 
@@ -524,8 +529,22 @@ void paginaDetalii() {
     h += F("</button></form></nav>");
     if (ultimAck[0]) { h += F("<p class=\"b i\">Ultima comandă: "); h += ultimAck; h += F("</p>"); }
   }
+  if (sis.simulare) {
+    h += F("<nav><form method=\"post\" action=\"curent\"><input type=\"hidden\" name=\"t\" value=\"");
+    h += tokenCsrf;
+    h += F("\"><button>Revine curentul (simulare)</button></form></nav>");
+  }
   navigare(h, false);
   trimitePagina(200, h);
+}
+
+void comandaCurent() {   // doar pentru pana simulată: o oprește
+  if (!verificaUrgenta() || !autentificat()) return;
+  if (server.arg("t") != tokenCsrf) { server.send(403, "text/plain", "Cerere respinsă"); return; }
+  trimiteMega("PANA:OFF");
+  antete();
+  server.sendHeader("Location", "detalii");
+  server.send(303, "text/plain", "");
 }
 
 void comandaVentilator() {
@@ -566,6 +585,7 @@ void setup() {
   server.on("/stare.json", HTTP_GET, stareJson);
   server.on("/detalii", HTTP_GET, paginaDetalii);
   server.on("/ventilator", HTTP_POST, comandaVentilator);
+  server.on("/curent", HTTP_POST, comandaCurent);
   server.onNotFound([]() { antete(); server.send(404, "text/plain", "Nu exista"); });
   server.begin();
 
