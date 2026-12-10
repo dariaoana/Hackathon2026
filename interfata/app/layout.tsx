@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from 'next';
-import { Atkinson_Hyperlegible, Geist, Geist_Mono } from 'next/font/google';
+import { Atkinson_Hyperlegible, Geist_Mono, Inter_Tight } from 'next/font/google';
 import Aplicatie from '@/components/Aplicatie';
 import { SCRIPT_KIOSK, SCRIPT_PORNIT, SCRIPT_TEMA } from '@/lib/kiosk';
 import './globals.css';
 
-const geistSans = Geist({ variable: '--font-geist-sans', subsets: ['latin'] });
+// Inter Tight: titluri stranse, greutate medie (stilul Paymark). Next il pune in out/: merge si fara internet
+const interTight = Inter_Tight({ variable: '--font-text', subsets: ['latin', 'latin-ext'] });
 const geistMono = Geist_Mono({ variable: '--font-geist-mono', subsets: ['latin'] });
 
 // font gandit pentru vederea slaba (litere usor de deosebit); optiunea "Font usor de citit"
@@ -27,7 +28,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ro" translate="no" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable} ${lizibil.variable} h-full antialiased`}>
+    <html lang="ro" translate="no" suppressHydrationWarning className={`${interTight.variable} ${geistMono.variable} ${lizibil.variable} h-full antialiased`}>
       <head>
         {/* inainte de prima afisare: tema, luminozitatea, modul kiosk, ecranul de pornire */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA + SCRIPT_KIOSK + SCRIPT_PORNIT }} />

@@ -1,10 +1,10 @@
 'use client';
 
 import { useCasa } from '@/lib/casa';
-import { TITLU } from '@/lib/instructiuni';
+import { TITLU, instructiuni } from '@/lib/instructiuni';
 import { NUME_CAMERA } from '@/lib/tipuri';
 import { CardAlerta } from '@/components/PanouLateral';
-import { Card, Pill, Titlu, btnPrimar } from '@/components/ui';
+import { Acordeon, Card, Pill, Titlu, btnPrimar } from '@/components/ui';
 
 const ora = (s: number) => new Date(s * 1000).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
 
@@ -13,13 +13,19 @@ export default function Alerte() {
   const active = [...stare.alerte].sort((a, b) => (a.nivel === b.nivel ? b.timp - a.timp : a.nivel === 'urgenta' ? -1 : 1));
 
   return (
-    <div className="aparitie space-y-4">
+    <div className="aparitie cascada space-y-4">
       <Titlu eticheta="Alerte" titlu={active.length ? `${active.length} active` : 'Nicio alerta activa'} />
 
       <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {active.map((a) => (
           <Card key={a.id} className="space-y-3 p-3">
             <CardAlerta a={a} />
+            {/* pasii de urmat (ca FAQ-ul din Paymark): deschisi la urgente */}
+            <Acordeon titlu="Ce faceti acum" deschis={a.nivel === 'urgenta' && !a.confirmata}>
+              <ol className="space-y-1.5">
+                {instructiuni(a.regula).map((p, i) => <li key={p} className="flex gap-2"><b className="text-scris">{i + 1}.</b>{p}</li>)}
+              </ol>
+            </Acordeon>
             <div className="flex items-center justify-between px-1 text-xs text-estompat">
               <span>{a.camera ? NUME_CAMERA[a.camera] : 'Casa'} · {ora(a.timp)}</span>
               {!a.confirmata && <button type="button" className={`${btnPrimar} min-h-11`} onClick={() => confirma(a.id)}>Sunt bine</button>}
@@ -29,7 +35,7 @@ export default function Alerte() {
       </section>
 
       <Card className="p-5">
-        <h2 className="mb-3 font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Istoric (sesiunea curenta)</h2>
+        <h2 className="mb-3 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat">Istoric (sesiunea curenta)</h2>
         {!sesiune ? (
           <p className="text-sm text-estompat">Deblocati ca sa vedeti istoricul.</p>
         ) : stare.istoric.length === 0 ? (
