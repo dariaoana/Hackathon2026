@@ -22,6 +22,49 @@ const STIL: Record<Culoare, { fill: string; stroke: string; text: string; etiche
   rosu: { fill: mix('--c-accent', 22), stroke: 'var(--c-accent)', text: 'var(--c-accent)', eticheta: 'Alerta' },
   gri: { fill: 'url(#gri)', stroke: 'var(--c-estompat)', text: 'var(--c-estompat)', eticheta: 'Fara date' },
 };
+// Mobila, schitata subtire (doar contur, foarte estompat): planul nu mai pare gol, dar ramane
+// usor de citit. Asezata in zonele libere ale camerelor: nu sub nume / valori (stanga sus), starea
+// (stanga jos), etichetele persoanelor (dreapta sus) sau miscarea (dreapta jos).
+const MOBILA: Partial<Record<CameraId, React.ReactNode>> = {
+  living: (
+    <>
+      {/* canapea (spatarul jos), masuta, televizorul pe peretele din stanga, o planta */}
+      <rect x="150" y="150" width="110" height="40" /><path d="M150 178H260M162 150V178M248 150V178M205 150V178" />
+      <rect x="178" y="104" width="54" height="26" />
+      <rect x="26" y="96" width="6" height="56" />
+      <rect x="268" y="82" width="20" height="20" /><path d="M278 82V70M278 74l-7-6M278 74l7-6" />
+    </>
+  ),
+  bucatarie: (
+    <>
+      {/* masa cu patru scaune, blatul cu aragazul */}
+      <rect x="408" y="72" width="54" height="32" />
+      <rect x="415" y="62" width="12" height="7" /><rect x="443" y="62" width="12" height="7" />
+      <rect x="415" y="107" width="12" height="7" /><rect x="443" y="107" width="12" height="7" />
+      <rect x="470" y="118" width="80" height="26" /><path d="M510 118V144" />
+      <rect x="481" y="125" width="10" height="10" /><rect x="527" y="125" width="10" height="10" />
+    </>
+  ),
+  dormitor: (
+    <>
+      {/* patul cu doua perne, noptiera, dulapul pe peretele din stanga */}
+      <rect x="150" y="284" width="96" height="74" /><path d="M150 314H246" />
+      <rect x="158" y="291" width="34" height="16" /><rect x="204" y="291" width="34" height="16" />
+      <rect x="254" y="286" width="18" height="18" /><rect x="260" y="292" width="6" height="6" />
+      <rect x="26" y="290" width="14" height="52" /><path d="M26 316H40" />
+    </>
+  ),
+  baie: (
+    <>
+      {/* cada, chiuveta, toaleta */}
+      <rect x="468" y="296" width="98" height="50" /><rect x="476" y="304" width="82" height="34" />
+      <rect x="560" y="316" width="4" height="4" />
+      <rect x="326" y="290" width="34" height="24" /><rect x="337" y="297" width="12" height="10" />
+      <rect x="400" y="292" width="30" height="10" /><rect x="404" y="302" width="22" height="26" />
+    </>
+  ),
+};
+
 const TRANZITIE: CSSProperties = { transition: 'fill .5s ease, stroke .5s ease, opacity .3s ease' };
 
 interface Props {
@@ -80,6 +123,11 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
           >
             <rect x={p.x} y={p.y} width={p.w} height={p.h} style={{ ...TRANZITIE, fill: s.fill }} />
             {lumini[id] && <rect x={p.x} y={p.y} width={p.w} height={p.h} fill="url(#lumina)" pointerEvents="none" className="aparitie" />}
+            {MOBILA[id] && (
+              <g pointerEvents="none" aria-hidden style={{ stroke: 'var(--c-scris)', fill: 'var(--c-scris)', fillOpacity: 0.035 }} strokeOpacity=".2" strokeWidth="1.5" strokeLinecap="square">
+                {MOBILA[id]}
+              </g>
+            )}
             {culoare === 'rosu' && (
               <DreptunghiPuls x={p.x} y={p.y} w={p.w} h={p.h} culoare="var(--c-accent)" opacitate={0.14} />
             )}
