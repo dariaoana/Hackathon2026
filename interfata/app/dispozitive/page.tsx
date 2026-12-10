@@ -27,8 +27,8 @@ const Ic = ({ d }: { d: ReactNode }) => <svg viewBox="0 0 24 24" className="h-6 
 const BEC = <Ic d={<><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z" /></>} />;
 
 export default function Dispozitive() {
-  const { stare, sesiune, comanda } = useCasa();
-  if (!sesiune) return <Blocat text="Comenzile sunt disponibile dupa deblocare (inclusiv pentru vizitatori)." />;
+  const { stare, sesiune, comanda, simplu } = useCasa();
+  if (!sesiune && !simplu) return <Blocat text="Comenzile sunt disponibile dupa deblocare (inclusiv pentru vizitatori)." />;
 
   const { relee, curent, alarma } = stare.sistem;
   const comuta = (nr: number) => comanda(`RELEU:${nr}:${releuPornit(relee, nr) ? 'OFF' : 'ON'}`);
@@ -66,12 +66,12 @@ export default function Dispozitive() {
               <Toggle pornit={v} label="Ventilator" dezactivat={Boolean(alarma)} onClick={() => comuta(RELEU.ventilator)} />
             </Dispozitiv>
           )}
-          {(releuMontat(relee, RELEU.valva) || stare.sursa === 'simulator') && (
+          {!simplu && (releuMontat(relee, RELEU.valva) || stare.sursa === 'simulator') && (
             <Dispozitiv nume="Apa (electrovalva)" detaliu={!curent ? 'inchisa (baterie)' : apa ? 'deschisa' : 'inchisa'} pornit={apa} icon={<Ic d={<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" />} />}>
               <Toggle pornit={apa} label="Apa" dezactivat={!curent} onClick={() => comuta(RELEU.valva)} />
             </Dispozitiv>
           )}
-          {(releuMontat(relee, RELEU.baterie) || stare.sursa === 'simulator') && (
+          {!simplu && (releuMontat(relee, RELEU.baterie) || stare.sursa === 'simulator') && (
             <Dispozitiv
               nume="Alimentare" pornit={releuPornit(relee, RELEU.baterie)}
               detaliu={releuPornit(relee, RELEU.baterie) ? 'pe acumulator (releul a comutat singur)' : 'de la retea'}
@@ -80,21 +80,21 @@ export default function Dispozitive() {
               <Pill ton={releuPornit(relee, RELEU.baterie) ? 'atentie' : 'ok'}>{releuPornit(relee, RELEU.baterie) ? 'BATERIE' : 'RETEA'}</Pill>
             </Dispozitiv>
           )}
-          <Dispozitiv nume="Usa de la intrare" alerta={stare.camere.hol.usa === true}
+          {!simplu && <Dispozitiv nume="Usa de la intrare" alerta={stare.camere.hol.usa === true}
             detaliu={stare.camere.hol.usa ? 'DESCHISA - se inchide singura in 5 s' : 'inchisa'} icon={<Ic d={<><path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17" /><path d="M3 21h18M15 12h.01" /></>} />}>
             <div className="flex flex-col gap-2 sm:flex-row">
-              {sesiune.rol !== 'vizitator'
+              {sesiune?.rol !== 'vizitator'
                 ? <button type="button" className={btnPrimar} onClick={() => comanda('USA:DESCHIDE')}>Deschide</button>
                 : <Pill ton="gri">doar locatarii</Pill>}
               <Link href="/usa" className={btnSecundar} title="Deschide usa cu amprenta de pe telefon">Amprenta</Link>
             </div>
-          </Dispozitiv>
+          </Dispozitiv>}
         </div>
       </section>
-      <p className="text-[11px] text-estompat/80">
+      {!simplu && <p className="text-[11px] text-estompat/80">
         Arduino are ultimul cuvant: in timpul unei alarme de gaz ventilatorul nu poate fi oprit; la pana de curent
         luminile si apa se opresc si luminile raman stinse cand revine curentul. Ventilatorul ramane activ (siguranta).
-      </p>
+      </p>}
     </div>
   );
 }

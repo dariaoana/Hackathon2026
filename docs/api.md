@@ -250,6 +250,12 @@ Forma interfeței: `{"comanda": "RELEU:2:ON"}`. Doar `RELEU:1|2|4:ON|OFF|CLIPEST
 ### `GET /remindere`, `POST /remindere` locatar+
 Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, discret, facutLa, amanatPana}]`), salvată **criptat** (pot fi medicamente). `POST` primește lista întreagă și o înlocuiește (cel mult 500, 200 KB).
 
+### Modul simplu (persoane cu dizabilități)
+- `GET /setari/mod` afisaj+ (display-ul de pe Pi și fără token) → `{"mod_simplu": false}`. Nimic personal; interfața îl citește la câteva secunde.
+- `POST /setari/mod` admin, **doar pe ecranul casei**, cu `{"mod_simplu": true}` → `{"mod_simplu": true}`. Setarea se păstrează în baza de date și rămâne după repornire. Se scrie în jurnalul de acces.
+- Cât e pornit, **doar display-ul de pe Pi, fără token** (aceleași condiții ca la `POST /ajutor`), poate: `GET/POST /remindere`, `POST /alerte/{id}/confirma` și `POST /comenzi` cu `RELEU:1|2:ON|OFF` sau `LUMINA:<CAMERA>:ON|OFF`. Ușa (`USA:DESCHIDE`), electrovalva, `CLIPESTE` și orice altceva cer în continuare PIN (403 fără). Telefonul nu primește nimic în plus.
+- Interfața: meniu cu 4 rubrici (Acasă, Remindere, Alerte, Dispozitive), text și butoane mari. Un admin conectat vede mereu interfața completă (așa se iese din mod).
+
 ### `POST /sistem/watchdog` admin
 `{"activ": false}` înainte de a opri Pi-ul pentru mentenanță; altfel Arduino îl repornește după câteva minute (vezi `restart_pi`). La următoarea pornire, backend-ul îl pornește din nou (`WATCHDOG_PI=1` în `.env`). Aceleași coduri ca la comenzi.
 

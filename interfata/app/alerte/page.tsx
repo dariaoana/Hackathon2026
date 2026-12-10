@@ -9,7 +9,7 @@ import { Card, Pill, Titlu, btnPrimar } from '@/components/ui';
 const ora = (s: number) => new Date(s * 1000).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
 
 export default function Alerte() {
-  const { stare, confirma, sesiune } = useCasa();
+  const { stare, confirma, sesiune, simplu } = useCasa();
   const active = [...stare.alerte].sort((a, b) => (a.nivel === b.nivel ? b.timp - a.timp : a.nivel === 'urgenta' ? -1 : 1));
 
   return (
@@ -28,7 +28,7 @@ export default function Alerte() {
         ))}
       </section>
 
-      <Card className="p-5">
+      {!simplu && <Card className="p-5">
         <h2 className="mb-3 font-mono text-[10px] uppercase tracking-[0.18em] text-estompat">Istoric (sesiunea curenta)</h2>
         {!sesiune ? (
           <p className="text-sm text-estompat">Deblocati ca sa vedeti istoricul.</p>
@@ -50,7 +50,7 @@ export default function Alerte() {
             ))}
           </ul>
         )}
-      </Card>
+      </Card>}
     </div>
   );
 }
