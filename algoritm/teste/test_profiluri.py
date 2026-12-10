@@ -41,6 +41,29 @@ class TestProfiluri(unittest.TestCase):
         self.assertEqual(normalizeaza_categorii(["nu_exista"]), ())
         self.assertEqual(normalizeaza_categorii([], varsta=78), ("varstnic",))
 
+    def test_categorii_noi(self):
+        orb = genereaza_profil(["orb"])
+        self.assertEqual(orb.factor_marja_gaz, 0.8)
+        self.assertEqual(orb.usa_deschisa_max_s, 300)
+        sr = genereaza_profil(["scaun cu rotile"])
+        self.assertEqual(sr.categorii, ("scaun_rotile",))
+        self.assertEqual(sr.inactivitate_baie_s, 600)
+        self.assertEqual(genereaza_profil(["Amputat"]).inactivitate_baie_s, 600)
+        h = genereaza_profil(["Hipertensiune"])
+        self.assertEqual(h.inactivitate_baie_s, 480)
+        self.assertEqual(h.temp_max, 27.0)
+
+    def test_hipertensiune_varstnic_cea_mai_stricta(self):
+        p = genereaza_profil(["varstnic", "hipertensiune", "cardiac"])
+        self.assertEqual(p.inactivitate_baie_s, 8 * 60)    # hipertensiune < cardiac
+        self.assertEqual(p.inactivitate_zi_s, 30 * 60)     # cardiac < hipertensiune
+
+    def test_toate_categoriile_au_reguli_si_pondere(self):
+        from algoritm.profiluri import CATEGORII, PONDERI, REGULI_CATEGORII
+        for c in CATEGORII:
+            self.assertIn(c, REGULI_CATEGORII)
+            self.assertIn(c, PONDERI)
+
     def test_combina_camera(self):
         ion = genereaza_profil(["varstnic"])
         ana = genereaza_profil([])
