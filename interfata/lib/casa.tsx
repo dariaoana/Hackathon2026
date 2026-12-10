@@ -8,6 +8,7 @@ import { Simulator, type Scenariu } from './simulator';
 import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
 import { conecteazaCuAmprenta } from './amprenta';
+import { spune } from './voce';
 import { CAMERE, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
@@ -76,6 +77,7 @@ interface Context {
   comanda: (cmd: string) => Promise<boolean>;
   confirma: (id: number) => void;
   ajutor: () => void;
+  trimiteMesaj: (id: string, text?: string) => void;
   scenariu: (s: Scenariu) => void;
   planB: () => void;
   inchideSonerie: () => void;
@@ -422,6 +424,20 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     else void cerere('POST', 'ajutor', {}, sesRef.current?.token); // merge fara PIN
   }, [scrieJurnal]);
 
+  const trimiteMesaj = useCallback((id: string, text?: string) => {
+    if (sim.current) { primeste({ tip: 'mesaj_chat', de: 'persoana', id, text: text ?? id, timp: Date.now() / 1000 }); return; }
+    void cerere('POST', 'mesaje', { id }, sesRef.current?.token); // ecranul casei: fara PIN; telefonul: cu token
+  }, [primeste]);
+
+  // Mesajul aparatinatorului se citeste cu voce pe ecranul casei (persoane cu vedere slaba)
+  const ultimulMesaj = stareBruta.mesaje[stareBruta.mesaje.length - 1];
+  const citit = useRef(0);
+  useEffect(() => {
+    if (!ultimulMesaj || ultimulMesaj.timp <= citit.current) return;
+    citit.current = ultimulMesaj.timp;
+    if (ultimulMesaj.de === 'apartinator' && !sesRef.current?.token) spune(ultimulMesaj.text);
+  }, [ultimulMesaj]);
+
   // ------------------------------------------------ remindere
   const salveaza = useCallback((lista: Reminder[]) => {
     if (!sim.current) void cerere('POST', 'remindere', lista, sesRef.current?.token);
@@ -433,7 +449,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   const sunaAcum = useMemo(() => deSunat(remindere, acum), [remindere, acum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, panaTest: panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, trimiteMesaj,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -546,7 +562,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
-  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
+  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, trimiteMesaj, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }

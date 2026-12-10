@@ -390,3 +390,12 @@ Câmpurile exacte ale mesajelor de la cameră sunt în `docs/protocol_viziune.md
 ## Ce poți folosi deja
 
 `python -m simulator.ws_simulator --scenariu demo` (din `backend/`) trimite mesajele de mai sus. Cu backend-ul complet: `python -m simulator.arduino_fals` + `uvicorn app.main:app` (vezi `backend/simulator/README.md`).
+
+## Mesaje rapide (chat cu mesaje fixe)
+
+Persoana de pe ecranul casei (fără token) și aparținătorul (telefon, token de locatar) schimbă mesaje din catalog, fără text liber.
+
+- `GET /mesaje` → `{"catalog": {"persoana": [{id, text}], "apartinator": [...]}, "mesaje": [...]}` (ultimele 30, doar în memorie).
+- `POST /mesaje {"id": "ajutor"}`: `422` dacă id-ul nu e în catalogul emitentului. `ajutor` și `doare` (persoană) cheamă escaladarea ca `/ajutor`; `bine` confirmă alertele active.
+- WebSocket, către toți clienții (și telefon): `{"tip":"mesaj_chat","de":"persoana|apartinator","id","text","timp"}`.
+- Optimizare: `senzori` identic cu precedentul se retrimite cel mult la 5 s; istoricul în baza de date se scrie cel mult la 10 s pe cameră.

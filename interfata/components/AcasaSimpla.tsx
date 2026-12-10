@@ -1,5 +1,6 @@
 'use client';
 
+import MesajeRapide from './MesajeRapide';
 // Ecranul "Acasa" din MODUL SIMPLU: o singura privire spune daca totul e bine, cel mult o
 // alerta, urmatorul reminder si doua butoane mari. Fara plan, fara cifre, fara meniuri.
 import { useCasa } from '@/lib/casa';
@@ -55,6 +56,8 @@ export default function AcasaSimpla() {
           Cheama ajutor
         </button>
       </div>
+
+      <section className="rounded-3xl border border-scris/[.08] bg-panou/85 p-4"><MesajeRapide compact /></section>
 
       <section className="rounded-3xl border border-scris/[.08] bg-panou/85 p-5">
         <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.18em] text-estompat">Urmatorul reminder</h2>

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 from app.config import BACKEND_DIR, Setari
 from app.db import BazaDate
+from app.mesaje import Conversatie
 from app.stick import PazaStick, Schimbare
 from app.systemd import notifica
 
@@ -66,12 +67,16 @@ SCENARII_FARA_PIR_REAL = frozenset({"cadere", "demo"})
 CAMPURI_FIXE = frozenset({"usa"})
 DURATA_SCENARIU_S = {"gaz": 60.0, "cadere": 75.0, "senzor": 30.0, "demo": 130.0, "normal": 0.0}
 PAZA_STICK_S = 2.0
+# Viteză pe Pi: istoricul (graficul e pe pași de 30 s) se scrie cel mult o dată la 10 s pe cameră, iar
+# o citire identică cu precedenta nu se mai retrimite pe WebSocket mai des de 5 s (inima bate, interfața vede că e vie).
+ISTORIC_PAS_S = 10.0
+RETRIMITE_IDENTIC_S = 5.0
 
 # Telefonul (prin Tailscale) vede starea casei, nu datele: doar mesajele de aici, cu doar aceste câmpuri.
 # Fețele, video-ul, înrolările și recunoașterea rămân pe ecranul din casă.
 MESAJE_TELEFON = {
     "sistem": None, "config": None, "senzori": None, "stare_camera": None, "securitate": None,
-    "alerta": None, "alerta_rezolvata": None, "alerta_confirmata": None,
+    "alerta": None, "alerta_rezolvata": None, "alerta_confirmata": None, "mesaj_chat": None,
     "raport_curent": None, "restart_pi": None,
     "persoana": ("tip", "id", "nume", "camera"),          # fără avatar (poza)
     "cartela": ("tip", "rezultat"),                        # ușa s-a deschis / nu; nu cine
@@ -126,6 +131,9 @@ class Nucleu:
         self.motor = motor if motor is not None else creeaza_motor(db)
         self.incarca_model()
 
+        self.conversatie = Conversatie()
+        self._ultima_scriere: dict[str, float] = {}      # camera -> când s-a scris ultima citire în baza de date
+        self._ultima_trimitere: dict[str, tuple[dict, float]] = {}  # camera -> (date, când) trimise pe WebSocket
         self.clienti_ws: dict = {}  # WebSocket -> ClientWS
         self.ultimele: dict[str, dict] = {}  # camera -> ultimul mesaj (+ "timp")
         self.sistem_arduino: dict = {}  # ultimul mesaj "sistem"
@@ -487,7 +495,8 @@ class Nucleu:
                 return
         camera = mesaj["camera"]
         acum = time.time()
-        if not mesaj.get("economie"):
+        if not mesaj.get("economie") and acum - self._ultima_scriere.get(camera, 0.0) >= ISTORIC_PAS_S:
+            self._ultima_scriere[camera] = acum
             self.db.salveaza_citire(mesaj, acum)
         # camere cu mai multe surse: pe jumătate simulate (ex. PIR-ul din hol) sau în care MUTA_CAMERE
         # aduce senzori din mai multe camere ale plăcii -> valorile se completează
@@ -498,8 +507,11 @@ class Nucleu:
             self.ultimele[camera] = {**mesaj, "timp": acum}
         # camerele combinate se trimit întregi (interfața înlocuiește valorile camerei la fiecare mesaj)
         trimis = self.ultimele[camera] if combinata else mesaj
-        await self.difuzeaza({"tip": "senzori", "camera": camera,
-                              "date": {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}})
+        date = {k: v for k, v in trimis.items() if k in CAMPURI_CAMERA_PUBLICE}
+        precedent = self._ultima_trimitere.get(camera)
+        if precedent is None or precedent[0] != date or acum - precedent[1] >= RETRIMITE_IDENTIC_S:
+            self._ultima_trimitere[camera] = (date, acum)
+            await self.difuzeaza({"tip": "senzori", "camera": camera, "date": date})
         if not simulat:  # viziunea (tracking, soneria) primește doar ce vine de la placă
             self.in_fundal(self.viziune.mesaj_arduino(mesaj))
         if "curent" in mesaj and mesaj["curent"] != self.curent:

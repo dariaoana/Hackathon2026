@@ -39,6 +39,7 @@ from app.auth import (
     token_din_cerere,
 )
 from app.config import Setari, incarca_setari
+from app.mesaje import catalog_public as catalog_mesaje
 from app.db import BazaDate, EroareDate
 from app.nucleu import Nucleu
 from app.stick import Schimbare
@@ -215,6 +216,10 @@ class CerereScenariu(BaseModel):
 class CerereAjutor(BaseModel):
     locatar_id: int | None = None
     camera: str | None = None
+
+
+class CerereMesaj(BaseModel):
+    id: str = Field(max_length=20)
 
 
 class StareWatchdog(BaseModel):
@@ -570,6 +575,37 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             verifica_camera(cerere.camera)
         jurnal(request, u, "permis")
         await nucleu.distribuie(nucleu.motor.cere_ajutor(locatar_id=cerere.locatar_id, camera=cerere.camera))
+        return {"ok": True}
+
+    def emitent_mesaj(request: Request) -> tuple[Utilizator, str]:
+        """Ecranul casei, fără token = persoana; cu token de locatar/admin (telefon) = aparținătorul."""
+        if token_din_cerere(request) is None and display_local(request):
+            return Utilizator(id=None, nume="Display", rol="afisaj"), "persoana"
+        return cere("locatar")(request), "apartinator"
+
+    @app.get("/mesaje")
+    def mesaje_chat(_u: Utilizator = Depends(afisaj_sau_display_local)):
+        """Catalogul de mesaje fixe și ultimele mesaje schimbate."""
+        return {"catalog": catalog_mesaje(), "mesaje": nucleu.conversatie.lista()}
+
+    @app.post("/mesaje")
+    async def trimite_mesaj(cerere: CerereMesaj, request: Request):
+        """Un mesaj fix din catalog, fără text liber. „Am nevoie de ajutor” cheamă escaladarea, „Sunt bine” confirmă alertele."""
+        u, de = emitent_mesaj(request)
+        rezultat = nucleu.conversatie.adauga(de, cerere.id, time.time())
+        if rezultat is None:
+            raise HTTPException(status_code=422, detail="Mesaj necunoscut")
+        m, efect = rezultat
+        jurnal(request, u, "permis")
+        mesaje = [m]
+        if efect == "ajutor":
+            mesaje += nucleu.motor.cere_ajutor()
+        elif efect == "bine":
+            for a in nucleu.motor.alerte_active():
+                if not a.get("confirmata"):
+                    db.confirma_alerta(a["id"], u.nume)
+                    mesaje += nucleu.motor.confirma(a["id"], utilizator=u.nume)
+        await nucleu.distribuie(mesaje)
         return {"ok": True}
 
     @app.post("/demo/scenariu")
