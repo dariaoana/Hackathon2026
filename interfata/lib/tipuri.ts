@@ -144,4 +144,4 @@ export interface IntrareJurnal {
   hash: string;             // sha256(prev + id + timp + cine + ce + rezultat)
 }
 
-export type Fereastra = 'sos' | 'pin' | 'setari' | null;
+export type Fereastra = 'sos' | 'pin' | 'setari' | 'accesibilitate' | null;

@@ -96,7 +96,7 @@ function ScanareFata({ l, onGata }: { l: Locatar; onGata: () => void }) {
           <p className="mt-4 text-sm text-estompat">Scanarea merge doar pe ecranul casei, cu camera Raspberry Pi-ului.</p>
         ) : (
           <>
-            <div className="mx-auto mt-2 grid aspect-[4/3] h-[34vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond">
+            <div className="mx-auto mt-2 grid aspect-[4/3] h-[calc(34vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/viziune/video?scanare=1" alt="Camera de la usa, imagine live" className="h-full w-full object-contain" />
             </div>
