@@ -33,12 +33,14 @@
     0 18px 40px -24px rgb(var(--c-umbra) / .45);
   color-scheme: light;
 }
+/* TEMA LUMEN (implicita): aproape negru, panouri de sticla, carduri care lumineaza din interior
+   in culorile paletei (turcoaz, galben, portocaliu, corai, ardezie) si cifre din puncte (Doto). */
 html.dark {
-  --c-fond: #111614;            /* grafit cu o tenta verde, nu negru-albastru */
-  --c-fond-2: #142220;          /* spre turcoaz inchis: gradientul de fundal */
-  --c-panou: #1b2321;           /* cartonasele, cu putin peste fond */
-  --c-scris: #ece6da;           /* crem, ca fondul temei luminoase */
-  --c-estompat: #9ba8a3;
+  --c-fond: #0b0e0d;            /* aproape negru, cu o umbra de verde */
+  --c-fond-2: #0e1615;
+  --c-panou: #171c1b;           /* sticla inchisa */
+  --c-scris: #f1ede5;           /* crem deschis */
+  --c-estompat: #9aa6a2;
   --c-primar: #34a597;
   --c-pe-primar: #ffffff;
   --c-ok: #4dbba9;
@@ -77,6 +79,7 @@ html.dark {
 @theme inline {
   --font-sans: var(--font-text);
   --font-mono: var(--font-geist-mono);
+  --font-puncte: var(--font-doto);
 
   --color-fond: var(--c-fond);
   --color-panou: var(--c-panou);
@@ -156,10 +159,63 @@ body {
   transition: background-color .3s ease, color .3s ease;
 }
 html.dark body {
-  --lumina-1: color-mix(in srgb, var(--c-primar) 17%, transparent);
-  --lumina-2: color-mix(in srgb, var(--c-secundar) 9%, transparent);
-  --lumina-3: color-mix(in srgb, var(--c-primar) 8%, transparent);
+  --lumina-1: color-mix(in srgb, var(--c-primar) 20%, transparent);
+  --lumina-2: color-mix(in srgb, var(--c-accent) 10%, transparent);
+  --lumina-3: color-mix(in srgb, var(--c-secundar) 9%, transparent);
+  /* Lumen: fara grila de puncte, doar lumini moi pe negru */
+  background:
+    radial-gradient(70vmax 55vmax at -5% -10%, var(--lumina-1), transparent 62%),
+    radial-gradient(55vmax 45vmax at 108% 18%, var(--lumina-2), transparent 60%),
+    radial-gradient(60vmax 40vmax at 40% 120%, var(--lumina-3), transparent 62%),
+    var(--c-fond);
+  background-attachment: fixed;
 }
+
+/* ------------------------------------------------------------------ elementele temei Lumen */
+/* cifre din puncte, ca un afisaj LED (ora, temperaturi, valori) */
+.cifre {
+  font-family: var(--font-doto), ui-monospace, monospace;
+  font-weight: 800;
+  font-variation-settings: "ROND" 100;
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+html[data-font] .cifre { font-family: var(--font-lizibil); font-weight: 700; letter-spacing: 0; }
+
+/* card care lumineaza din interior in culoarea lui (--glow), ca "Glow surface" */
+.card-glow {
+  --glow: var(--c-primar);
+  position: relative;
+  color: #fff;
+  border-color: rgb(255 255 255 / .14) !important;
+  background:
+    radial-gradient(110% 80% at 50% 118%, color-mix(in srgb, var(--glow) 70%, transparent), transparent 62%),
+    radial-gradient(85% 65% at 18% -8%, color-mix(in srgb, var(--glow) 55%, white 25%), transparent 68%),
+    linear-gradient(165deg, color-mix(in srgb, var(--glow) 78%, black) 0%, color-mix(in srgb, var(--glow) 40%, black) 100%) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), inset 0 0 36px rgb(255 255 255 / .07),
+    0 22px 46px -22px color-mix(in srgb, var(--glow) 80%, transparent) !important;
+}
+.card-glow .text-estompat { color: rgb(255 255 255 / .72); }
+.glow-primar { --glow: #2a9d8f; }
+.glow-secundar { --glow: #f4a261; }
+.glow-accent { --glow: #e76f51; }
+.glow-atentie { --glow: #e9c46a; }
+.glow-ardezie { --glow: #3d7a8f; }      /* 264653, putin mai deschis ca sa lumineze */
+.glow-atentie, .glow-secundar { --glow-text: #2a1a05; }
+html[data-contrast] .card-glow { background: var(--c-panou) !important; color: var(--c-scris); box-shadow: 0 0 0 2px var(--c-scris) !important; }
+html[data-contrast] .card-glow .text-estompat { color: var(--c-estompat); }
+
+/* sticla (ferestre, panouri) si butoanele rotunde din antet */
+.card-sticla {
+  background: color-mix(in srgb, var(--c-panou) 94%, transparent);
+  border: 1px solid rgb(var(--c-grila) / .1);
+  box-shadow: var(--umbra-card);
+}
+.buton-rotund {
+  background: color-mix(in srgb, var(--c-scris) 7%, transparent);
+  box-shadow: inset 0 1px 0 var(--lumina-sus), inset 0 0 0 1px rgb(var(--c-grila) / .08);
+}
+.buton-rotund:hover { background: color-mix(in srgb, var(--c-scris) 11%, transparent); }
 /* accentul de sus: o linie subtire turcoaz -> galben -> corai, ca pe logo */
 body::before {
   content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 50; pointer-events: none;

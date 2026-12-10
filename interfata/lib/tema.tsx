@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 
 export type Tema = 'luminoasa' | 'intunecata' | 'automata';
 
-const CHEIE_TEMA = 'casa-tema';
+const CHEIE_TEMA = 'casa-tema-lumen';   // cheie noua la trecerea la tema Lumen: implicit intunecata
 const CHEIE_LUMINOZITATE = 'casa-luminozitate';
 export const LUMINOZITATE_MIN = 0.6;
 export const LUMINOZITATE_MAX = 1.3;
@@ -56,7 +56,7 @@ function aplica(tema: Tema, luminozitate: number) {
   html.classList.toggle('dark', intunecat);
   if (Math.abs(luminozitate - 1) < 0.01) html.style.removeProperty('--luminozitate');
   else html.style.setProperty('--luminozitate', String(luminozitate));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', intunecat ? '#111614' : '#f7f3ea');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', intunecat ? '#0b0e0d' : '#f7f3ea');
 }
 
 // zoom (nu font-size): mareste tot, si textele in px, si butoanele, si planul casei
@@ -99,14 +99,14 @@ export const useTema = () => {
 };
 
 export function TemaProvider({ children }: { children: ReactNode }) {
-  const [tema, setT] = useState<Tema>('automata');
+  const [tema, setT] = useState<Tema>('intunecata');
   const [luminozitate, setL] = useState(1);
   const [intunecat, setIntunecat] = useState(false);
   const [marime, setM] = useState(1);
   const [acces, setA] = useState<Acces>(ACCES_IMPLICIT);
 
   useEffect(() => {
-    setT(citeste<Tema>(CHEIE_TEMA, 'automata', (x) => (['luminoasa', 'intunecata', 'automata'].includes(x) ? (x as Tema) : null)));
+    setT(citeste<Tema>(CHEIE_TEMA, 'intunecata', (x) => (['luminoasa', 'intunecata', 'automata'].includes(x) ? (x as Tema) : null)));
     setL(citeste(CHEIE_LUMINOZITATE, 1, (x) => {
       const n = Number(x);
       return Number.isFinite(n) && n >= LUMINOZITATE_MIN && n <= LUMINOZITATE_MAX ? n : null;
@@ -152,7 +152,7 @@ export function TemaProvider({ children }: { children: ReactNode }) {
   }, [acces]);
 
   const reseteaza = useCallback(() => {
-    setT('automata');
+    setT('intunecata');
     setL(1);
     setM(1);
     setA(ACCES_IMPLICIT);
