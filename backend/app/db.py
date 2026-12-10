@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS locatari (
     contact_urgenta   BLOB,                        -- CRIPTAT
     pin_hash          TEXT,                        -- Argon2
     pin_amprenta      TEXT UNIQUE,                 -- HMAC, pentru căutare și unicitate
-    creat_la          REAL NOT NULL
+    creat_la          REAL NOT NULL,
+    pin_criptat       BLOB                         -- CRIPTAT: PIN-ul, ca adminul să-l poată vedea (doar cu stick)
 );
 
 CREATE TABLE IF NOT EXISTS fete (
@@ -191,6 +192,9 @@ class BazaDate:
             coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(citiri)")}
             if "date" not in coloane:  # baze create înainte de criptarea citirilor
                 self._con.execute("ALTER TABLE citiri ADD COLUMN date BLOB")
+            coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(locatari)")}
+            if "pin_criptat" not in coloane:  # baze create înainte ca adminul să poată vedea PIN-urile
+                self._con.execute("ALTER TABLE locatari ADD COLUMN pin_criptat BLOB")
         seif.leaga_depozit(self)
         self._incarca_publica()
         self.migreaza()
@@ -367,8 +371,8 @@ class BazaDate:
 
         cur = self._exec(
             """INSERT INTO locatari (nume, rol, categorii, varsta, date_medicale,
-                                     contact_urgenta, pin_hash, pin_amprenta, creat_la)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     contact_urgenta, pin_hash, pin_amprenta, creat_la, pin_criptat)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 self._c(str(nume).strip(), "locatari.nume"), rol,
                 self._c(_lista_categorii(categorii), "locatari.categorii"),
@@ -376,6 +380,7 @@ class BazaDate:
                 self._c(date_medicale, "locatari.date_medicale"),
                 self._c(contact_urgenta, "locatari.contact_urgenta"),
                 pin_hash, amprenta, time.time(),
+                self._c(pin, "locatari.pin") if pin is not None else None,
             ),
         )
         return cur.lastrowid
@@ -433,13 +438,24 @@ class BazaDate:
         except ValueError as e:
             raise EroareDate(str(e)) from None
         amprenta = amprenta_pin(pin, self._secret_pin)
+        criptat = self._c(pin, "locatari.pin")   # cu cheia publică: merge și fără stick
         with self._tranzactie() as con:
             alt = con.execute("SELECT id FROM locatari WHERE pin_amprenta = ?", (amprenta,)).fetchone()
             if alt and alt["id"] != locatar_id:
                 raise EroareDate("PIN-ul este deja folosit")
-            if con.execute("UPDATE locatari SET pin_hash = ?, pin_amprenta = ? WHERE id = ?",
-                           (hash_pin(pin), amprenta, locatar_id)).rowcount == 0:
+            if con.execute("UPDATE locatari SET pin_hash = ?, pin_amprenta = ?, pin_criptat = ? WHERE id = ?",
+                           (hash_pin(pin), amprenta, criptat, locatar_id)).rowcount == 0:
                 raise EroareDate("Locatar inexistent")
+
+    def pin_locatar(self, locatar_id: int) -> str | None:
+        """PIN-ul în clar, pentru admin (doar cu datele deblocate). None: PIN pus înainte ca sistemul
+        să-l păstreze criptat (doar hash) sau cont fără PIN; se vede după ce i se pune unul nou."""
+        if not self.deblocat:
+            raise DateBlocate()
+        r = self._exec("SELECT pin_criptat FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
+        if r is None:
+            raise EroareDate("Locatar inexistent")
+        return self._d(r["pin_criptat"], "locatari.pin") if r["pin_criptat"] is not None else None
 
     def gaseste_dupa_pin(self, pin: str) -> dict | None:
         amprenta = amprenta_pin(pin, self._secret_pin)

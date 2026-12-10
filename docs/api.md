@@ -187,6 +187,12 @@ Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redu
 ### `GET /locatari/{id}` locatarul însuși sau admin
 Ca mai sus, plus `date_medicale` și `contact_urgenta`, decriptate doar pentru acest răspuns. 403 pentru oricine altcineva (se scrie în jurnal).
 
+### `GET /locatari/{id}/pin` admin, ecranul casei, date deblocate
+`{"pin": "123456"}` sau `{"pin": null}` (PIN pus înainte ca sistemul să-l păstreze criptat: se vede după ce i se pune unul nou). PIN-ul e păstrat criptat cu cheia casei, lângă hash-ul Argon2 folosit la conectare; în jurnal apare doar `VEZI PIN`, fără valoare. 403 pe telefon / pentru non-admin, 423 cu datele blocate.
+
+### `POST /locatari/{id}/pin` admin, ecranul casei, date deblocate
+`{"pin": "654321"}` → `{"ok": true}`. 422 PIN invalid (exact 6 cifre), 409 PIN folosit de altcineva, 404 persoană inexistentă. Vechiul PIN nu mai merge imediat.
+
 ### `POST /locatari` admin
 ```json
 {"nume": "Ion", "rol": "locatar", "pin": "123456", "categorii": ["varstnic"], "varsta": 78,
