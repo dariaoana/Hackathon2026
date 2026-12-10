@@ -69,8 +69,8 @@ fără router, Pi-ul trebuie să aibă un profil Wi-Fi pentru `CasaSigura-Urgent
 ### Prezentare fără divizoare (`SIMULARE_ALIMENTARE 1`, activ acum)
 
 1. Ecranul casei → **Setări → Test → Pana de curent**. Bateria pornește de la 70% și scade
-   cu 1% la 6 s. După 3 s ecranul trece pe ora + bateria.
-2. La **55%** (după ~90 s) backend-ul oprește Pi-ul. Rămâne doar placa: telefonul, pe Wi-Fi-ul
+   cu 1% la 2 s. După 3 s ecranul trece pe modul pe baterie (planul casei + senzorii).
+2. La **55%** (după ~30 s) display-ul se stinge și backend-ul oprește Pi-ul. Rămâne doar placa: telefonul, pe Wi-Fi-ul
    casei, la http://casa-urgenta.local.
 3. Oprire mai devreme: **Revine curentul** (Setări, cât Pi-ul merge) sau, din pagina plăcii,
    **Valori → Revine curentul (simulare)**. Altfel revine singur după 5 minute.

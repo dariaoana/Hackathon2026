@@ -4,6 +4,8 @@
 //  - ECRANUL CASEI trece pe MODUL PE BATERIE: doar planul casei cu senzorii care merg pe baterie
 //    (gaz, CO, flacara, temperatura), pe fundal inchis, cu banda galbena a bateriei sus si lumina
 //    display-ului redusa (/__lumina). Fara meniuri: se vede de la prima privire ca e pana.
+//    Sub PRAG_OPRIRE_PCT (55%, ca OPRIRE_BATERIE_PCT din backend) display-ul se STINGE: Pi-ul se
+//    opreste, ramane doar placa (interfata de urgenta ESP). O atingere il aprinde TREZIT_MS.
 //  - TELEFONUL (prin Tailscale) arata acelasi mod si, daca placa raspunde, ofera dupa o numaratoare
 //    interfata de urgenta a placii (/urgenta/), care merge si dupa ce Pi-ul se opreste.
 // "Interfata completa" (atingere pe banda / "Raman aici") opreste comutarea PAUZA_MS.
@@ -17,6 +19,8 @@ import { btnPrimar } from './ui';
 const PAUZA_MS = 10 * 60_000;
 const ASTEPTARE_MS = 3_000;      // nu comutam la o clipire a curentului
 const NUMARATOARE_S = 8;
+const PRAG_OPRIRE_PCT = 55;      // = OPRIRE_BATERIE_PCT (backend/.env): Pi-ul se opreste
+const TREZIT_MS = 30_000;        // display-ul stins, atins: aprins atat
 
 async function placaRaspunde(): Promise<boolean> {
   try {
@@ -50,9 +54,9 @@ function usePanaPublica(activ: boolean): boolean {
   return pana;
 }
 
-function lumina(mod: 'redus' | 'normal') {
+function lumina(mod: 'redus' | 'stins' | 'normal') {
   try {
-    if (mod === 'redus') sessionStorage.setItem('lumina-redusa', '1');
+    if (mod !== 'normal') sessionStorage.setItem('lumina-redusa', '1');
     else if (!sessionStorage.getItem('lumina-redusa')) return;   // n-am redus-o noi: n-o atingem
     else sessionStorage.removeItem('lumina-redusa');
   } catch { /* fara sessionStorage */ }
@@ -95,7 +99,7 @@ function durata(ms: number) {
 }
 
 /** Modul pe baterie: banda bateriei, planul casei si senzorii esentiali. Nimic altceva. */
-function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
+function ModBaterie({ inceput, iesi, telefon }: { inceput: number; iesi: () => void; telefon: boolean }) {
   const { stare, acum, sesiune, deschide } = useCasa();
   const date = stare.conectat;   // pe telefon: abia dupa PIN
   const b = date ? stare.sistem.baterie : -1;
@@ -150,6 +154,15 @@ function ModBaterie({ inceput, iesi }: { inceput: number; iesi: () => void }) {
           </li>
         </ul>
       </div>
+      {telefon && (
+        <div className={`mx-2 mb-2 shrink-0 rounded-xl px-4 py-2.5 text-sm sm:mx-3 ${b >= 0 && b <= PRAG_OPRIRE_PCT ? 'bg-accent text-white' : 'bg-panou text-estompat ring-1 ring-scris/10'}`}>
+          {b >= 0 && b <= PRAG_OPRIRE_PCT
+            ? 'Sistemul principal se opreste ca sa pastreze bateria. Ramane interfata de urgenta a placii: '
+            : 'Daca sistemul principal se opreste, ramane interfata de urgenta a placii: '}
+          <a href="/urgenta/" className="font-semibold underline underline-offset-2">deschide-o aici</a>
+          {' '}sau, pe Wi-Fi-ul casei, <span className="font-mono">casa-urgenta.local</span>
+        </div>
+      )}
       {!date && (
         <div className="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 px-3 pb-2">
           <span className="text-sm text-estompat">Starea senzorilor se vede dupa deblocare.</span>
@@ -174,7 +187,16 @@ export default function ComutareStandby() {
 
   const [mod, setMod] = useState(false);                         // modul pe baterie
   const [numaratoare, setNumaratoare] = useState<number | null>(null);   // telefon
+  const [trezit, setTrezit] = useState(false);                   // display stins, atins
   const inceput = useRef(0);
+  const b = stare.conectat ? stare.sistem.baterie : -1;
+  const stins = ecran && pana && mod && b >= 0 && b <= PRAG_OPRIRE_PCT && !alarma && !trezit;
+
+  useEffect(() => {
+    if (!trezit) return;
+    const t = setTimeout(() => setTrezit(false), TREZIT_MS);
+    return () => clearTimeout(t);
+  }, [trezit]);
 
   useEffect(() => {
     setEcran(peEcranulCasei());
@@ -199,8 +221,8 @@ export default function ComutareStandby() {
 
   // lumina display-ului: redusa pe baterie, normala cat dureaza o alarma
   useEffect(() => {
-    if (ecran && pana && mod) lumina(alarma ? 'normal' : 'redus');
-  }, [ecran, pana, mod, alarma]);
+    if (ecran && pana && mod) lumina(alarma ? 'normal' : stins ? 'stins' : 'redus');
+  }, [ecran, pana, mod, alarma, stins]);
 
   // TELEFONUL
   useEffect(() => {
@@ -220,8 +242,17 @@ export default function ComutareStandby() {
   }, [numaratoare]);
 
   const vedere = pana && mod
-    ? <ModBaterie inceput={inceput.current || Date.now()} iesi={() => { pauza(); setMod(false); if (ecran) lumina('normal'); }} />
+    ? <ModBaterie inceput={inceput.current || Date.now()} telefon={!ecran} iesi={() => { pauza(); setMod(false); if (ecran) lumina('normal'); }} />
     : null;
+  if (stins) {
+    // lumina display-ului e 0: ecranul negru e doar plasa de siguranta (fara drepturi pe lumina)
+    return (
+      <button type="button" onClick={() => setTrezit(true)} aria-label="Aprinde ecranul"
+        className="fixed inset-0 z-[36] grid cursor-pointer place-items-center bg-black text-[#2a3440]">
+        <span className="text-sm">Ecran oprit pentru economisirea bateriei · {b}%</span>
+      </button>
+    );
+  }
   if (numaratoare !== null && pana) {
     const b = stare.sistem.baterie;
     return (

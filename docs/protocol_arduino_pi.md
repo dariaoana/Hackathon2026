@@ -292,7 +292,7 @@ Fără divizoarele de tensiune, pana se simulează:
 
 - `PANA:ON` / `PANA:OFF` de la Pi → `ack` (`fara_simulare` dacă firmware-ul e compilat fără ea).
 - ESP-ul poate trimite doar `PANA:OFF`, și numai cât ține o pană simulată.
-- Cât ține: `"curent":0`, `"mod":"standby"`, `"baterie"` inventată (70%, -1% la 6 s, minim 45%)
+- Cât ține: `"curent":0`, `"mod":"standby"`, `"baterie"` inventată (70%, -1% la 2 s, minim 45%)
   și `"simulare":1` în mesajul `sistem`. Curentul revine singur după 5 minute.
 - Backend: `POST /demo/scenariu {"nume":"pana"}` / `"pana_stop"`.
 
