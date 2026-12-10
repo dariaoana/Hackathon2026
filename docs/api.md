@@ -42,10 +42,13 @@ Pune adresa serverului într-un singur loc (de ex. `interfata/config.js`), ca tr
 | `GET /health`, `GET /camere` | ✅ | ✅ | ✅ | ✅ | ✅ |
 | WebSocket, istoric, alerte, avatar, butonul „Cheamă ajutor” | | ✅ | ✅ | ✅ | ✅ |
 | Video de la ușă | | ✅ | | ✅ | ✅ |
-| Confirmă alertă | | | ✅ | ✅ | ✅ |
+| Confirmă alertă („Sunt bine”) | ecranul casei | ecranul casei | ✅ | ✅ | ✅ |
 | Lista locatarilor (fără date medicale), comenzi, clipuri | | | | ✅ | ✅ |
 | Datele medicale ale unui locatar | | | | doar ale lui | ✅ |
-| Adăugare/ștergere locatari, înrolare față și cartelă, jurnal, diagnostic, modul camerei, watchdog | | | | | ✅ |
+| Jurnalul pentru interfață (`GET /jurnal`) | | | | fără dizabilități | ✅ |
+| Adăugare/ștergere locatari, înrolare față și cartelă, `/jurnal-acces`, diagnostic, modul camerei, watchdog, Administrație | | | | | ✅ |
+
+**Acces redus (locatar cu dizabilități).** Un locatar cu cel puțin o categorie din `imobilizat`, `mobilitate_redusa`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat` nu are paginile Jurnal și Persoane: `GET /jurnal` → 403, iar `GET /locatari` îi dă ceilalți doar cu `id`, `nume`, `rol`, `camera` (planul casei; el însuși apare complet). Vârstnic, copil și bolile cronice nu reduc accesul. Categoriile sunt criptate: cu datele blocate accesul locatarului rămâne redus. Răspunsul la conectare are `acces_redus: true|false`, ca interfața să ascundă taburile.
 
 Datele medicale cer PIN chiar și pe display. E pasul 5 din demo: necunoscutul e refuzat, iar încercarea apare în jurnal.
 
@@ -93,13 +96,16 @@ Token-ul se trimite pe fiecare cerere: `Authorization: Bearer eyJ...`. Pentru `<
 // 403 dacă cererea nu vine de pe Pi
 ```
 
+### `POST /auth/reinnoieste` doar ecranul casei
+Cu un token de PIN valid → token nou (aceeași formă ca `/auth/pin`). Ecranul din casă rămâne conectat cât e cineva acasă: interfața cere token nou la 10 minute și se deconectează doar după 15 minute fără nicio persoană văzută, fără mișcare și fără atingere. Telefonul → 403 (se blochează după 2 minute). Tokenul display-ului (`afisaj`) → 403.
+
 ### `POST /auth/pin`
 Doar PIN-ul (**exact 6 cifre**), fără nume. PIN-urile sunt unice în casă. Un PIN de alt format dă 401, ca unul greșit.
 ```json
 {"pin": "1234"}
 // 200
 {"token": "eyJ...", "expira_in": 900, "utilizator": {"id": 1, "nume": "Ion", "rol": "locatar"},
- "id": 1, "nume": "Ion", "rol": "locatar"}   // id/nume/rol și la primul nivel (forma interfeței)
+ "id": 1, "nume": "Ion", "rol": "locatar", "acces_redus": false}   // id/nume/rol și la primul nivel (forma interfeței)
 // 401
 {"detail": "PIN greșit", "incercari_ramase": 3}
 // 423: blocat după 5 greșeli (chiar și cu PIN-ul corect)
@@ -179,10 +185,16 @@ Butonul mare „Cheamă ajutor”. Merge **fără PIN**, intenționat (pe displa
   "afectiuni": "diabet", "contact": "Maria – 0722 000 000"}]
 ```
 `fata` = `are_fata` (forma interfeței). `afectiuni` și `contact` (text, decriptate) apar **doar** pe rândul celui logat; adminul le vede la toți. Accesul se scrie în jurnal.
-Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`.
+Categorii (din `algoritm/`): `varstnic`, `imobilizat`, `copil`, `mobilitate_redusa`, `astm`, `cardiac`, `deficiente_auz`, `dementa`, `orb`, `scaun_rotile`, `amputat`, `hipertensiune`.
 
 ### `GET /locatari/{id}` locatarul însuși sau admin
 Ca mai sus, plus `date_medicale` și `contact_urgenta`, decriptate doar pentru acest răspuns. 403 pentru oricine altcineva (se scrie în jurnal).
+
+### `GET /locatari/{id}/pin` admin, ecranul casei, date deblocate
+`{"pin": "123456"}` sau `{"pin": null}` (PIN pus înainte ca sistemul să-l păstreze criptat: se vede după ce i se pune unul nou). PIN-ul e păstrat criptat cu cheia casei, lângă hash-ul Argon2 folosit la conectare; în jurnal apare doar `VEZI PIN`, fără valoare. 403 pe telefon / pentru non-admin, 423 cu datele blocate.
+
+### `POST /locatari/{id}/pin` admin, ecranul casei, date deblocate
+`{"pin": "654321"}` → `{"ok": true}`. 422 PIN invalid (exact 6 cifre), 409 PIN folosit de altcineva, 404 persoană inexistentă. Vechiul PIN nu mai merge imediat.
 
 ### `POST /locatari` admin
 ```json
@@ -221,6 +233,8 @@ Cartela deschide ușa doar pentru `locatar` și `admin`. După 5 cartele necunos
 {"releu": 2, "stare": "CLIPESTE"}
 ```
 Relee: **1** ventilator, **2** lumini (singurul care poate `CLIPESTE`), **4** electrovalvă. **3** alimentează Pi-ul → 409.
+
+Releele și luminile pe camere (`LUMINA:<CAMERA>:ON|OFF` prin `POST /comenzi`) pe care placa **nu le are** (`-` în `relee` / `lumini` de la Arduino, sau Arduino neconectat) nu ajung la Arduino: starea lor o ține backend-ul, răspunde imediat 200 și trimite un mesaj `sistem` nou **tuturor** ecranelor (display-ul casei și telefoanele prin Tailscale). Pe baterie luminile acestea se sting, rămân stinse la revenirea curentului și nu se pot aprinde (409 `standby`), ca pe Arduino.
 Răspunsul vine după ce Arduino confirmă (cel mult ~2 s):
 
 | Cod | Când |
@@ -241,7 +255,7 @@ Fără corp. Deschide ușa 5 s. Aceleași coduri ca mai sus (`fara_usa` dacă nu
 ```
 `lant_valid: false` → cineva a modificat jurnalul. Afișează-l mare și roșu: e punctul de demo pentru juriu.
 
-### `GET /jurnal?limita=200` admin
+### `GET /jurnal?limita=200` admin, locatar fără acces redus
 Forma interfeței, în ordine cronologică: `[{"id", "timp" (ms), "cine", "ce", "rezultat": "permis"|"refuzat", "detaliu", "prev", "hash"}]`. `prev`/`hash` sunt ale lanțului real. Integritatea se verifică **cu backend-ul** (`GET /jurnal-acces` → `lant_valid`), nu în pagină: hash-urile nu se recalculează pentru afișare.
 
 ### `POST /comenzi` locatar+
@@ -262,14 +276,34 @@ Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, disc
 ### `GET /diagnostic/serial` admin
 Statistici CRC, mesaje pierdute, ultima `sistem` și `config`, raportul ultimei pene.
 
+### Divertisment: Spotify
+Secțiunea de sub planul casei (Acasă). Configurare în `.env`: `SPOTIFY_CLIENT_ID` (aplicație Spotify, fără secret: login PKCE) și `SPOTIFY_REDIRECT_URI` (adresa HTTPS a casei prin Tailscale, ex. `https://casa-sigura.<tailnet>.ts.net/api/spotify/callback`, aceeași și în aplicația Spotify). Tokenul de reîmprospătare se păstrează criptat (tabelul `spotify`): cu datele blocate secțiunea nu merge. Controlul redării cere cont Spotify Premium.
+
+| Rută | Cine | Corp / răspuns |
+|---|---|---|
+| `GET /spotify/stare` | ecranul casei (și fără PIN); telefon: locatar+ | `{"configurat", "conectat", "date_deblocate", "eroare", "redare": {"activ", "ruleaza", "titlu", "artist", "album", "coperta", "progres_ms", "durata_ms", "dispozitiv", "volum", "volum_reglabil"} \| null}` |
+| `POST /spotify/comanda` | ca mai sus | `{"actiune": "play"\|"pauza"\|"urmatoarea"\|"anterioara"\|"volum", "valoare": 0-100}` → `{"ok"}`; 403 fără Premium; 409 niciun dispozitiv activ |
+| `POST /spotify/conectare` | locatar+, ecranul casei, date deblocate | `{"url", "expira_in": 300}`: codul QR (de unică folosință); 503 neconfigurat |
+| `GET /spotify/start?cod=` | public (codul QR) | 302 spre Spotify; 400 cod expirat |
+| `GET /spotify/callback` | public (Spotify) | pagină „Gata!”; tokenul se salvează criptat |
+| `POST /spotify/deconectare` | locatar+, ecranul casei | `{"ok"}`; tokenul se șterge |
+
+### Divertisment: radio și jocuri
+Radioul cântă în browser (pe ecranul casei din boxa Pi-ului, pe telefon din telefon); lista posturilor e în `interfata/lib/radio.tsx`. Posturile care emit doar pe http (Radio România) trec prin backend, altfel pagina de pe telefon (https) nu le-ar putea reda. Jocurile (Perechi, Culori) rulează doar în interfață.
+
+| Rută | Cine | Răspuns |
+|---|---|---|
+| `GET /radio/{post}` | ecranul casei (fără token); telefon: orice token valid, în adresă (`?token=`, ca la `/ws`) | fluxul audio (`audio/mpeg`); doar `actualitati`, `cultural`, `muzical` (altfel 404); 401 fără token; 503/502 postul nu răspunde |
+
 ### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
 Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
 
 | Rută | Corp | Răspuns |
 |---|---|---|
-| `GET /admin/securitate` | - | `{"date_deblocate", "deblocat_prin": "stick"\|"recuperare"\|null, "recuperare_expira_in": sec\|null, "are_recuperare", "recuperare_blocata_in": sec, "stickuri": [{"folder", "are_cheie"}]}` |
+| `GET /admin/securitate` | - | `{"date_deblocate", "deblocat_prin": "stick"\|"recuperare"\|null, "recuperare_expira_in": sec\|null, "are_recuperare", "recuperare_blocata_in": sec, "blocat_manual", "stickuri": [{"folder", "are_cheie"}]}` |
 | `POST /admin/recuperare/deblocheaza` | `{"parola": "K7QM2-XRT9P-LDW4H-Z6NVB"}` (litere mici și fără cratime merg) | 200 `{"ok", "date_deblocate", "deblocat_prin": "recuperare", "expira_in": 1800}`; 401 `{"detail", "incercari_ramase"}`; 429 `{"detail", "deblocare_in"}` după 5 greșeli (15 min); 409 fără parolă de recuperare |
-| `POST /admin/blocheaza` | - | `{"ok", "date_deblocate"}`; un stick bun, dacă e introdus, deblochează din nou în 2 s |
+| `POST /admin/blocheaza` | - | `{"ok", "date_deblocate"}`; datele rămân blocate chiar dacă cheia stă mereu în Pi (card SD / stick lăsat acolo): se redeschid cu `/admin/redeschide`, cu stick-ul scos și pus la loc sau cu parola de recuperare (`blocat_manual: true` până atunci) |
+| `POST /admin/redeschide` | - | `{"ok", "date_deblocate": true}`; 409 dacă nu e nicio cheie bună în Pi |
 | `POST /admin/recuperare/noua` | - | `{"parola"}` (se afișează o singură dată); 423 fără date deschise |
 | `POST /admin/cheie/noua` | `{"confirmare": "CHEIE NOUA"}` | `{"parola", "date_deblocate", "deblocat_prin"}`; 400 fără confirmare; 423 fără date deschise |
 | `POST /admin/stick/scrie` | `{"folder": "<unul din stickuri[].folder>"}` | `{"ok", "folder", "legat_de_serie"}`; 404 stick nemontat; 409 fără serie USB; 423 fără date deschise |
@@ -305,6 +339,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-
 {"tip": "alerta_confirmata", "id": 17, "utilizator": "Maria", "timp": 1765289540.1}
 {"tip": "alerta_rezolvata", "id": 17, "timp": 1765289600.0}
 {"tip": "sistem", "curent": 0, "baterie": 78, "mod": "standby", "autonom": 0, "alarma": "",
+ "relee": "00101", "lumini": "00000",
  "sursa_pi": "baterie", "sursa_activa": 1, "watchdog_pi": 1, "rfid": 1, "arduino_conectat": true}
 {"tip": "config", "senzori": "dht@living,mq2@bucatarie,pir@baie", "relee": "..."}
 {"tip": "raport_curent", "durata_min": 3, "incidente": 0, "incompleta": false,

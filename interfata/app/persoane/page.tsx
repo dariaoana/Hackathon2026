@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { useCasa } from '@/lib/casa';
+import { adresaApi, useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
 import Blocat from '@/components/Blocat';
+import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Ecran } from '@/components/Ecran';
 import { Card, Pill, Titlu, btnPericol, btnPrimar, btnSecundar, camp } from '@/components/ui';
 
@@ -130,6 +131,88 @@ function ScanareFata({ l, onGata }: { l: Locatar; onGata: () => void }) {
   );
 }
 
+/** Doar adminul, pe ecranul casei, cu datele deschise: vede PIN-ul persoanei si ii poate pune altul.
+ *  PIN-ul afisat se ascunde singur dupa 20 de secunde. */
+function PinPersoana({ l, token }: { l: Locatar; token: string }) {
+  const [pin, setPin] = useState<string | null | undefined>(undefined);   // undefined = ascuns
+  const [schimb, setSchimb] = useState(false);
+  const [nou, setNou] = useState('');
+  const [mesaj, setMesaj] = useState<{ ok: boolean; text: string } | null>(null);
+  const [lucrez, setLucrez] = useState(false);
+
+  useEffect(() => {
+    if (pin === undefined) return;
+    const t = setTimeout(() => setPin(undefined), 20_000);
+    return () => clearTimeout(t);
+  }, [pin]);
+
+  const cere = async (metoda: 'GET' | 'POST', corp?: unknown) => {
+    try {
+      const r = await fetch(`${adresaApi()}/locatari/${l.id}/pin`, {
+        method: metoda,
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: corp === undefined ? undefined : JSON.stringify(corp),
+      });
+      const d = await r.json().catch(() => ({}));
+      return { ok: r.ok, d, eroare: r.status === 423 ? 'Datele sunt blocate: deschideti-le din Administratie.'
+        : r.status === 403 ? 'PIN-urile se vad doar pe ecranul casei.' : String(d.detail ?? `Eroare ${r.status}`) };
+    } catch {
+      return { ok: false, d: {}, eroare: 'Backend-ul nu raspunde.' };
+    }
+  };
+
+  const arata = async () => {
+    setMesaj(null);
+    const r = await cere('GET');
+    if (r.ok) setPin(typeof r.d.pin === 'string' ? r.d.pin : null);
+    else setMesaj({ ok: false, text: r.eroare });
+  };
+
+  const salveaza = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (nou.length !== 6 || lucrez) return;
+    setLucrez(true);
+    const r = await cere('POST', { pin: nou });
+    setLucrez(false);
+    if (!r.ok) { setMesaj({ ok: false, text: r.eroare }); return; }
+    setMesaj({ ok: true, text: `PIN-ul lui ${l.nume} a fost schimbat.` });
+    setPin(nou); setNou(''); setSchimb(false);
+  };
+
+  return (
+    <div className="space-y-2 rounded-xl bg-fond/60 p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-estompat">PIN</span>
+        <span className="min-w-[6.5ch] font-mono text-base font-semibold tracking-[0.3em]">
+          {pin === undefined ? '••••••' : pin ?? '?'}
+        </span>
+        <span className="ml-auto flex gap-2">
+          <button type="button" className={btnSecundar}
+            onClick={() => (pin === undefined ? void arata() : setPin(undefined))}>
+            {pin === undefined ? 'Arata' : 'Ascunde'}
+          </button>
+          <button type="button" className={btnSecundar}
+            onClick={() => { setSchimb((v) => !v); setMesaj(null); setNou(''); }}>
+            {schimb ? 'Anuleaza' : 'Schimba'}
+          </button>
+        </span>
+      </div>
+      {pin === null && (
+        <p className="text-estompat">PIN-ul a fost pus inainte ca sistemul sa-l pastreze criptat. Puneti-i unul nou ca sa-l vedeti aici.</p>
+      )}
+      {schimb && (
+        <form className="flex gap-2" onSubmit={(e) => void salveaza(e)}>
+          <input className={`${camp} flex-1 font-mono tracking-[0.3em]`} inputMode="numeric" autoComplete="off"
+            placeholder="6 cifre" maxLength={6} value={nou} aria-label={`PIN nou pentru ${l.nume}`}
+            onChange={(e) => setNou(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <button type="submit" className={btnPrimar} disabled={nou.length !== 6 || lucrez}>{lucrez ? 'Salvez...' : 'Salveaza'}</button>
+        </form>
+      )}
+      {mesaj && <p role={mesaj.ok ? 'status' : 'alert'} className={mesaj.ok ? 'text-primar' : 'text-accent'}>{mesaj.text}</p>}
+    </div>
+  );
+}
+
 function CardPersoana({ l }: { l: Locatar }) {
   const { sesiune, stare, stergeLocatar, stergeFata } = useCasa();
   const [confirm, setConfirm] = useState(false);
@@ -161,6 +244,7 @@ function CardPersoana({ l }: { l: Locatar }) {
       ) : (
         <p className="text-xs text-estompat/80">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
       )}
+      {sesiune?.rol === 'admin' && sesiune.token && <PinPersoana l={l} token={sesiune.token} />}
       {vedeMedical && (
         <div className="flex flex-wrap gap-2">
           <button type="button" className={btnSecundar} onClick={() => setScanare(true)}>{areFata ? 'Rescanare fata' : 'Scanare fata'}</button>
@@ -256,6 +340,7 @@ export default function Persoane() {
   const [adauga, setAdauga] = useState(false);
   if (!sesiune) return <Blocat text="Profilurile sunt private. Deblocati ecranul ca sa le vedeti." />;
   if (sesiune.rol === 'vizitator') return <Blocat text="Vizitatorii nu au acces la profiluri." />;
+  if (!vedePersoaneSiJurnal(sesiune)) return <Blocat text="Pagina Persoane nu e disponibila pentru acest cont." />;
 
   return (
     <div className="aparitie space-y-4">

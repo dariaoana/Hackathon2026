@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS locatari (
     contact_urgenta   BLOB,                        -- CRIPTAT
     pin_hash          TEXT,                        -- Argon2
     pin_amprenta      TEXT UNIQUE,                 -- HMAC, pentru căutare și unicitate
-    creat_la          REAL NOT NULL
+    creat_la          REAL NOT NULL,
+    pin_criptat       BLOB                         -- CRIPTAT: PIN-ul, ca adminul să-l poată vedea (doar cu stick)
 );
 
 CREATE TABLE IF NOT EXISTS fete (
@@ -114,6 +115,16 @@ CREATE TABLE IF NOT EXISTS remindere (
     date  BLOB NOT NULL                            -- CRIPTAT: lista de remindere a interfeței (medicamente!)
 );
 
+CREATE TABLE IF NOT EXISTS model_rutina (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- un singur model, al casei
+    date  BLOB NOT NULL                            -- CRIPTAT: rutina casei + pragurile învățate (când e cineva acasă)
+);
+
+CREATE TABLE IF NOT EXISTS spotify (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),      -- un singur cont Spotify, al casei
+    date  BLOB NOT NULL                            -- CRIPTAT: tokenul de reîmprospătare
+);
+
 CREATE TABLE IF NOT EXISTS chei_date (
     id        BLOB PRIMARY KEY,                    -- id-ul din fiecare valoare criptată
     invelita  BLOB NOT NULL,                       -- cheia de date, criptată cu cheia publică a casei
@@ -144,6 +155,25 @@ DE_MIGRAT = (
 )
 
 
+class _Rezultat:
+    """Rezultatul lui BazaDate._exec, deja citit: fetchone / fetchall / iterare, rowcount, lastrowid."""
+    __slots__ = ("_randuri", "rowcount", "lastrowid")
+
+    def __init__(self, cursor: sqlite3.Cursor):
+        self._randuri = cursor.fetchall() if cursor.description else []
+        self.rowcount = cursor.rowcount
+        self.lastrowid = cursor.lastrowid
+
+    def fetchone(self):
+        return self._randuri[0] if self._randuri else None
+
+    def fetchall(self) -> list:
+        return list(self._randuri)
+
+    def __iter__(self):
+        return iter(self._randuri)
+
+
 class EroareDate(ValueError):
     """Date invalide trimise de client (de ex. PIN deja folosit)."""
 
@@ -170,6 +200,9 @@ class BazaDate:
             coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(citiri)")}
             if "date" not in coloane:  # baze create înainte de criptarea citirilor
                 self._con.execute("ALTER TABLE citiri ADD COLUMN date BLOB")
+            coloane = {r["name"] for r in self._con.execute("PRAGMA table_info(locatari)")}
+            if "pin_criptat" not in coloane:  # baze create înainte ca adminul să poată vedea PIN-urile
+                self._con.execute("ALTER TABLE locatari ADD COLUMN pin_criptat BLOB")
         seif.leaga_depozit(self)
         self._incarca_publica()
         self.migreaza()
@@ -178,9 +211,12 @@ class BazaDate:
         with self._lacat:
             self._con.close()
 
-    def _exec(self, sql: str, params=()) -> sqlite3.Cursor:
+    def _exec(self, sql: str, params=()) -> "_Rezultat":
+        """Execută și citește rândurile TOT sub lacăt. Conexiunea e una singură pentru toate firele
+        (rutele sincrone rulează în fire separate): un cursor citit după eliberarea lacătului putea
+        fi golit de cererea altui fir -> „niciun rând” (ex. rolul contului -> 401 fals)."""
         with self._lacat:
-            return self._con.execute(sql, params)
+            return _Rezultat(self._con.execute(sql, params))
 
     def _tranzactie(self):
         """with self._tranzactie(): ... -> totul sau nimic."""
@@ -354,8 +390,8 @@ class BazaDate:
 
         cur = self._exec(
             """INSERT INTO locatari (nume, rol, categorii, varsta, date_medicale,
-                                     contact_urgenta, pin_hash, pin_amprenta, creat_la)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                     contact_urgenta, pin_hash, pin_amprenta, creat_la, pin_criptat)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 self._c(str(nume).strip(), "locatari.nume"), rol,
                 self._c(_lista_categorii(categorii), "locatari.categorii"),
@@ -363,6 +399,7 @@ class BazaDate:
                 self._c(date_medicale, "locatari.date_medicale"),
                 self._c(contact_urgenta, "locatari.contact_urgenta"),
                 pin_hash, amprenta, time.time(),
+                self._c(pin, "locatari.pin") if pin is not None else None,
             ),
         )
         return cur.lastrowid
@@ -421,13 +458,24 @@ class BazaDate:
         except ValueError as e:
             raise EroareDate(str(e)) from None
         amprenta = amprenta_pin(pin, self._secret_pin)
+        criptat = self._c(pin, "locatari.pin")   # cu cheia publică: merge și fără stick
         with self._tranzactie() as con:
             alt = con.execute("SELECT id FROM locatari WHERE pin_amprenta = ?", (amprenta,)).fetchone()
             if alt and alt["id"] != locatar_id:
                 raise EroareDate("PIN-ul este deja folosit")
-            if con.execute("UPDATE locatari SET pin_hash = ?, pin_amprenta = ? WHERE id = ?",
-                           (hash_pin(pin), amprenta, locatar_id)).rowcount == 0:
+            if con.execute("UPDATE locatari SET pin_hash = ?, pin_amprenta = ?, pin_criptat = ? WHERE id = ?",
+                           (hash_pin(pin), amprenta, criptat, locatar_id)).rowcount == 0:
                 raise EroareDate("Locatar inexistent")
+
+    def pin_locatar(self, locatar_id: int) -> str | None:
+        """PIN-ul în clar, pentru admin (doar cu datele deblocate). None: PIN pus înainte ca sistemul
+        să-l păstreze criptat (doar hash) sau cont fără PIN; se vede după ce i se pune unul nou."""
+        if not self.deblocat:
+            raise DateBlocate()
+        r = self._exec("SELECT pin_criptat FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
+        if r is None:
+            raise EroareDate("Locatar inexistent")
+        return self._d(r["pin_criptat"], "locatari.pin") if r["pin_criptat"] is not None else None
 
     def gaseste_dupa_pin(self, pin: str) -> dict | None:
         amprenta = amprenta_pin(pin, self._secret_pin)
@@ -644,6 +692,54 @@ class BazaDate:
     def salveaza_remindere(self, lista: list) -> None:
         self._exec("INSERT INTO remindere (id, date) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date",
                    (self._c(lista, "remindere.date"),))
+
+    # ------------------------------------------------------------ modelul învățat (algoritm)
+
+    def model_rutina(self) -> dict | None:
+        """Rutina casei și pragurile învățate. None: nu există încă sau datele sunt blocate."""
+        if not self.deblocat:
+            return None
+        r = self._exec("SELECT date FROM model_rutina WHERE id = 1").fetchone()
+        model = self._d(r["date"], "model_rutina.date") if r else None
+        return model if isinstance(model, dict) else None
+
+    def salveaza_model_rutina(self, model: dict) -> None:
+        """Merge și fără stick: se criptează cu cheia publică (scripts/model_rutina.py)."""
+        self._exec("INSERT INTO model_rutina (id, date) VALUES (1, ?) "
+                   "ON CONFLICT(id) DO UPDATE SET date = excluded.date",
+                   (self._c(model, "model_rutina.date"),))
+
+    # ------------------------------------------------------------ Spotify (divertisment)
+
+    def spotify_token(self) -> str | None:
+        """Tokenul de reîmprospătare. None: neconectat sau datele blocate."""
+        if not self.deblocat:
+            return None
+        r = self._exec("SELECT date FROM spotify WHERE id = 1").fetchone()
+        token = self._d(r["date"], "spotify.date") if r else None
+        return token if isinstance(token, str) else None
+
+    def salveaza_spotify(self, token: str) -> None:
+        self._exec("INSERT INTO spotify (id, date) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date",
+                   (self._c(token, "spotify.date"),))
+
+    def sterge_spotify(self) -> None:
+        self._exec("DELETE FROM spotify WHERE id = 1")
+
+    def schimba_rol(self, locatar_id: int, rol: str) -> None:
+        """scripts/schimba_rol.py. Casa nu rămâne niciodată fără administrator."""
+        if rol not in ("admin", "locatar", "vizitator"):
+            raise EroareDate("Rol necunoscut")
+        with self._tranzactie() as con:
+            r = con.execute("SELECT rol FROM locatari WHERE id = ?", (locatar_id,)).fetchone()
+            if r is None:
+                raise EroareDate("Locatar inexistent")
+            if r["rol"] == "admin" and rol != "admin":
+                ramasi = con.execute("SELECT COUNT(*) FROM locatari WHERE rol = 'admin' AND id != ?",
+                                     (locatar_id,)).fetchone()[0]
+                if ramasi == 0:
+                    raise EroareDate("E ultimul administrator: faceți întâi alt cont admin")
+            con.execute("UPDATE locatari SET rol = ? WHERE id = ?", (rol, locatar_id))
 
     def verifica_jurnal(self) -> tuple[bool, int | None]:
         """(True, None) dacă lanțul e intact, altfel (False, id-ul primei intrări compromise).

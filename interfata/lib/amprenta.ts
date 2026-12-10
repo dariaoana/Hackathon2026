@@ -61,7 +61,7 @@ export async function inregistreazaAmprenta(cod: string): Promise<{ ok: boolean;
 }
 
 export type ConectareAmprenta =
-  | { ok: true; token: string; rol: string; nume: string; id: number | null }
+  | { ok: true; token: string; rol: string; nume: string; id: number | null; accesRedus: boolean }
   | { ok: false; blocat: boolean; mesaj: string };
 
 /** Conectarea in aplicatie cu amprenta (in locul PIN-ului): serverul verifica semnatura,
@@ -84,7 +84,7 @@ export async function conecteazaCuAmprenta(): Promise<ConectareAmprenta> {
       },
     });
     if (!d?.token) return { ok: false, blocat: false, mesaj: 'Casa nu a raspuns.' };
-    return { ok: true, token: String(d.token), rol: String(d.rol), nume: String(d.nume), id: d.id ?? null };
+    return { ok: true, token: String(d.token), rol: String(d.rol), nume: String(d.nume), id: d.id ?? null, accesRedus: d.acces_redus === true };
   } catch (e) {
     const mesaj = mesajEroareBrowser(e);
     return { ok: false, blocat: /Prea multe/.test(mesaj), mesaj };

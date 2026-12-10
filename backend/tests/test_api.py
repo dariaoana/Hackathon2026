@@ -258,6 +258,26 @@ def test_date_medicale_doar_pentru_el_si_admin(m, c):
     assert al_lui["date_medicale"] == {"afectiuni": ["diabet"]}
 
 
+def test_locatarul_cu_dizabilitati_nu_vede_jurnalul_si_persoanele(m, c):
+    george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["scaun_rotile", "deficiente_auz"])
+    r = c.post("/api/auth/pin", json={"pin": "444444"}).json()
+    assert r["acces_redus"] is True
+    assert c.post("/api/auth/pin", json={"pin": "111111"}).json()["acces_redus"] is False   # vârstnic: acces normal
+    assert c.post("/api/auth/pin", json={"pin": "222222"}).json()["acces_redus"] is False
+
+    george_h = {"Authorization": f"Bearer {r['token']}"}
+    assert c.get("/jurnal", headers=george_h).status_code == 403
+    assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 200      # locatarul obișnuit vede jurnalul
+    lista = c.get("/locatari", headers=george_h).json()
+    altii = [l for l in lista if l["id"] != george]
+    assert all(set(l) == {"id", "nume", "rol", "camera"} for l in altii)        # doar planul casei
+    assert next(l for l in lista if l["id"] == george)["categorii"] == ["scaun_rotile", "deficiente_auz"]
+
+    # datele blocate: categoriile nu se pot citi, deci accesul rămâne redus
+    m.db.seif.blocheaza()
+    assert c.get("/jurnal", headers=m.antet(c, "111111")).status_code == 403
+
+
 def test_refuzurile_ajung_in_jurnal_cu_lant_valid(m, c):
     c.get("/locatari")  # pasul 5 din demo: necunoscutul e refuzat
     c.get(f"/locatari/{m.maria}", headers=m.antet(c, "111111"))
@@ -423,6 +443,31 @@ def test_curentul_revenit_anuleaza_oprirea(tmp_path):
     m = Mediu(oprire_la_pana=True, oprire_dupa_s=0.5, oprire_comanda=f'echo oprit > "{fisier}"')
     with m.client() as c:
         m.injecteaza(c, sistem(curent=0, mod="standby"), sistem(curent=1))
+        time.sleep(1)
+    assert not fisier.exists()
+
+
+def test_oprire_cand_bateria_scade_sub_prag(tmp_path):
+    """Pe baterie, Pi-ul merge (ecranul de standby) până sub OPRIRE_BATERIE_PCT; Arduino taie la 50%."""
+    fisier = tmp_path / "oprit.txt"
+    m = Mediu(oprire_la_pana=True, oprire_dupa_s=100, oprire_baterie_pct=55,
+              oprire_comanda=f'echo oprit > "{fisier}"')
+    with m.client() as c:
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=70))
+        time.sleep(2.5)
+        assert not fisier.exists()
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=54))
+        assert asteapta(lambda: fisier.exists(), timeout=6)
+    assert any(i["actiune"].startswith("OPRIRE PI") for i in m.db.jurnal())
+
+
+def test_bateria_masurata_peste_prag_nu_opreste_dupa_timp(tmp_path):
+    """Timpul (OPRIRE_DUPA_S) contează doar când bateria nu se poate măsura."""
+    fisier = tmp_path / "oprit.txt"
+    m = Mediu(oprire_la_pana=True, oprire_dupa_s=0.2, oprire_baterie_pct=55,
+              oprire_comanda=f'echo oprit > "{fisier}"')
+    with m.client() as c:
+        m.injecteaza(c, sistem(curent=0, mod="standby", baterie=80))
         time.sleep(1)
     assert not fisier.exists()
 
@@ -725,7 +770,8 @@ def test_jurnal_pentru_interfata_cu_lantul_real(m, c):
     intrari = c.get("/api/jurnal", headers=admin).json()
     assert intrari and set(intrari[0]) >= {"id", "timp", "cine", "ce", "rezultat", "prev", "hash"}
     assert all(b["prev"] == a["hash"] for a, b in zip(intrari, intrari[1:]))  # ordine cronologică, lanț real
-    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 403
+    assert c.get("/api/jurnal", headers=m.antet(c, "111111")).status_code == 200   # locatar fără dizabilități
+    assert c.get("/api/jurnal", headers=m.antet(c, "333333")).status_code == 403   # vizitator
 
 
 def test_backendul_serveste_interfata(tmp_path):
@@ -908,3 +954,143 @@ def test_demo_fara_pin_doar_pe_ecranul_pi_ului_si_doar_cand_e_pornit():
     oprit = Mediu()
     with oprit.client(LOCAL) as c:
         assert c.post("/api/auth/pin", json={"pin": "0"}).status_code == 401   # implicit: oprit
+
+
+def test_pana_simulata_trimite_comanda_placii(m, c):
+    """Butonul „Pana de curent” (prezentare): backend-ul cere plăcii să simuleze pana."""
+    for nume, cmd in (("pana", "PANA:ON"), ("pana_stop", "PANA:OFF")):
+        r = c.post("/demo/scenariu", json={"nume": nume})
+        assert r.status_code in (200, 409)
+        assert cmd in m.cititor.comenzi
+
+
+def test_modelul_rutinei_se_incarca_la_pornire_si_nu_e_suprascris_de_unul_mai_sarac():
+    from app.nucleu import greutate_model
+
+    m0 = Mediu()
+    pid = m0.ion
+    model = {"rutina": {"p_camera": {}, "p_casa": [0.95] * 24, "observatii": [21] * 24},
+             "adaptiv": {f"{pid}|baie|zi": [390.0] * 30}}
+    m0.db.salveaza_model_rutina(model)
+    # backend nou pe aceeași bază: pornește cu modelul gata învățat
+    app2 = creeaza_app(m0.setari, db=m0.db, cititor=CititorFals(), viziune=ViziuneFalsa())
+    n2 = app2.state.nucleu
+    assert n2.motor.exporta_model()["rutina"]["observatii"] == [21] * 24
+    assert n2.motor.praguri_invatate()[pid]["baie_zi"]["activ"] is True
+
+    # un motor cu mai puține observații (pornit înainte de script) nu șterge modelul bogat
+    assert m0.nucleu.salveaza_model() is False
+    assert greutate_model(m0.db.model_rutina()) == greutate_model(model)
+    # cel încărcat învață mai departe și se salvează
+    n2.motor.adaptiv.inregistreaza(pid, "baie", "zi", 400.0)
+    assert n2.salveaza_model() is True
+
+
+def test_adminul_vede_si_schimba_pinul_unei_persoane():
+    m = Mediu()
+    with m.client(LOCAL) as c:
+        maria = m.antet(c, "222222")
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).json() == {"pin": "111111"}
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=m.antet(c, "111111")).status_code == 403   # nu și locatarul
+        assert c.get("/api/locatari/999/pin", headers=maria).status_code == 404
+
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "12ab"}, headers=maria).status_code == 422
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "222222"}, headers=maria).status_code == 409  # al Mariei
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "654321"}, headers=maria).json() == {"ok": True}
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).json() == {"pin": "654321"}
+        assert c.post("/api/auth/pin", json={"pin": "654321"}).json()["nume"] == "Ion"
+        assert c.post("/api/auth/pin", json={"pin": "111111"}).status_code == 401
+    # PIN-ul nu apare nici în jurnal, nici în clar în baza de date
+    assert "654321" not in str(m.db.jurnal(200))
+    assert any(i["actiune"] == "VEZI PIN" for i in m.db.jurnal(200))
+
+
+def test_pinul_nu_se_vede_de_pe_telefon_si_nici_cu_datele_blocate():
+    m = Mediu()
+    with m.client(TELEFON) as c:
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=m.antet(c, "222222")).status_code == 403
+    with m.client(LOCAL) as c:
+        maria = m.antet(c, "222222")
+        m.db.seif.blocheaza()
+        assert c.get(f"/api/locatari/{m.ion}/pin", headers=maria).status_code == 423
+        assert c.post(f"/api/locatari/{m.ion}/pin", json={"pin": "654321"}, headers=maria).status_code == 423
+
+
+def test_sunt_bine_merge_pe_ecran_fara_pin_dar_nu_de_pe_telefon():
+    m = Mediu()
+    with m.client(LOCAL) as c:
+        m.injecteaza(c, citire("bucatarie", gaz=650, alarma=1))
+        assert asteapta(lambda: m.db.lista_alerte(neconfirmate=True))
+        aid = m.db.lista_alerte(neconfirmate=True)[0]["id"]
+    with m.client(TELEFON) as tel:
+        assert tel.post(f"/api/alerte/{aid}/confirma").status_code == 401
+    with m.client(LOCAL) as c:
+        r = c.post(f"/api/alerte/{aid}/confirma")            # fără token, ca butonul de pe display
+        assert r.status_code == 200 and r.json()["confirmata_de"] == "Display"
+        assert c.post(f"/api/alerte/{aid}/confirma", headers={"Authorization": "Bearer stricat"}).status_code == 401
+
+
+def test_ecranul_isi_reinnoieste_tokenul_telefonul_nu():
+    m = Mediu()
+    with m.client(LOCAL) as c:
+        vechi = m.antet(c, "111111")
+        r = c.post("/api/auth/reinnoieste", headers=vechi)
+        assert r.status_code == 200 and r.json()["nume"] == "Ion" and r.json()["token"]
+        assert c.get("/api/remindere", headers={"Authorization": f"Bearer {r.json()['token']}"}).status_code == 200
+        assert c.post("/api/auth/reinnoieste").status_code == 401
+        afisaj = c.post("/api/auth/dispozitiv").json()["token"]
+        assert c.post("/api/auth/reinnoieste", headers={"Authorization": f"Bearer {afisaj}"}).status_code == 403
+    with m.client(TELEFON) as tel:
+        assert tel.post("/api/auth/reinnoieste", headers=m.antet(tel, "111111")).status_code == 403
+
+
+def test_lumina_aprinsa_de_pe_telefon_apare_pe_display(m, c):
+    """Telefon (Tailscale) și ecranul casei văd aceeași stare: luminile pe care placa nu le are
+    sunt ținute de backend și trimise tuturor; cele montate merg la Arduino."""
+    m.injecteaza(c, sistem(relee="-1-0-", lumini="-1---"))  # placa: lumina din living și releele 2, 4
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        inceput = asteapta_ws(ws, lambda x: x["tip"] == "sistem")
+        assert inceput["lumini"] == "01000" and inceput["relee"] == "01100"
+        telefon = {**m.antet(c, "111111"), **PROXY}  # prin tailscale serve
+        assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=telefon).status_code == 200
+        assert asteapta_ws(ws, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
+        assert c.post("/api/comenzi", json={"comanda": "RELEU:1:ON"}, headers=telefon).status_code == 200
+        assert asteapta_ws(ws, lambda x: x["tip"] == "sistem")["relee"] == "11100"
+        # montate: la Arduino, nu în starea ținută de backend
+        assert c.post("/api/comenzi", json={"comanda": "LUMINA:LIVING:OFF"}, headers=telefon).status_code == 200
+        assert "LUMINA:LIVING:OFF" in m.cititor.comenzi
+        assert "LUMINA:BAIE:ON" not in m.cititor.comenzi and "RELEU:1:ON" not in m.cititor.comenzi
+    # un ecran nou primește direct starea curentă
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws2:
+        assert asteapta_ws(ws2, lambda x: x["tip"] == "sistem")["lumini"] == "01010"
+    # pană de curent: luminile se sting și rămân stinse la revenire; pe baterie nu se aprind
+    m.injecteaza(c, sistem(curent=0, relee="-1-0-", lumini="-0---"))
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:BAIE:ON"}, headers=m.antet(c, "111111")).status_code == 409
+    m.injecteaza(c, sistem(relee="-1-0-", lumini="-0---"))
+    assert m.nucleu.mesaj_sistem()["lumini"] == "00000"
+
+
+def test_fara_arduino_luminile_se_comuta_tot_pe_backend(m, c):
+    m.cititor.conectat = False
+    assert c.post("/api/comenzi", json={"comanda": "LUMINA:HOL:ON"}, headers=m.antet(c, "111111")).status_code == 200
+    assert m.nucleu.mesaj_sistem()["lumini"] == "10000"
+    assert c.post("/api/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "111111")).status_code == 503
+
+
+def test_radio_doar_posturile_din_lista_si_cu_token_prin_tailscale(m, c, monkeypatch):
+    import httpx
+
+    cerute = []
+
+    async def trimite_fals(self, cerere, **_):
+        cerute.append(str(cerere.url))
+        return httpx.Response(200, headers={"content-type": "audio/mpeg"}, stream=httpx.ByteStream(b"ID3-sunet"))
+
+    monkeypatch.setattr(httpx.AsyncClient, "send", trimite_fals)
+    assert c.get("/api/radio/oriunde").status_code == 404
+    assert c.get("/api/radio/actualitati", headers=PROXY).status_code == 401  # telefon fără token
+    r = c.get("/api/radio/actualitati")  # ecranul casei
+    assert r.status_code == 200 and r.content == b"ID3-sunet" and r.headers["content-type"] == "audio/mpeg"
+    token = m.token(c, "333333")
+    assert c.get(f"/api/radio/muzical?token={token}", headers=PROXY).status_code == 200
+    assert cerute == ["http://stream2.srr.ro:8000/;stream.mp3", "http://stream2.srr.ro:8022/;stream.mp3"]

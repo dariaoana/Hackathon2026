@@ -253,3 +253,81 @@ def test_schimba_pin(db):
     with pytest.raises(EroareDate):
         db.schimba_pin(999, "777777")
     db.schimba_pin(maria, "222222")        # același PIN, același cont: merge
+
+
+def test_modelul_rutinei_se_salveaza_criptat_si_doar_cu_datele_deblocate(tmp_path):
+    from tests import chei
+    from app.db import BazaDate
+
+    db = BazaDate(tmp_path / "casa.db", chei.seif(deblocat=False), secret_pin="test")
+    model = {"rutina": {"p_casa": [0.9] * 24, "observatii": [21] * 24}, "adaptiv": {"5|baie|zi": [400.0, 380.5]}}
+    db.salveaza_model_rutina(model)               # scris fără stick (cheia publică)
+    assert db.model_rutina() is None              # citit doar cu stick-ul
+    db.seif.deblocheaza(chei.PRIVATA)
+    assert db.model_rutina() == model
+    db.inchide()
+    brut = b"".join(f.read_bytes() for f in tmp_path.glob("casa.db*"))   # WAL-ul dispare la închidere
+    assert brut and b"380.5" not in brut
+
+
+def test_ultimul_admin_nu_poate_fi_retrogradat(tmp_path):
+    import pytest
+    from tests import chei
+    from app.db import BazaDate, EroareDate
+
+    db = BazaDate(":memory:", chei.seif(), secret_pin="test")
+    maria = db.adauga_locatar("Maria", "admin", pin="222222")
+    with pytest.raises(EroareDate):
+        db.schimba_rol(maria, "locatar")
+    daria = db.adauga_locatar("Daria", "admin", pin="555555")
+    db.schimba_rol(maria, "locatar")
+    assert db.rol_locatar(maria) == "locatar" and db.rol_locatar(daria) == "admin"
+
+
+def test_citirile_din_fire_diferite_nu_se_incurca():
+    """O singură conexiune pentru toate firele: fiecare cerere își primește rândurile ei
+    (înainte, rolul contului ieșea uneori None -> 401 fals când veneau două cereri deodată)."""
+    import threading
+    from tests import chei
+    from app.db import BazaDate
+
+    db = BazaDate(":memory:", chei.seif(), secret_pin="test")
+    ids = [db.adauga_locatar(f"P{i}", "locatar" if i % 2 else "admin", pin=f"{100000 + i}") for i in range(6)]
+    gresite = []
+
+    def citeste():
+        for _ in range(300):
+            for i, lid in enumerate(ids):
+                if db.rol_locatar(lid) != ("locatar" if i % 2 else "admin"):
+                    gresite.append(lid)
+            db.lista_locatari()
+
+    fire = [threading.Thread(target=citeste) for _ in range(6)]
+    for f in fire:
+        f.start()
+    for f in fire:
+        f.join()
+    assert gresite == []
+
+
+def test_pinul_e_pastrat_criptat_iar_bazele_vechi_primesc_coloana(tmp_path):
+    import sqlite3
+    from tests import chei
+    from app.db import BazaDate
+
+    cale = tmp_path / "casa.db"
+    db = BazaDate(cale, chei.seif(), secret_pin="test")
+    ion = db.adauga_locatar("Ion", "locatar", pin="135790")
+    assert db.pin_locatar(ion) == "135790"
+    db.inchide()
+    assert b"135790" not in b"".join(f.read_bytes() for f in tmp_path.glob("casa.db*"))
+
+    # bază de dinainte: fără coloană -> se adaugă; PIN-ul vechi (doar hash) nu se poate arăta
+    con = sqlite3.connect(cale)
+    con.execute("ALTER TABLE locatari DROP COLUMN pin_criptat")
+    con.commit()
+    con.close()
+    db = BazaDate(cale, chei.seif(), secret_pin="test")
+    assert db.pin_locatar(ion) is None
+    db.schimba_pin(ion, "246802")
+    assert db.pin_locatar(ion) == "246802"

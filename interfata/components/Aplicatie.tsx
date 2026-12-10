@@ -5,11 +5,14 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CasaProvider, useCasa } from '@/lib/casa';
+import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { TemaProvider } from '@/lib/tema';
 import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
+import ComutareStandby from './Standby';
+import Repaus from './Repaus';
 import { Accesibilitate, Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 const GLISARE_PX = 80;    // cat trebuie tras orizontal ca sa schimbe pagina
@@ -54,7 +57,7 @@ function Schelet({ children }: { children: ReactNode }) {
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
-  const pagini = paginiPentru(sesiune?.rol, simplu);
+  const pagini = paginiPentru(sesiune, simplu);
   const index = indexPagina(cale, pagini);
 
   // modul simplu: text mai mare peste tot, iar paginile scoase din meniu nu se pot deschide nici din adresa
@@ -94,6 +97,8 @@ function Schelet({ children }: { children: ReactNode }) {
       <SonerieEcran />
       <RaportCurent />
       <EcranUrgenta />
+      <Repaus />
+      <ComutareStandby />
       {fereastra === 'sos' && <Sos />}
       {fereastra === 'pin' && <Deblocare />}
       {fereastra === 'setari' && <Setari />}
@@ -107,7 +112,9 @@ export default function Aplicatie({ children }: { children: ReactNode }) {
   return (
     <TemaProvider>
       <CasaProvider>
-        <Schelet>{children}</Schelet>
+        <RadioProvider>
+          <Schelet>{children}</Schelet>
+        </RadioProvider>
       </CasaProvider>
     </TemaProvider>
   );

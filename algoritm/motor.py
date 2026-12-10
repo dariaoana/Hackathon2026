@@ -405,6 +405,22 @@ class MotorReguli:
         with self._lock:
             self.adaptiv.importa(d)
 
+    # Modelul învățat întreg (rutina casei + pragurile fiecărei persoane), ca backend-ul
+    # să-l salveze criptat și să nu-l piardă la repornire.
+    def exporta_model(self) -> dict:
+        with self._lock:
+            r = self.rutina.exporta()
+            return {"rutina": {"p_camera": {c: list(v) for c, v in r["p_camera"].items()},
+                               "p_casa": list(r["p_casa"]), "observatii": list(r["observatii"])},
+                    "adaptiv": self.adaptiv.exporta()}
+
+    def importa_model(self, d: dict) -> None:
+        with self._lock:
+            if isinstance(d.get("rutina"), dict):
+                self.rutina.importa(d["rutina"])
+            if isinstance(d.get("adaptiv"), dict):
+                self.adaptiv.importa(d["adaptiv"])
+
     def _muta(self, pid: int, camera: Optional[str], acum: float) -> None:
         poz = self._pozitie.get(pid)
         if poz is not None and poz[0] == "baie" and camera != "baie" and pid in self._locatari:
