@@ -40,6 +40,7 @@ from app.auth import (
 )
 from app.config import Setari, incarca_setari
 from app.db import BazaDate, EroareDate
+from app.mesaje import MAX_TEXT, catalog_public
 from app.nucleu import Nucleu
 from app.santinela import Santinela
 from app.stick import Schimbare
@@ -211,6 +212,11 @@ class ComandaReleu(BaseModel):
     stare: Literal["ON", "OFF", "CLIPESTE"]
 
 
+class CerereMesaj(BaseModel):
+    id: str | None = Field(default=None, max_length=20)          # răspuns rapid din catalog
+    text: str | None = Field(default=None, max_length=MAX_TEXT * 2)  # mesaj propriu (doar aparținătorii)
+
+
 class CerereRadio(BaseModel):
     post: str = Field(max_length=20)
     ruleaza: bool
@@ -327,7 +333,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         raspuns = await call_next(request)
         try:
             santinela.cerere(ip_real(request), request.method, request.url.path, request.url.query,
-                             raspuns.status_code, request.headers.get("user-agent", ""), ecran=display_local(request))
+                             raspuns.status_code, request.headers.get("user-agent", ""), ecran=display_local(request),
+                             lungime=int(raspuns.headers.get("content-length") or 0))
         except Exception:
             log.exception("Santinela: cererea nu a putut fi analizată")
         return raspuns
@@ -853,6 +860,11 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         """Santinela: tentativele de atac (scanări, forță brută, furt de date, distrugere), docs/api.md."""
         return santinela.raport()
 
+    @app.get("/admin/paza/trafic", dependencies=ECRAN)
+    def admin_paza_trafic(dupa: int = Query(0, ge=0), _u: Utilizator = admin):
+        """Captura live (ca în Wireshark): pachetele cu nr > dupa și traficul plăcilor de rețea."""
+        return santinela.captura(dupa)
+
     @app.post("/admin/paza/sterge", dependencies=ECRAN)
     def admin_paza_sterge(request: Request, u: Utilizator = admin):
         santinela.sterge()
@@ -976,6 +988,62 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
                             headers={"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
     # ------------------------------------------------------------ radio
+
+    # ------------------------------------------------------------ chat (persoana de acasă <-> aparținători)
+
+    def emitent_mesaj(request: Request) -> tuple[Utilizator, str]:
+        """Cine scrie: "persoana" (ecranul casei fără PIN, cont cu acces redus, modul simplu) are doar
+        răspunsuri rapide; "apartinator" (locatar fără acces redus sau admin) poate și scrie."""
+        if token_din_cerere(request) is None and display_local(request):
+            return Utilizator(id=None, nume="Display", rol="afisaj"), "persoana"
+        u = autentifica(request)
+        if u.rol == "vizitator":
+            jurnal(request, u, "refuzat (403)")
+            raise interzis()
+        if u.rol == "afisaj" or acces_redus(u) or (u.rol != "admin" and display_local(request) and db.mod_simplu()):
+            return u, "persoana"
+        return u, "apartinator"
+
+    @app.get("/mesaje")
+    def mesaje_chat(request: Request):
+        _u, de = emitent_mesaj(request)
+        return {"eu": de, "poate_scrie": de == "apartinator", "max_text": MAX_TEXT,
+                "catalog": catalog_public(), "mesaje": nucleu.conversatie.lista()}
+
+    @app.post("/mesaje")
+    @limiter.limit("30/minute")
+    async def trimite_mesaj(cerere: CerereMesaj, request: Request):
+        """Un răspuns rapid (id) sau, doar pentru aparținători, un mesaj propriu (text). Conținutul nu
+        intră în jurnal. „Am nevoie de ajutor” / „Mă doare” cheamă ajutorul, „Sunt bine” confirmă alertele."""
+        u, de = emitent_mesaj(request)
+        nume = None if u.rol == "afisaj" else u.nume
+        acum = time.time()
+        efect = None
+        if (cerere.id is None) == (cerere.text is None):
+            raise HTTPException(status_code=422, detail="Trimite fie un răspuns rapid (id), fie un text")
+        if cerere.text is not None:
+            if de != "apartinator":
+                jurnal(request, u, "refuzat (403: text liber doar pentru aparținători)")
+                raise interzis("Pe acest cont se trimit doar răspunsuri rapide")
+            m = nucleu.conversatie.adauga_text(de, cerere.text, acum, nume)
+            if m is None:
+                raise HTTPException(status_code=422, detail="Mesaj gol")
+        else:
+            rezultat = nucleu.conversatie.adauga(de, cerere.id, acum, nume)
+            if rezultat is None:
+                raise HTTPException(status_code=422, detail="Răspuns rapid necunoscut")
+            m, efect = rezultat
+        jurnal(request, u, "permis", "MESAJ CHAT")
+        mesaje = [m]
+        if efect == "ajutor":
+            mesaje += nucleu.motor.cere_ajutor()
+        elif efect == "bine":
+            for a in nucleu.motor.alerte_active():
+                if not a.get("confirmata"):
+                    db.confirma_alerta(a["id"], u.nume)
+                    mesaje += nucleu.motor.confirma(a["id"], utilizator=u.nume)
+        await nucleu.distribuie(mesaje)
+        return {"ok": True, "mesaj": m}
 
     @app.post("/radio/stare")
     async def radio_stare(cerere: CerereRadio, u: Utilizator = Depends(ascultator)):
@@ -1185,6 +1253,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             return
         await websocket.accept()
         client = nucleu.inscrie_ws(websocket, utilizator, telefon=not display_local(websocket))
+        santinela.ws_acceptat(ip_real(websocket), utilizator.rol)
 
         async def trimite():
             while True:

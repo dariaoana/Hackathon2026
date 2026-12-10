@@ -55,6 +55,7 @@ export default function Administratie() {
   const [confirmCheie, setConfirmCheie] = useState('');
   const [arataCheie, setArataCheie] = useState(false);
   const [arataRecuperare, setArataRecuperare] = useState(false);
+  const [tab, setTab] = useState<'paza' | 'cheie'>('paza');
   const token = sesiune?.token;
 
   const cere = useCallback(async (metoda: 'GET' | 'POST', cale: string, corp?: unknown): Promise<Raspuns> => {
@@ -176,8 +177,18 @@ export default function Administratie() {
 
   return (
     <div className="aparitie space-y-4">
-      <Titlu eticheta="Administratie" titlu="Cheia casei" />
+      <Titlu eticheta="Administratie" titlu={tab === 'paza' ? 'Paza sistemului' : 'Cheia casei'} dreapta={
+        <div role="tablist" className="flex rounded-full bg-scris/[.07] p-1">
+          {([['paza', 'Paza (trafic)'], ['cheie', 'Cheia casei']] as const).map(([id, nume]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${tab === id ? 'bg-primar text-pe-primar shadow-[var(--umbra-pastila)]' : 'text-estompat'}`}>{nume}</button>
+          ))}
+        </div>
+      } />
 
+      {tab === 'paza' && <Santinela cere={cere} />}
+
+      {tab === 'cheie' && (<>
       {parolaNoua && <ParolaNoua parola={parolaNoua} onGata={() => setParolaNoua(null)} />}
       {mesaj && <p role="status" className="rounded-2xl bg-ok/15 px-4 py-2 text-sm">{mesaj}</p>}
       {eroare && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2 text-sm text-accent">{eroare}</p>}
@@ -193,7 +204,7 @@ export default function Administratie() {
             }} />
           </div>
           <p className="text-sm text-estompat">
-            Pentru persoane cu dizabilitati: ecranul casei arata doar Acasa, Remindere, Alerte si Dispozitive, cu text si butoane mari.
+            Pentru persoane cu dizabilitati: ecranul casei arata doar Acasa, Remindere, Alerte, Chat (raspunsuri rapide) si Dispozitive, cu text si butoane mari.
             Remindere, &quot;Sunt bine&quot;, lumini si ventilator merg fara PIN; usa si apa cer in continuare PIN.
             Ca sa iesiti din mod: deblocati cu contul de admin.
           </p>
@@ -311,8 +322,7 @@ export default function Administratie() {
           </>
         )}
       </div>
-
-      <Santinela cere={cere} />
+      </>)}
     </div>
   );
 }

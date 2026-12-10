@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { adresaApi, useCasa } from '@/lib/casa';
 import { CATEGORII, NUME_CAMERA, type Locatar, type Rol } from '@/lib/tipuri';
+import { NUME_FEL, SFATURI, type FelSfat } from '@/lib/sfaturi';
 import Blocat from '@/components/Blocat';
 import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Ecran } from '@/components/Ecran';
@@ -213,6 +214,52 @@ function PinPersoana({ l, token }: { l: Locatar; token: string }) {
   );
 }
 
+const ICON_FEL: Record<FelSfat, string> = {
+  miscare: 'M6.5 6.5h11M6.5 17.5h11M4 9v6M20 9v6M2 11v2M22 11v2M6.5 6.5v11M17.5 6.5v11',
+  aer_liber: 'M12 3v2M5.6 5.6l1.4 1.4M3 12h2M17 7l1.4-1.4M19 12h2M8 12a4 4 0 0 1 8 0M3 17c3-2 6 2 9 0s6-2 9 0M3 21c3-2 6 2 9 0s6-2 9 0',
+  siguranta: 'M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6zM9 12l2 2 4-4',
+  grija: 'M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z',
+  comunicare: 'M4 5h16v11H9l-5 4z',
+};
+
+/** Doua sageti in jos: sfaturi pentru familie, dupa categoriile persoanei (2-3 pe categorie). */
+function SfaturiIngrijire({ l }: { l: Locatar }) {
+  const [deschis, setDeschis] = useState(false);
+  const cu = l.categorii.filter((c) => SFATURI[c]);
+  if (cu.length === 0) return null;
+  return (
+    <div className="rounded-2xl bg-primar/[.07] ring-1 ring-primar/15">
+      <button type="button" aria-expanded={deschis} onClick={() => setDeschis((d) => !d)}
+        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-semibold text-primar">
+        <svg viewBox="0 0 24 24" className="h-6 w-6 shrink-0 transition-transform duration-300" style={{ transform: deschis ? 'rotate(180deg)' : undefined }}
+          fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m7 6 5 5 5-5M7 13l5 5 5-5" /></svg>
+        <span className="flex-1">Cum il puteti ajuta pe {l.nume}</span>
+        <span className="text-xs font-normal text-estompat">{cu.reduce((n, c) => n + SFATURI[c].length, 0)} sfaturi</span>
+      </button>
+      <div className="grid transition-[grid-template-rows] duration-300 ease-out" style={{ gridTemplateRows: deschis ? '1fr' : '0fr' }}>
+        <div className="min-h-0 overflow-hidden">
+          <div className="space-y-3 px-3 pb-3">
+            {cu.map((c) => (
+              <div key={c}>
+                <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-estompat">{CATEGORII[c] ?? c}</p>
+                <ul className="space-y-1.5">
+                  {SFATURI[c].map((s) => (
+                    <li key={s.text} className="flex gap-2.5 rounded-xl bg-panou px-3 py-2 text-sm shadow-[var(--umbra-pastila)]">
+                      <svg viewBox="0 0 24 24" className="mt-0.5 h-5 w-5 shrink-0 text-primar" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-label={NUME_FEL[s.fel]}><path d={ICON_FEL[s.fel]} /></svg>
+                      <span><span className="font-semibold">{NUME_FEL[s.fel]}:</span> {s.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p className="text-[11px] text-estompat">Sfaturi generale. Pentru un plan potrivit lui, intrebati medicul sau kinetoterapeutul.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CardPersoana({ l }: { l: Locatar }) {
   const { sesiune, stare, stergeLocatar, stergeFata } = useCasa();
   const [confirm, setConfirm] = useState(false);
@@ -244,6 +291,7 @@ function CardPersoana({ l }: { l: Locatar }) {
       ) : (
         <p className="text-xs text-estompat/80">Datele medicale se vad doar pentru persoana respectiva si administrator.</p>
       )}
+      <SfaturiIngrijire l={l} />
       {sesiune?.rol === 'admin' && sesiune.token && <PinPersoana l={l} token={sesiune.token} />}
       {vedeMedical && (
         <div className="flex flex-wrap gap-2">

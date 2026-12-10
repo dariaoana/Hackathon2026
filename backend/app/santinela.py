@@ -34,7 +34,9 @@ FEREASTRA_S = 300           # forță brută: refuzuri numărate pe 5 minute
 PRAG_FORTA_BRUTA = 5
 PRAG_SCANARE_PORTURI = 6    # SYN_RECV simultane de la aceeași adresă
 PRAG_RAFALA = 120           # cereri pe minut de la aceeași adresă (nu ecranul)
-INTERVAL_SISTEM_S = 15
+INTERVAL_TCP_S = 4           # /proc/net/tcp: ieftin, se citește des (captura „live”)
+INTERVAL_JURNAL_S = 15      # journalctl (SSH, ufw): un proces nou la fiecare citire
+MAX_PACHETE = 800           # captura: ultimele cereri / conexiuni, ca în Wireshark
 
 TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
 TAILSCALE6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
@@ -146,6 +148,52 @@ class Santinela:
         self._jurnal_din = time.time()
         self.surse = {"http": True, "tcp": False, "ssh": False, "firewall": False}
         self.la_eveniment = None             # callback(dict) pentru evenimentele critice (ex. WebSocket)
+        self.trafic: deque[dict] = deque(maxlen=MAX_PACHETE)
+        self._nr = 0
+        self._semnale = 0                    # câte semnale s-au dat (ca să știm ce pachet a declanșat unul)
+        self._tcp_vazute: set[tuple] = set()
+        self._dev: tuple[float, dict] | None = None
+
+    # ------------------------------------------------------------ captura (Wireshark)
+
+    def pachet(self, sursa: str, destinatie: str, protocol: str, info: str, lungime: int = 0,
+               culoare: str = "normal", motiv: list[str] | None = None, acum: float | None = None) -> dict:
+        """Un rând în captură. culoare: normal / ok / refuz / suspect / eroare (ca regulile de culori din Wireshark)."""
+        self._nr += 1
+        p = {"nr": self._nr, "timp": round(time.time() if acum is None else acum, 3), "sursa": sursa,
+             "clasa": clasifica(sursa), "destinatie": destinatie, "protocol": protocol, "lungime": int(lungime or 0),
+             "info": info[:200], "culoare": culoare, "motiv": motiv or []}
+        self.trafic.append(p)
+        return p
+
+    def captura(self, dupa: int = 0, maxim: int = 300) -> dict:
+        noi = [p for p in self.trafic if p["nr"] > dupa][-maxim:]
+        return {"pachete": noi, "ultimul": self._nr, "interfete": self.interfete()}
+
+    def interfete(self) -> list[dict]:
+        """Traficul pe plăcile de rețea (/proc/net/dev): octeți pe secundă de la citirea precedentă."""
+        try:
+            text = (self.proc_net / "dev").read_text()
+        except OSError:
+            return []
+        acum, valori = time.time(), {}
+        for linie in text.splitlines()[2:]:
+            if ":" not in linie:
+                continue
+            nume, rest = linie.split(":", 1)
+            c = rest.split()
+            if len(c) >= 10 and nume.strip() != "lo":
+                valori[nume.strip()] = (int(c[0]), int(c[1]), int(c[8]), int(c[9]))
+        vechi = self._dev
+        self._dev = (acum, valori)
+        rez = []
+        for nume, (rx, rxp, tx, txp) in valori.items():
+            dt = acum - vechi[0] if vechi else 0
+            v = vechi[1].get(nume) if vechi else None
+            rez.append({"nume": nume, "rx": rx, "tx": tx, "rx_pachete": rxp, "tx_pachete": txp,
+                        "rx_s": round((rx - v[0]) / dt) if v and dt > 0.5 else None,
+                        "tx_s": round((tx - v[2]) / dt) if v and dt > 0.5 else None})
+        return rez
 
     # ------------------------------------------------------------ evenimente
 
@@ -173,11 +221,13 @@ class Santinela:
             if ev.tip == tip and ev.ip == ip:
                 ev.numar += 1
                 ev.ultima = acum
+                self._semnale += 1
                 if detalii and detalii not in ev.detalii and len(ev.detalii) < 120:
                     ev.detalii = f"{ev.detalii}, {detalii}" if ev.detalii else detalii
                 return ev
         ev = Eveniment(self._urm_id, tip, ip, detalii, acum, acum)
         self._urm_id += 1
+        self._semnale += 1
         self.evenimente.append(ev)
         if grav == "critic":
             log.warning("Santinela: %s de la %s", tip, ip)
@@ -191,9 +241,22 @@ class Santinela:
     # ------------------------------------------------------------ cereri HTTP
 
     def cerere(self, ip: str, metoda: str, cale: str, query: str, status: int, agent: str = "",
-               ecran: bool = False, acum: float | None = None) -> None:
+               ecran: bool = False, acum: float | None = None, lungime: int = 0) -> None:
         """Apelată pentru fiecare cerere, după răspuns. `ecran`: display-ul casei (nu se numără la rafale)."""
         acum = time.time() if acum is None else acum
+        inainte = self._semnale
+        self._analizeaza(ip, metoda, cale, query, status, agent, ecran, acum)
+        if ecran and cale.startswith("/admin/paza"):
+            return   # pagina care se uită la captură nu se pune singură în captură
+        motiv = []
+        if self._semnale > inainte:
+            motiv = sorted({e.tip for e in self.evenimente if e.ip == ip and e.ultima == acum})
+        culoare = ("suspect" if motiv else "eroare" if status >= 500 else
+                   "refuz" if status in (401, 403, 423, 429) else "ok" if status < 400 else "normal")
+        self.pachet(ip, "Pi:8000", "HTTP", f"{metoda} {cale}  →  {status}", lungime, culoare, motiv, acum)
+
+    def _analizeaza(self, ip: str, metoda: str, cale: str, query: str, status: int, agent: str,
+                    ecran: bool, acum: float) -> None:
         s = self._stat(ip, acum)
         s.cereri += 1
         cale_mica = cale.lower()
@@ -241,6 +304,10 @@ class Santinela:
 
     def ws_refuzat(self, ip: str) -> None:
         self.semnaleaza("ws_refuzat", ip, "/ws")
+        self.pachet(ip, "Pi:8000", "WS", "/ws  →  refuzat (fără token)", 0, "suspect", ["ws_refuzat"])
+
+    def ws_acceptat(self, ip: str, rol: str) -> None:
+        self.pachet(ip, "Pi:8000", "WS", f"/ws  →  conectat ({rol})", 0, "ok")
 
     def demonstratie(self) -> None:
         """Atac simulat pentru prezentare: adrese din blocurile de documentație (RFC 5737), marcate [demo]."""
@@ -258,8 +325,12 @@ class Santinela:
             ("distrugere", "192.168.1.77", "DELETE /locatari/2"),
             ("admin_din_afara", "100.101.7.40", "POST /admin/cheie/noua"),
         ]
+        proto = {"scanare_porturi": ("TCP", "Pi:*"), "ssh_esuat": ("SSH", "Pi:22")}
         for i, (tip, ip, detalii) in enumerate(pasi):
-            self.semnaleaza(tip, ip, f"[demo] {detalii}", acum - (len(pasi) - i) * 7)
+            t = acum - (len(pasi) - i) * 7
+            self.semnaleaza(tip, ip, f"[demo] {detalii}", t)
+            p, dest = proto.get(tip, ("HTTP", "Pi:8000"))
+            self.pachet(ip, dest, p, f"[demo] {detalii}", 0, "suspect", [tip], t)
 
     # ------------------------------------------------------------ sistemul (Linux)
 
@@ -274,15 +345,18 @@ class Santinela:
             self._sarcina = None
 
     async def _bucla(self) -> None:
+        ultimul_jurnal = 0.0
         while True:
             try:
                 self.verifica_tcp()
-                await self.verifica_jurnal()
+                if time.monotonic() - ultimul_jurnal >= INTERVAL_JURNAL_S:
+                    ultimul_jurnal = time.monotonic()
+                    await self.verifica_jurnal()
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("Santinela: verificarea sistemului a eșuat")
-            await asyncio.sleep(INTERVAL_SISTEM_S)
+            await asyncio.sleep(INTERVAL_TCP_S)
 
     def verifica_tcp(self, acum: float | None = None) -> None:
         """Conexiunile de intrare (pe un port pe care ascultă Pi-ul) de la adrese noi sau publice,
@@ -311,12 +385,20 @@ class Santinela:
             elif stare in ("01", "03"):
                 intrari.append((loc_port, dep_ip, stare))
         sinuri: dict[str, set[int]] = {}
+        acum_vazute: set[tuple] = set()
         for port, ip, stare in intrari:
             if port not in ascultare or not ip:
                 continue   # conexiune pornită de Pi (ieșire), nu de intrare
             clasa = clasifica(ip)
             if clasa == "local":
                 continue
+            cheie = (ip, port, stare)
+            acum_vazute.add(cheie)
+            if cheie not in self._tcp_vazute:
+                info = (f"SYN → :{port}  conexiune pe jumătate deschisă" if stare == "03"
+                        else f"→ :{port}  conexiune stabilită")
+                self.pachet(ip, f"Pi:{port}", PROTOCOALE.get(port, "TCP"), info, 0,
+                            "suspect" if clasa == "public" or stare == "03" else "normal", acum=acum)
             if stare == "03":
                 sinuri.setdefault(ip, set()).add(port)
             if clasa == "public":
@@ -328,6 +410,7 @@ class Santinela:
         for ip, porturi in sinuri.items():
             if len(porturi) >= PRAG_SCANARE_PORTURI or sum(1 for p, i, s in intrari if i == ip and s == "03") >= PRAG_SCANARE_PORTURI:
                 self.semnaleaza("scanare_porturi", ip, "porturi " + ",".join(map(str, sorted(porturi)[:8])), acum)
+        self._tcp_vazute = acum_vazute
 
     async def verifica_jurnal(self) -> None:
         if not shutil.which("journalctl"):
@@ -349,6 +432,13 @@ class Santinela:
             m = SSH_ESUAT.search(linie)
             if m:
                 self.semnaleaza("ssh_esuat", m.group("ip"), f"utilizator {_ssh_user(m)[:24]}")
+                self.pachet(m.group("ip"), "Pi:22", "SSH", f"autentificare eșuată: {_ssh_user(m)[:24]}", 0,
+                            "suspect", ["ssh_esuat"])
+                continue
+            ok = SSH_OK.search(linie)
+            if ok:
+                self.pachet(ok.group("ip"), "Pi:22", "SSH", f"autentificare reușită: {ok.group('user')[:24]} ({ok.group('metoda')})",
+                            0, "ok")
 
     def analizeaza_firewall(self, text: str) -> None:
         for linie in text.splitlines():
@@ -356,7 +446,10 @@ class Santinela:
             if not src:
                 continue
             port = re.search(r"DPT=(\d+)", linie)
+            proto = re.search(r"PROTO=(\S+)", linie)
             self.semnaleaza("firewall", src.group(1), f"port {port.group(1)}" if port else "")
+            self.pachet(src.group(1), f"Pi:{port.group(1) if port else '?'}", proto.group(1) if proto else "IP",
+                        "blocat de firewall (ufw)", 0, "suspect", ["firewall"])
 
     # ------------------------------------------------------------ raport
 
@@ -386,11 +479,15 @@ class Santinela:
 
     def sterge(self) -> None:
         self.evenimente.clear()
+        self.trafic.clear()
         for s in self.ip_uri.values():
             s.evenimente = 0
             s.gravitate = "info"
 
 
+PROTOCOALE = {22: "SSH", 80: "HTTP", 443: "HTTPS", 3000: "HTTP", 8000: "HTTP", 8001: "HTTP", 53: "DNS",
+              5900: "VNC", 41641: "Tailscale"}
+SSH_OK = re.compile(r"Accepted (?P<metoda>\S+) for (?P<user>\S+) from (?P<ip>[0-9a-fA-F:.]+)")
 SSH_ESUAT = re.compile(
     r"(Failed (password|publickey) for (invalid user )?(?P<user>\S+)|Invalid user (?P<user2>\S+)|"
     r"authenticating user (?P<user3>\S+))\s.*?from (?P<ip>[0-9a-fA-F:.]+)")

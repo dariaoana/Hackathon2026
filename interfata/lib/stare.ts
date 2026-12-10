@@ -1,4 +1,5 @@
 // Reducer-ul starii casei: transforma fiecare mesaj de pe WebSocket in starea afisata.
+import { mesajChat } from './chat';
 import { CAMERE, type Alerta, type CameraId, type Culoare, type StareCamera, type StareCasa, type Viziune } from './tipuri';
 
 export const FARA_DATE_MS = 10_000;     // o camera fara date 10 s devine gri
@@ -35,6 +36,7 @@ export function stareInitiala(): StareCasa {
     sursa: 'simulator',
     sonerie: null,
     radio: null,
+    chat: [],
     viziune: { disponibil: false, ids: [] },
     raportCurent: null,
     cartela: null,
@@ -113,6 +115,15 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
   if (m.tip === undefined || m.tip === 'citire') return citire(s, m, acum);
 
   switch (m.tip) {
+    case 'mesaj_chat': {
+      const c = mesajChat(m);
+      if (!c || s.chat.some((x) => x.nr === c.nr)) return s;
+      return { ...s, chat: [...s.chat, c].slice(-60) };
+    }
+    case 'chat_istoric': {
+      const lista = Array.isArray(m.mesaje) ? (m.mesaje as Record<string, unknown>[]).map(mesajChat).filter((x) => x !== null) : [];
+      return { ...s, chat: lista.slice(-60) };
+    }
     case 'radio':
       return { ...s, radio: { post: String(m.post), ruleaza: Boolean(m.ruleaza), de: String(m.de ?? '') } };
     case 'senzori':   // backend-ul: {"tip":"senzori","camera":"bucatarie","date":{...}}

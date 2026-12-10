@@ -13,6 +13,7 @@ import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import ComutareStandby from './Standby';
 import Repaus from './Repaus';
+import { ToastChat } from './Chat';
 import { Accesibilitate, Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
 
 const GLISARE_PX = 80;    // cat trebuie tras orizontal ca sa schimbe pagina
@@ -93,6 +94,7 @@ function Schelet({ children }: { children: ReactNode }) {
 
       <ToastAtentie />
       <ToastCartela />
+      <ToastChat />
       <ReminderEcran />
       <SonerieEcran />
       <RaportCurent />

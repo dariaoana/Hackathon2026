@@ -2,6 +2,7 @@
 
 // Bara de sus (logo, stare, ceas, SOS, setari, deblocare) si dock-ul de jos cu paginile.
 // Dock-ul: indicatorul aluneca sub fila activa; animatii doar transform/opacity (usor pe Pi).
+import { useNecitite } from './Chat';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -21,6 +22,7 @@ export const PAGINI = [
   { href: '/', nume: 'Acasa', icon: <I d={<><path d="M3 10.5 12 3l9 7.5V21H3z" /><path d="M9 21v-6h6v6" /></>} /> },
   { href: '/remindere', nume: 'Remindere', icon: <I d={<><path d="M9 6h11M9 12h11M9 18h11" /><path d="m3.5 6 1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M4 18h2" /></>} /> },
   { href: '/alerte', nume: 'Alerte', icon: <I d={<><path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z" /><path d="M10 20a2 2 0 0 0 4 0" /></>} /> },
+  { href: '/chat', nume: 'Chat', icon: <I d={<><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-5 4v-4h.5A1.5 1.5 0 0 1 4 14.5z" /><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01" /></>} /> },
   { href: '/dispozitive', nume: 'Dispozitive', icon: <I d={<><path d="M12 3v9" /><path d="M6.3 7.5a8 8 0 1 0 11.4 0" /></>} /> },
   { href: '/persoane', nume: 'Persoane', icon: <I d={<><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5" /></>} /> },
   { href: '/jurnal', nume: 'Jurnal', icon: <I d={<><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>} /> },
@@ -39,8 +41,8 @@ export function vedePersoaneSiJurnal(s: Pick<Sesiune, 'rol' | 'accesRedus'> | nu
   return s?.rol === 'admin' || (s?.rol === 'locatar' && !s.accesRedus);
 }
 
-/** Modul simplu: doar aceste patru pagini (primele din PAGINI). */
-export const PAGINI_SIMPLE: Pagina[] = PAGINI.slice(0, 4);
+/** Modul simplu: doar aceste cinci pagini (primele din PAGINI): Acasa, Remindere, Alerte, Chat, Dispozitive. */
+export const PAGINI_SIMPLE: Pagina[] = PAGINI.slice(0, 5);
 
 /** Taburile din dock pentru sesiunea curenta (fara PIN: toate, paginile cer PIN-ul). */
 export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined, simplu = false): Pagina[] {
@@ -196,6 +198,7 @@ export function Dock() {
   const { stare, remindere, acum, sesiune, simplu } = useCasa();
   const cale = usePathname();
   const pagini = paginiPentru(sesiune, simplu);
+  const necitite = useNecitite();
   const activ = indexPagina(cale, pagini);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const { marime } = useTema();
@@ -214,6 +217,7 @@ export function Dock() {
 
   const insigne: Record<string, number> = {
     '/alerte': stare.alerte.filter((a) => !a.confirmata).length,
+    '/chat': necitite,
     '/remindere': remindere.filter((r) => !facutAzi(r, acum) && (momentAzi(r, acum) ?? Infinity) <= acum).length,
   };
 
@@ -239,7 +243,7 @@ export function Dock() {
               <span key={esteActiva ? 'activ' : 'inactiv'} className={esteActiva ? 'salt' : ''}>{p.icon}</span>
               <span className={simplu ? 'text-sm font-bold leading-none' : 'max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.01em] max-[480px]:hidden'}>{p.nume}</span>
               {n > 0 && (
-                <span className={`absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold ${p.href === '/alerte' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
+                <span className={`absolute right-[18%] top-1 grid h-5 min-w-5 place-items-center rounded-full px-1 text-[10px] font-bold ${p.href === '/alerte' || p.href === '/chat' ? 'bg-accent text-pe-primar' : 'bg-atentie text-pe-atentie'}`}>{n}</span>
               )}
             </Link>
           );

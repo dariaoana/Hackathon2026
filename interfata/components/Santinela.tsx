@@ -5,7 +5,8 @@
 // Ca un Wireshark care stie ce cauta: fiecare cerere si conexiune catre Pi, cu adresa clasificata
 // (local / tailscale / retea locala / internet). Se reincarca singura la 8 s.
 import { useCallback, useEffect, useState } from 'react';
-import { Card, Pill, btnSecundar, type Ton } from '@/components/ui';
+import { Card, Pill, type Ton } from '@/components/ui';
+import Captura from './Captura';
 
 type Gravitate = 'info' | 'atentie' | 'critic';
 type Scop = 'spargere' | 'furt_date' | 'distrugere' | 'recunoastere';
@@ -79,17 +80,6 @@ export default function Santinela({ cere }: { cere: Cere }) {
 
   return (
     <section className="space-y-3" aria-label="Paza sistemului">
-      <div className="flex flex-wrap items-end justify-between gap-2 pt-2">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-estompat">Paza sistemului</p>
-          <h2 className="text-xl font-bold">Tentative de atac</h2>
-        </div>
-        <div className="flex gap-2">
-          <button type="button" className={btnSecundar} disabled={lucrez} onClick={() => void actiune('admin/paza/demo')}>Simuleaza un atac</button>
-          <button type="button" className={btnSecundar} disabled={lucrez || !r?.evenimente.length} onClick={() => void actiune('admin/paza/sterge')}>Goleste</button>
-        </div>
-      </div>
-
       {eroare && <p role="alert" className="rounded-2xl bg-accent/15 px-4 py-2 text-sm text-accent">{eroare}</p>}
 
       <div className={`flex flex-wrap items-center gap-3 rounded-2xl px-4 py-3 ring-1 ${nivel.clasa}`} role="status">
@@ -98,7 +88,7 @@ export default function Santinela({ cere }: { cere: Cere }) {
           <span className="relative inline-flex h-3 w-3 rounded-full bg-current" />
         </span>
         <span className="font-semibold">{nivel.text}</span>
-        <span className="text-sm opacity-80">{nivel.detaliu}</span>
+        <span className="text-sm opacity-80 max-lg:hidden">{nivel.detaliu}</span>
         {r && (
           <span className="ml-auto flex flex-wrap gap-1.5 text-xs">
             {(['http', 'tcp', 'ssh', 'firewall'] as const).map((s) => (
@@ -107,7 +97,15 @@ export default function Santinela({ cere }: { cere: Cere }) {
             ))}
           </span>
         )}
+        <span className="flex gap-1.5">
+          <button type="button" disabled={lucrez} onClick={() => void actiune('admin/paza/demo')}
+            className="rounded-full bg-panou px-3 py-1.5 text-xs font-semibold text-scris shadow-[var(--umbra-pastila)] disabled:opacity-50">Simuleaza un atac</button>
+          <button type="button" disabled={lucrez || !r?.evenimente.length} onClick={() => void actiune('admin/paza/sterge')}
+            className="rounded-full bg-panou px-3 py-1.5 text-xs font-semibold text-scris shadow-[var(--umbra-pastila)] disabled:opacity-50">Goleste</button>
+        </span>
       </div>
+
+      <Captura cere={cere} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {SCOPURI.map((s) => {

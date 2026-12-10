@@ -296,6 +296,21 @@ Radioul cântă în browser (pe ecranul casei din boxa Pi-ului, pe telefon din t
 | `GET /radio/{post}` | ecranul casei (fără token); telefon: orice token valid, în adresă (`?token=`, ca la `/ws`) | fluxul audio (`audio/mpeg`); doar `actualitati`, `cultural`, `muzical` (altfel 404); 401 fără token; 503/502 postul nu răspunde |
 | `POST /radio/stare` `{"post":"kiss","ruleaza":true,"de":"a1b2c3"}` | ecranul casei (fără token); telefon: locatar sau admin | `{"ok":true}`; 422 post necunoscut. Toți clienții WebSocket primesc `{"tip":"radio","post":…,"ruleaza":…,"de":…}` (și la conectare, ultimul), ca postul ales pe telefon să cânte și pe ecranul casei. `de` = id aleatoriu al paginii care a cerut |
 
+### Chat: persoana de acasă ↔ aparținători (`backend/app/mesaje.py`)
+Doar în memorie (ultimele 60), conținutul nu intră în jurnal. Cine scrie:
+- `"persoana"`: ecranul casei fără PIN, cont cu acces redus (dizabilități), ecranul în modul simplu (nu adminul). **Doar răspunsuri rapide** (`id`).
+- `"apartinator"`: locatar fără acces redus sau admin, pe telefon sau pe ecran. Răspunsurile lui rapide **și** text propriu (cel mult 300 de semne; spațiile strânse, caracterele de control scoase).
+- Vizitator → 403; telefon fără token → 401.
+
+| Rută | Corp | Răspuns |
+|---|---|---|
+| `GET /mesaje` | - | `{"eu": "persoana"\|"apartinator", "poate_scrie", "max_text": 300, "catalog": {"persoana": [{"id","text"}], "apartinator": [{"id","text"}]}, "mesaje": [mesaj_chat]}` |
+| `POST /mesaje` | `{"id": "ajutor"}` sau `{"text": "Ajung în 10 minute"}` (exact unul) | `{"ok", "mesaj"}`; 422 id necunoscut pentru cel care trimite / gol / ambele; 403 text de la „persoana”; 429 peste 30/min. `ajutor` și `doare` cheamă ajutorul (ca `POST /ajutor`), `bine` confirmă alertele active |
+
+Catalog: persoana `ajutor` Am nevoie de ajutor · `doare` Mă doare · `bine` Sunt bine · `vino` Vino la mine · `suna` Sună-mă · `mancare` Mi-e foame sau sete · `baie` Trebuie să merg la baie · `da` · `nu` · `multumesc`; aparținător `vin` Vin acum · `te_sun` Te sun acum · `stai` Rămâi pe loc, vin imediat · `112` Am sunat la 112 · `esti_bine` Ești bine? · `medicamente` Ai luat medicamentele? · `apa` Bea un pahar cu apă · `respira` Respiră adânc, ești în siguranță · `ok` Am văzut, mulțumesc.
+
+WebSocket (și pe telefon): `{"tip":"mesaj_chat","nr":7,"de":"apartinator","id":"liber"|<id catalog>,"text":"…","nume":"Ion"|null,"timp":…}` la fiecare mesaj; la conectare `{"tip":"chat_istoric","mesaje":[…]}`. `nume` e null pentru ecranul casei fără PIN.
+
 ### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
 Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
 
@@ -315,6 +330,7 @@ Tentativele de atac (`backend/app/santinela.py`): fiecare cerere HTTP/WebSocket 
 | Rută | Corp | Răspuns |
 |---|---|---|
 | `GET /admin/paza` | - | `{"nivel": "liniste"\|"atentie"\|"atac", "pornit", "surse": {"http","tcp","ssh","firewall"}, "rezumat": {"ultimele_24h", "pe_scop": {"spargere","furt_date","distrugere","recunoastere"}, "pe_gravitate": {"info","atentie","critic"}, "adrese_vazute"}, "adrese": [{"ip","clasa","cereri","refuzuri","evenimente","gravitate","prima","ultima"}], "evenimente": [{"id","tip","scop","gravitate","text","ip","clasa_ip","detalii","prima","ultima","numar"}]}`. `clasa`: `local`\|`tailscale`\|`lan`\|`public`\|`necunoscut`; timpii în secunde Unix; cel mai nou eveniment primul |
+| `GET /admin/paza/trafic?dupa=<nr>` | - | Captura live (ca în Wireshark): `{"pachete": [{"nr","timp","sursa","clasa","destinatie","protocol": "HTTP"\|"WS"\|"SSH"\|"TCP"\|…,"lungime","info","culoare": "normal"\|"ok"\|"refuz"\|"suspect"\|"eroare","motiv": [tip eveniment]}], "ultimul": nr, "interfete": [{"nume","rx","tx","rx_pachete","tx_pachete","rx_s","tx_s"}]}`. Doar pachetele cu `nr > dupa` (cel mult 300); ultimele 800 în memorie. Cererile paginii care privește captura nu intră în ea |
 | `POST /admin/paza/sterge` | - | `{"ok": true}`; golește lista (rămâne în jurnalul de acces) |
 | `POST /admin/paza/demo` | - | `{"ok": true}`; prezentare: un atac simulat, de la adrese de documentație (RFC 5737), cu `[demo]` în `detalii` |
 
