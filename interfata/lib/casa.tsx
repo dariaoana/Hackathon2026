@@ -211,6 +211,15 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     return prezenti.length > 0 && prezenti.every((p) => redus(p.id, p.redus) === true) ? prezenti.map((p) => p.nume) : null;
   }, [ecranCasa, stareBruta.persoane, locatari]);
   const simplu = (modSimplu || asistentaAuto !== null) && sesiune?.rol !== 'admin';
+  // Cand porneste asistenta automata, sesiunea de pe ecran a cuiva care a plecat (de obicei adminul,
+  // care altfel vede tot) se inchide: pe ecran ramane interfata simpla, pentru cine e acasa.
+  const cheieAsistenta = asistentaAuto?.join('|') ?? '';
+  useEffect(() => {
+    if (!asistentaAuto || !sesiune) return;
+    if (!asistentaAuto.includes(sesiune.nume)) setSesiune(null);
+    // doar cand se schimba cine a ramas acasa (nu la fiecare deblocare: Maria se poate conecta din nou)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cheieAsistenta]);
   const [jurnal, setJurnal] = useState<IntrareJurnal[]>([]);
   const sim = useRef<Simulator | null>(null);
   const sesRef = useRef(sesiune);

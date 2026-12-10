@@ -2,7 +2,7 @@
 
 import MesajeRapide from './MesajeRapide';
 // Ecranul "Acasa" din MODUL SIMPLU: o singura privire spune daca totul e bine, cel mult o
-// alerta, valorile de baza (temperatura, gaz, CO, aer), urmatorul reminder si doua butoane mari.
+// alerta, trei valori (temperatura, gaz, CO₂), urmatorul reminder si doua butoane mari.
 // Fara plan, fara grafice, fara meniuri.
 import { useCasa, useAcum } from '@/lib/casa';
 import { TITLU } from '@/lib/instructiuni';
@@ -11,7 +11,7 @@ import { culoareCamera } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA } from '@/lib/tipuri';
 
 // Pragurile (algoritm/config.py): peste ele valoarea apare ca "ridicat"
-const PRAG = { gaz: 300, co: 250, aer: 350 };
+const PRAG = { gaz: 300, aer: 350 };
 
 /** Valorile de baza, mari si usor de inteles: temperatura (camera persoanei), gaz, CO, calitatea aerului.
  *  Fara grafice si fara detalii: doar numarul si "Normal" / "Ridicat". */
@@ -33,13 +33,15 @@ function ValoriDeBaza() {
   const carduri: { eticheta: string; valoare: string; unitate: string; ok: boolean; detaliu: string }[] = [
     { eticheta: unde ? `TEMP. ${NUME_CAMERA[unde].toUpperCase()}` : 'TEMPERATURA', valoare: t === undefined ? '–' : t.toFixed(1), unitate: '°C', ok: tOk, detaliu: tOk ? 'Normal' : 'Atentie' },
   ];
-  for (const [k, nume, unit] of [['gaz', 'GAZ', ''], ['co', 'CO', ''], ['aer', 'AER (CO₂)', '']] as const) {
+  // doar trei valori, ca sa ramana simplu: temperatura, gazul si CO₂ (senzorul de calitate a aerului).
+  // CO-ul nu se afiseaza aici, dar alarma lui apare oricum mare, in cartonasul de stare de sus.
+  for (const [k, nume, unit] of [['gaz', 'GAZ', ''], ['aer', 'CO2', '']] as const) {
     const v = max(k);
     if (v === undefined) continue;
     carduri.push({ eticheta: nume, valoare: String(Math.round(v)), unitate: unit, ok: v < PRAG[k], detaliu: v < PRAG[k] ? 'Normal' : 'Ridicat' });
   }
   return (
-    <section aria-label="Valorile din casa" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <section aria-label="Valorile din casa" className="grid grid-cols-3 gap-3">
       {carduri.map((c) => (
         <div key={c.eticheta} className={`colt-pixel border-2 bg-panou p-4 [@media(max-height:540px)]:p-2.5 ${c.ok ? 'border-scris/10' : 'border-accent'}`}>
           <span className="pixel block truncate text-[12px] text-estompat">{c.eticheta}</span>

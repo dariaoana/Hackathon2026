@@ -167,10 +167,10 @@ export function Sparkline({ valori, culoare, inaltime = 36 }: { valori: number[]
   });
   const min = Math.min(...grupe), max = Math.max(...grupe), d = max - min || 1;
   return (
-    <div className="flex w-full items-end gap-[2px]" style={{ height: inaltime }} aria-hidden>
+    <div className="flex w-full items-end gap-[2px] overflow-hidden" style={{ height: inaltime }} aria-hidden>
       {grupe.map((v, i) => (
         <div key={i} className="flex min-w-0 flex-1 flex-col" style={{ height: `${38 + ((v - min) / d) * 62}%` }}>
-          <i className="block aspect-square w-full shrink-0" style={{ background: culoare }} />
+          <i className="block h-[3px] w-full shrink-0" style={{ background: culoare }} />
           <i className="mt-px block w-full flex-1" style={{ background: culoare, opacity: i === n - 1 ? 0.45 : 0.2 }} />
         </div>
       ))}

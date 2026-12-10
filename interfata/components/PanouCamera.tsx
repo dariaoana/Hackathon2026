@@ -2,8 +2,9 @@
 
 import { useCasa, useAcum } from '@/lib/casa';
 import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
-import { NUME_CAMERA, RELEU, type CameraId, type Punct } from '@/lib/tipuri';
-import { Card, Pill, Sparkline, Toggle, btnSecundar } from './ui';
+import { NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
+import { Card, Pill, Toggle, btnSecundar } from './ui';
+import GraficSenzori, { type Serie } from './GraficSenzori';
 import ToggleLumina from './ToggleLumina';
 
 export function timpRelativ(ms: number) {
@@ -31,15 +32,14 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
   const { relee, curent } = stare.sistem;
   const culoare = culoareCamera(c, acum);
   const persoane = Object.values(stare.persoane).filter((p) => p.camera === id);
-  // graficele ultimei ore: cate unul pentru fiecare senzor pe care il are camera
-  const serie = (k: Exclude<keyof Punct, 't'>) => c.istoric.map((p) => p[k]).filter((v): v is number => v !== undefined);
-  const grafice = ([
-    ['temp', 'Temperatura', 'var(--c-secundar)', c.t !== undefined],
-    ['h', 'Umiditate', 'var(--c-primar)', curent && c.h !== undefined],
-    ['gaz', 'Gaz (MQ-2)', 'var(--c-accent)', c.gaz !== undefined],
-    ['co', 'CO (MQ-7)', 'var(--c-atentie)', c.co !== undefined],
-    ['aer', 'Calitatea aerului', 'var(--c-ok)', curent && c.aer !== undefined],
-  ] as const).filter(([, , , are]) => are);
+  // un singur grafic al ultimei ore, cu toti senzorii pe care ii are camera
+  const serii: Serie[] = ([
+    { cheie: 'temp', nume: 'Temp.', culoare: 'var(--c-secundar)', unitate: '°', acum: c.t?.toFixed(1), are: c.t !== undefined },
+    { cheie: 'h', nume: 'Umid.', culoare: 'var(--c-primar)', unitate: '%', acum: c.h !== undefined ? Math.round(c.h) : undefined, are: curent && c.h !== undefined },
+    { cheie: 'gaz', nume: 'Gaz', culoare: 'var(--c-accent)', acum: c.gaz, are: c.gaz !== undefined },
+    { cheie: 'co', nume: 'CO', culoare: 'var(--c-atentie)', acum: c.co, are: c.co !== undefined },
+    { cheie: 'aer', nume: 'Aer', culoare: 'var(--c-ok)', acum: c.aer, are: curent && c.aer !== undefined },
+  ] satisfies (Serie & { are: boolean })[]).filter((s) => s.are);
   const comuta = (nr: number) => comanda(`RELEU:${nr}:${releuPornit(relee, nr) ? 'OFF' : 'ON'}`);
 
   return (
@@ -71,17 +71,7 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
             {c.apa !== undefined && <Valoare eticheta="Apa" valoare={c.apa ? 'DA' : 'nu'} />}
           </div>
 
-          {grafice.length > 0 && (
-            <div className="mt-3 space-y-2.5 bg-fond/70 p-3">
-              <span className="block text-[10px] uppercase tracking-wider text-estompat">Ultima ora</span>
-              {grafice.map(([k, nume, culoare]) => (
-                <div key={k}>
-                  <span className="mb-1 flex items-center gap-1.5 text-[11px] text-estompat"><i className="h-2 w-2" style={{ background: culoare }} />{nume}</span>
-                  <Sparkline valori={serie(k)} culoare={culoare} inaltime={30} />
-                </div>
-              ))}
-            </div>
-          )}
+          {serii.length > 0 && <div className="mt-3"><GraficSenzori istoric={c.istoric} serii={serii} /></div>}
 
           <p className="mt-3 text-xs text-estompat">
             Ultima miscare: <span className="text-scris">{c.ultimaMiscare ? timpRelativ(acum - c.ultimaMiscare) : 'nedetectata'}</span>
