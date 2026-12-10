@@ -22,10 +22,22 @@ export const PAGINI = [
   { href: '/jurnal', nume: 'Jurnal', icon: <I d={<><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>} /> },
 ];
 
+/** Doar pentru contul de admin: cheia casei, parola de recuperare, stick nou. */
+export const PAGINA_ADMIN = {
+  href: '/administratie', nume: 'Administratie',
+  icon: <I d={<><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z" /><circle cx="12" cy="11" r="2" /><path d="M12 13v3" /></>} />,
+};
+
+export type Pagina = (typeof PAGINI)[number];
+
+export function paginiPentru(rol: string | undefined): Pagina[] {
+  return rol === 'admin' ? [...PAGINI, PAGINA_ADMIN] : PAGINI;
+}
+
 /** Indexul paginii curente in dock (-1 = pagina care nu e in dock, ex. /usa). */
-export function indexPagina(cale: string): number {
+export function indexPagina(cale: string, pagini: Pagina[] = PAGINI): number {
   const c = cale.replace(/\/$/, '') || '/';
-  return PAGINI.findIndex((p) => (p.href === '/' ? c === '/' : c.startsWith(p.href)));
+  return pagini.findIndex((p) => (p.href === '/' ? c === '/' : c.startsWith(p.href)));
 }
 
 // TEMPORAR, pentru teste pe Raspberry Pi: o atingere pe logo inchide interfata (kiosk)
@@ -119,9 +131,10 @@ export function Antet() {
 }
 
 export function Dock() {
-  const { stare, remindere, acum } = useCasa();
+  const { stare, remindere, acum, sesiune } = useCasa();
   const cale = usePathname();
-  const activ = indexPagina(cale);
+  const pagini = paginiPentru(sesiune?.rol);
+  const activ = indexPagina(cale, pagini);
   const refs = useRef<(HTMLAnchorElement | null)[]>([]);
   const [ind, setInd] = useState<{ x: number; w: number } | null>(null);
 
@@ -134,7 +147,7 @@ export function Dock() {
     masoara();
     window.addEventListener('resize', masoara);
     return () => window.removeEventListener('resize', masoara);
-  }, [activ]);
+  }, [activ, pagini.length]);
 
   const insigne: Record<string, number> = {
     '/alerte': stare.alerte.filter((a) => !a.confirmata).length,
@@ -151,7 +164,7 @@ export function Dock() {
             style={{ width: ind.w, transform: `translateX(${ind.x}px)`, transition: 'transform .38s cubic-bezier(.3,1.3,.5,1), width .38s cubic-bezier(.3,1.3,.5,1)' }}
           />
         )}
-        {PAGINI.map((p, i) => {
+        {pagini.map((p, i) => {
           const esteActiva = i === activ;
           const n = insigne[p.href] ?? 0;
           return (

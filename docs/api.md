@@ -256,6 +256,18 @@ Lista de remindere a interfeței (`[{id, text, ora, data, repetare, pentru, disc
 ### `GET /diagnostic/serial` admin
 Statistici CRC, mesaje pierdute, ultima `sistem` și `config`, raportul ultimei pene.
 
+### Administrație: cheia casei (admin, **doar pe ecranul casei**; telefon → 403)
+Pentru stick-ul pierdut (detalii în `docs/securitate.md`). Merg și fără stick, cu PIN-ul de admin.
+
+| Rută | Corp | Răspuns |
+|---|---|---|
+| `GET /admin/securitate` | - | `{"date_deblocate", "deblocat_prin": "stick"\|"recuperare"\|null, "recuperare_expira_in": sec\|null, "are_recuperare", "recuperare_blocata_in": sec, "stickuri": [{"folder", "are_cheie"}]}` |
+| `POST /admin/recuperare/deblocheaza` | `{"parola": "K7QM2-XRT9P-LDW4H-Z6NVB"}` (litere mici și fără cratime merg) | 200 `{"ok", "date_deblocate", "deblocat_prin": "recuperare", "expira_in": 1800}`; 401 `{"detail", "incercari_ramase"}`; 429 `{"detail", "deblocare_in"}` după 5 greșeli (15 min); 409 fără parolă de recuperare |
+| `POST /admin/blocheaza` | - | `{"ok", "date_deblocate"}`; un stick bun, dacă e introdus, deblochează din nou în 2 s |
+| `POST /admin/recuperare/noua` | - | `{"parola"}` (se afișează o singură dată); 423 fără date deschise |
+| `POST /admin/cheie/noua` | `{"confirmare": "CHEIE NOUA"}` | `{"parola", "date_deblocate", "deblocat_prin"}`; 400 fără confirmare; 423 fără date deschise |
+| `POST /admin/stick/scrie` | `{"folder": "<unul din stickuri[].folder>"}` | `{"ok", "folder", "legat_de_serie"}`; 404 stick nemontat; 409 fără serie USB; 423 fără date deschise |
+
 ### Camera (prin backend; viziunea nu e accesibilă din afara Pi-ului)
 
 | Rută | Rol | Ce |
@@ -294,7 +306,7 @@ Fără token valid, conexiunea e refuzată (cod **4401**), cu excepția display-
 {"tip": "restart_pi", "numar": 1, "mesaj": "Sistemul s-a blocat și a fost repornit automat."}
 {"tip": "cartela", "rezultat": "permis", "id": 1, "nume": "Ion"}
 {"tip": "cartela_inrolare", "stare": "asteapta"}
-{"tip": "securitate", "date_deblocate": false, "stick_gresit": false}
+{"tip": "securitate", "date_deblocate": false, "stick_gresit": false, "deblocat_prin": null}
 ```
 
 | Mesaj | Ce faci |

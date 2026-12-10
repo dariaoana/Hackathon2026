@@ -17,6 +17,7 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 | - | Integrare cu firmware-ul real, viziunea și motorul (`docs/probleme_backend.txt` 1–7) | ✅ |
 | - | Cartela RFID (acces la ușă) și watchdog pentru Pi (Arduino + systemd, `deploy/`) | ✅ |
 | - | Cheia fizică: TOATE datele criptate (X25519 + AES-256-GCM), cheia pe stick USB; telefonul vede doar starea (`app/seif.py`, `app/stick.py`, `docs/securitate.md`) | ✅ |
+| - | Stick pierdut: parola de recuperare (Argon2id), cheie nouă pentru casă, scriere pe stick nou; pagina Administrație, doar pe ecran (`/admin/*`, `tests/test_recuperare.py`) | ✅ |
 | 8 | Pi: setup, ufw, Tailscale, systemd, backup (2.2, 2.14, 2.19–2.21) | parțial: `deploy/backend.service`, `deploy/watchdog.conf` |
 
 ## Comenzi

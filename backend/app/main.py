@@ -9,12 +9,15 @@ Protocoale: docs/protocol_arduino_pi.md, docs/protocol_viziune.md. Rutele: /docs
 from __future__ import annotations
 
 import asyncio
+import glob
 import hmac
 import logging
+import os
 import re
 import sys
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -37,7 +40,9 @@ from app.auth import (
 from app.config import Setari, incarca_setari
 from app.db import BazaDate, EroareDate
 from app.nucleu import Nucleu
-from app.seif import DateBlocate, Seif
+from app.stick import Schimbare
+from app.seif import (NUME_FISIER_STICK, DateBlocate, EroareCriptare, EroareStick, Seif, continut_fisier_stick,
+                      normalizeaza_parola, serie_stick)
 from app.serial_arduino import CititorSerial
 from app.viziune import ClientViziune
 
@@ -201,6 +206,22 @@ class ModCamera(BaseModel):
     mod: Literal["intrare", "supraveghere"]
 
 
+class CerereRecuperare(BaseModel):
+    parola: str = Field(min_length=1, max_length=64)
+
+
+class CerereCheieNoua(BaseModel):
+    confirmare: str = Field(max_length=32)     # trebuie să fie exact "CHEIE NOUA"
+
+
+class CerereStick(BaseModel):
+    folder: str = Field(max_length=4096)       # unul din cele întoarse de GET /admin/securitate
+
+
+RECUPERARE_MAX_INCERCARI = 5
+RECUPERARE_BLOCARE_S = 15 * 60
+
+
 # ---------------------------------------------------------------- aplicația
 
 def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, cititor=None,
@@ -213,6 +234,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     nucleu = Nucleu(setari, db, cititor, viziune, motor=motor)
     tokenuri = ServiciuToken(setari.jwt_secret, setari.jwt_expira_min)
     blocare = Blocare(setari.login_max_incercari, setari.login_blocare_min * 60)
+    # parola de recuperare: o singură numărătoare pentru toată casa (se cere doar de pe ecran)
+    blocare_recuperare = Blocare(RECUPERARE_MAX_INCERCARI, RECUPERARE_BLOCARE_S)
     limiter = Limiter(key_func=get_remote_address)
     proxy = httpx.AsyncClient(timeout=httpx.Timeout(5.0, read=None))
 
@@ -639,6 +662,108 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raise HTTPException(status_code=422, detail="Se așteaptă o listă de remindere")
         db.salveaza_remindere(lista)
         return {"ok": True}
+
+    # ------------------------------------------------------------ administrație (cheia casei)
+    # Doar pe ecranul casei și doar cu cont de admin. Contul de admin intră cu PIN-ul și fără stick
+    # (rolul și hash-ul PIN-ului nu sunt criptate), ca să poată repara un stick pierdut.
+
+    def foldere_stick() -> list[Path]:
+        """Unde se poate scrie cheia: folderele în care caută paza (stick-urile montate acum)."""
+        gasite: list[Path] = []
+        for model in setari.stick_cauta:
+            for f in sorted(glob.glob(str(Path(model).parent))):
+                cale = Path(f)
+                if cale.is_dir() and cale not in gasite:
+                    gasite.append(cale)
+        return gasite
+
+    @app.get("/admin/securitate", dependencies=ECRAN)
+    def admin_securitate(_u: Utilizator = admin):
+        seif = db.seif
+        return {
+            "date_deblocate": seif.deblocat,
+            "deblocat_prin": seif.deblocat_prin,
+            "recuperare_expira_in": nucleu.paza.recuperare_ramas_s,
+            "are_recuperare": db.are_recuperare,
+            "recuperare_blocata_in": blocare_recuperare.ramas_blocat("casa"),
+            "stickuri": [{"folder": str(f), "are_cheie": (f / NUME_FISIER_STICK).is_file()} for f in foldere_stick()],
+        }
+
+    @app.post("/admin/recuperare/deblocheaza", dependencies=ECRAN)
+    async def admin_deblocheaza(cerere: CerereRecuperare, request: Request, u: Utilizator = admin):
+        ramas = blocare_recuperare.ramas_blocat("casa")
+        if ramas:
+            jurnal(request, u, "refuzat (blocat)", "PAROLA RECUPERARE")
+            return JSONResponse(status_code=429, content={
+                "detail": f"Prea multe încercări. Mai încearcă peste {max(1, round(ramas / 60))} minute.",
+                "deblocare_in": ramas})
+        if db.deblocat:
+            return {"ok": True, "date_deblocate": True, "deblocat_prin": db.seif.deblocat_prin}
+        try:
+            # Argon2id (~0,5 s, 64 MB): în alt fir, ca serverul să nu stea pe loc
+            privata = await asyncio.to_thread(db.deschide_cu_recuperare, normalizeaza_parola(cerere.parola))
+        except EroareCriptare:
+            raise HTTPException(status_code=409, detail="Sistemul nu are parolă de recuperare") from None
+        except EroareStick:
+            incercari = blocare_recuperare.esec("casa")
+            jurnal(request, u, "refuzat (parolă greșită)", "PAROLA RECUPERARE")
+            if incercari == 0:
+                return JSONResponse(status_code=429, content={
+                    "detail": "Prea multe încercări. Parola e blocată 15 minute.",
+                    "deblocare_in": blocare_recuperare.ramas_blocat("casa")})
+            return JSONResponse(status_code=401, content={"detail": "Parolă greșită", "incercari_ramase": incercari})
+        blocare_recuperare.succes("casa")
+        try:
+            schimbare = nucleu.paza.deblocheaza_recuperare(privata)
+        except EroareStick:  # parola e a unei chei vechi (de dinaintea unei „cheie nouă”)
+            raise HTTPException(status_code=409, detail="Parola e a unei chei vechi a casei") from None
+        jurnal(request, u, "permis (date deblocate temporar)", "PAROLA RECUPERARE")
+        await nucleu.schimbare_stick(schimbare)
+        return {"ok": True, "date_deblocate": True, "deblocat_prin": "recuperare",
+                "expira_in": nucleu.paza.recuperare_ramas_s}
+
+    @app.post("/admin/blocheaza", dependencies=ECRAN)
+    async def admin_blocheaza(request: Request, u: Utilizator = admin):
+        jurnal(request, u, "permis", "BLOCHEAZA DATELE")
+        await nucleu.schimbare_stick(nucleu.paza.blocheaza())
+        return {"ok": True, "date_deblocate": db.deblocat}
+
+    @app.post("/admin/recuperare/noua", dependencies=ECRAN_STICK)
+    async def admin_parola_noua(request: Request, u: Utilizator = admin):
+        parola = await asyncio.to_thread(db.parola_recuperare_noua)
+        jurnal(request, u, "permis (parola veche nu mai merge)", "PAROLA RECUPERARE NOUA")
+        return {"parola": parola}   # afișată o singură dată; nu se salvează nicăieri în clar
+
+    @app.post("/admin/cheie/noua", dependencies=ECRAN_STICK)
+    async def admin_cheie_noua(cerere: CerereCheieNoua, request: Request, u: Utilizator = admin):
+        if cerere.confirmare != "CHEIE NOUA":
+            raise HTTPException(status_code=400, detail='Scrie „CHEIE NOUA” ca să confirmi')
+        parola = await asyncio.to_thread(db.cheie_noua)
+        jurnal(request, u, "permis", "CHEIE NOUA")
+        await nucleu.schimbare_stick(Schimbare("cheie_noua"))
+        return {"parola": parola, "date_deblocate": db.deblocat, "deblocat_prin": db.seif.deblocat_prin}
+
+    @app.post("/admin/stick/scrie", dependencies=ECRAN_STICK)
+    async def admin_scrie_stick(cerere: CerereStick, request: Request, u: Utilizator = admin):
+        # doar unul din folderele stick-urilor montate: niciodată o cale aleasă de client
+        folder = next((f for f in foldere_stick() if str(f) == cerere.folder), None)
+        if folder is None:
+            raise HTTPException(status_code=404, detail="Stick-ul nu mai e montat")
+        tinta = folder / NUME_FISIER_STICK
+        serie = serie_stick(tinta)
+        if serie is None and not setari.stick_fara_serie:
+            raise HTTPException(status_code=409, detail="Nu pot citi seria stick-ului (e un stick USB montat?)")
+
+        def scrie() -> None:
+            temporar = tinta.with_suffix(".tmp")
+            temporar.write_text(continut_fisier_stick(db.seif.privata(), setari.secret_pi, serie), encoding="utf-8")
+            os.replace(temporar, tinta)
+            if hasattr(os, "sync"):
+                os.sync()
+
+        await asyncio.to_thread(scrie)
+        jurnal(request, u, "permis", "SCRIE CHEIA PE STICK")
+        return {"ok": True, "folder": str(folder), "legat_de_serie": serie is not None}
 
     # ------------------------------------------------------------ admin
 

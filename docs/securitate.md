@@ -101,7 +101,7 @@ Teste: `backend/tests/test_amprenta.py` (telefon simulat cu o cheie P-256).
 cd ~/casa/backend && source .venv/bin/activate
 python scripts/genereaza_chei.py                         # adaugă SECRET_PI în .env (o singură dată)
 lsblk                                                    # stick-ul: de ex. /media/fourtrace/CHEIE
-python scripts/creeaza_stick.py /media/fourtrace/CHEIE   # cheia casei + CHEIE_PUBLICA în .env
+python scripts/creeaza_stick.py /media/fourtrace/CHEIE   # cheia casei + CHEIE_PUBLICA în .env + PAROLA DE RECUPERARE
 python scripts/creeaza_stick.py /media/fourtrace/REZERVA --rezerva   # cu ambele stick-uri introduse
 sudo systemctl restart casa-backend
 ```
@@ -109,9 +109,42 @@ sudo systemctl restart casa-backend
 - Datele existente se criptează **singure** la prima pornire (nu trebuie stick-ul pentru asta). Datele vechi
   criptate cu Fernet se mută la noul format dacă `FERNET_KEY` e încă în `.env`; după prima pornire, rândul
   `FERNET_KEY` se poate șterge.
-- **Stick-ul de rezervă e obligatoriu.** Fără niciun stick, datele se pierd: nu există „ușă din spate”.
+- `creeaza_stick.py` afișează **o singură dată** parola de recuperare (20 de semne, ex. `K7QM2-XRT9P-LDW4H-Z6NVB`).
+  Se scrie pe hârtie și se ține în alt loc decât stick-ul. Fără stick, fără stick de rezervă și fără parolă,
+  datele se pierd.
+- Stick-ul de rezervă rămâne recomandat: parola e pentru urgențe, stick-ul e pentru fiecare zi.
 - Pe laptop, fără stick adevărat: `python scripts/creeaza_stick.py data/stick_test --fara-serie` și în `.env`
   `STICK_CAUTA=data/stick_test/casa-sigura.cheie`.
+
+## Stick pierdut: parola de recuperare și pagina Administrație
+
+Contul de admin vede în bara de jos fila **Administrație**. Ea merge **doar pe ecranul din casă**:
+de pe telefon, chiar cu contul de admin, toate rutele `/admin/*` dau 403. Adminul intră cu PIN-ul și
+fără stick, pentru că rolul și hash-ul PIN-ului nu sunt criptate.
+
+1. **Stick pierdut**: Administrație → parola de recuperare → **Deschide datele**. Datele se deschid
+   **pentru 30 de minute**, apoi se blochează singure.
+2. **Cheie nouă**: se scrie `CHEIE NOUA` pentru confirmare. Casa primește o pereche nouă de chei. Toate
+   cheile de date se reînvelesc cu ea într-o singură tranzacție, iar datele rămân. **Stick-ul pierdut și
+   parola veche nu mai deschid nimic.** Pe ecran apare o parolă de recuperare nouă.
+3. **Scrie cheia pe stick**: se introduce un stick nou. Pagina arată stick-urile montate (doar folderele
+   în care caută paza, niciodată o cale aleasă de client). Cheia se scrie legată de seria stick-ului.
+4. Tot pe această pagină: **Blochează datele acum** și **Parolă de recuperare nouă** (dacă a văzut-o altcineva).
+
+Cum e făcută:
+- Parola are 100 de biți (20 de semne din 32, fără `0/O/1/I`). Cheia privată stă în tabelul `meta`,
+  criptată cu AES-256-GCM, cu o cheie derivată din parolă prin **Argon2id** (64 MB, 3 treceri, ~0,5 s
+  pe Pi). Cu baza de date furată, ghicirea e imposibilă în practică. Parola nu se salvează nicăieri.
+- Pe ecran: **5 parole greșite → 15 minute de blocare** pentru toată casa. Fiecare încercare apare în jurnal.
+- După o „cheie nouă”, cheia publică actuală stă tot în `meta`, iar `.env` păstrează cheia veche.
+  Ea e semnată cu HMAC (`JWT_SECRET`). Cine poate scrie în fișierul bazei nu își poate pune cheia lui
+  ca să primească datele noi: backend-ul refuză să pornească.
+- Rotirea golește jurnalul WAL (`wal_checkpoint(TRUNCATE)`) și folosește `secure_delete`, deci învelirile
+  vechi nu rămân în fișiere. **O copie de siguranță a bazei făcută înainte de rotire se poate citi însă
+  cu stick-ul vechi.** Ștergeți copiile vechi după o „cheie nouă”.
+- Toate acțiunile apar în jurnalul de acces: `PAROLA RECUPERARE`, `STICK RECUPERARE`, `STICK EXPIRAT`,
+  `CHEIE NOUA`, `SCRIE CHEIA PE STICK`, `BLOCHEAZA DATELE`.
+- Pe laptop, fără stick adevărat: `STICK_FARA_SERIE=1` în `.env` permite scrierea într-un folder obișnuit.
 
 ## Testul de intruziune (10 decembrie 2026)
 

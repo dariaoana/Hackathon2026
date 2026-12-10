@@ -14,6 +14,7 @@ nivelul alertei și numele camerei pentru citiri (pentru căutarea istoricului).
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -25,7 +26,8 @@ import time
 from pathlib import Path
 
 from app.pin import amprenta_pin, hash_pin, valideaza_pin, verifica_pin
-from app.seif import DateBlocate, EroareCriptare, Seif
+from app.seif import (DateBlocate, EroareCriptare, Seif, deschide_recuperare, genereaza_pereche,
+                      genereaza_parola_recuperare, invelire_recuperare)
 
 log = logging.getLogger(__name__)
 
@@ -114,6 +116,11 @@ CREATE TABLE IF NOT EXISTS chei_date (
     invelita  BLOB NOT NULL,                       -- cheia de date, criptată cu cheia publică a casei
     creata_la REAL NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS meta (
+    cheie   TEXT PRIMARY KEY,                      -- "publica" | "recuperare"
+    valoare TEXT NOT NULL                          -- JSON; nimic secret în clar (vezi docs/securitate.md)
+);
 """
 
 CAMPURI_CITIRE = ("t", "h", "gaz", "co", "aer", "flacara", "pir", "apa", "pat", "curent")
@@ -161,6 +168,7 @@ class BazaDate:
             if "date" not in coloane:  # baze create înainte de criptarea citirilor
                 self._con.execute("ALTER TABLE citiri ADD COLUMN date BLOB")
         seif.leaga_depozit(self)
+        self._incarca_publica()
         self.migreaza()
 
     def inchide(self) -> None:
@@ -198,6 +206,77 @@ class BazaDate:
     def cheie_invelita(self, id_cheie: bytes) -> bytes | None:
         r = self._exec("SELECT invelita FROM chei_date WHERE id = ?", (id_cheie,)).fetchone()
         return r["invelita"] if r else None
+
+    # ------------------------------------------------------------ cheia casei și recuperarea
+
+    def _meta(self, cheie: str):
+        r = self._exec("SELECT valoare FROM meta WHERE cheie = ?", (cheie,)).fetchone()
+        return json.loads(r["valoare"]) if r else None
+
+    @staticmethod
+    def _scrie_meta(con: sqlite3.Connection, cheie: str, valoare) -> None:
+        con.execute("INSERT INTO meta (cheie, valoare) VALUES (?, ?) "
+                    "ON CONFLICT(cheie) DO UPDATE SET valoare = excluded.valoare", (cheie, json.dumps(valoare)))
+
+    def _semnatura_publica(self, publica_b64: str) -> str:
+        return semnatura_publica(self._secret_pin, publica_b64)
+
+    def _incarca_publica(self) -> None:
+        """Cheia publică actuală stă în baza de date (după o „cheie nouă” .env-ul are încă cheia veche).
+        Prima pornire: se salvează cea din .env."""
+        salvata = self._meta("publica")
+        if salvata is None:
+            with self._tranzactie() as con:
+                self._scrie_meta(con, "publica", {"cheie": self.seif.publica_b64,
+                                                  "semnatura": self._semnatura_publica(self.seif.publica_b64)})
+            return
+        if not hmac.compare_digest(str(salvata.get("semnatura", "")), self._semnatura_publica(str(salvata.get("cheie", "")))):
+            raise RuntimeError("Cheia publică din baza de date a fost modificată (semnătură greșită)")
+        self.seif.seteaza_publica(salvata["cheie"])
+
+    @property
+    def are_recuperare(self) -> bool:
+        return self._meta("recuperare") is not None
+
+    def deschide_cu_recuperare(self, parola: str) -> bytes:
+        """Cheia privată, din parola de recuperare (EroareStick dacă e greșită). Nu deblochează."""
+        invelire = self._meta("recuperare")
+        if invelire is None:
+            raise EroareCriptare("Nu există parolă de recuperare pe acest sistem")
+        return deschide_recuperare(invelire, parola)
+
+    def parola_recuperare_noua(self) -> str:
+        """Parola veche nu mai merge. Doar cu seiful deblocat."""
+        parola = genereaza_parola_recuperare()
+        invelire = invelire_recuperare(self.seif.privata(), parola)
+        with self._tranzactie() as con:
+            self._scrie_meta(con, "recuperare", invelire)
+        return parola
+
+    def cheie_noua(self) -> str:
+        """Stick pierdut: cheie nouă pentru toată casa. Toate cheile de date se reînvelesc cu ea,
+        deci stick-ul vechi și parola veche nu mai deschid nimic. Întoarce parola de recuperare nouă."""
+        self.seif.privata()  # DateBlocate dacă nu e deblocat (cu stick sau cu parola de recuperare)
+        privata_noua, publica_noua = genereaza_pereche()
+        octeti_publici = base64.b64decode(publica_noua)
+        parola = genereaza_parola_recuperare()
+        invelire = invelire_recuperare(privata_noua, parola)
+        # lacătul bazei rămâne ținut până trece și seiful pe cheia nouă: nicio cheie de date
+        # nu poate fi salvată între timp pentru cheia veche
+        with self._lacat:
+            with self._tranzactie() as con:
+                for r in con.execute("SELECT id, invelita FROM chei_date").fetchall():
+                    cheie_date = self.seif.desface_cheie(r["invelita"], r["id"])
+                    con.execute("UPDATE chei_date SET invelita = ? WHERE id = ?",
+                                (self.seif.inveleste_pentru(octeti_publici, cheie_date, r["id"]), r["id"]))
+                self._scrie_meta(con, "publica", {"cheie": publica_noua,
+                                                  "semnatura": self._semnatura_publica(publica_noua)})
+                self._scrie_meta(con, "recuperare", invelire)
+            self.seif.inlocuieste_cheia(privata_noua)
+            # învelirile vechi nu rămân în jurnalul WAL (secure_delete le-a șters din fișierul principal)
+            self._con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        log.warning("Cheia casei a fost schimbată")
+        return parola
 
     def migreaza(self) -> int:
         """Criptează ce a fost scris înainte de stick. Merge fără stick (doar cheia publică).
@@ -588,6 +667,42 @@ class BazaDate:
         d["jurnal_arduino"] = (self._d(d["jurnal_arduino"], "evenimente_curent.jurnal_arduino")
                                if self.deblocat else None)
         return d
+
+
+# ---------------------------------------------------------------- cheia casei (pentru scripts/creeaza_stick.py)
+
+def semnatura_publica(secret: str, publica_b64: str) -> str:
+    """Cine poate scrie în fișierul bazei nu își poate pune cheia lui ca să primească datele noi."""
+    return hmac.new(secret.encode(), b"meta.publica|" + publica_b64.encode(), hashlib.sha256).hexdigest()
+
+
+def publica_salvata(cale: str | Path) -> str | None:
+    """Cheia publică actuală a casei, din baza de date (None dacă baza sau cheia nu există)."""
+    if str(cale) == ":memory:" or not Path(cale).exists():
+        return None
+    con = sqlite3.connect(str(cale))
+    try:
+        r = con.execute("SELECT valoare FROM meta WHERE cheie = 'publica'").fetchone()
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        con.close()
+    return json.loads(r[0])["cheie"] if r else None
+
+
+def scrie_cheia_casei(cale: str | Path, secret: str, publica_b64: str, recuperare: dict) -> None:
+    """La instalare (sau la --forteaza): cheia publică nouă și parola de recuperare în baza de date."""
+    Path(cale).parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(cale), isolation_level=None)
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.executescript(SCHEMA)
+        con.execute("BEGIN IMMEDIATE")
+        BazaDate._scrie_meta(con, "publica", {"cheie": publica_b64, "semnatura": semnatura_publica(secret, publica_b64)})
+        BazaDate._scrie_meta(con, "recuperare", recuperare)
+        con.execute("COMMIT")
+    finally:
+        con.close()
 
 
 # ---------------------------------------------------------------- ajutoare
