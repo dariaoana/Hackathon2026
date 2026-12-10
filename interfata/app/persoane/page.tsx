@@ -96,7 +96,7 @@ function ScanareFata({ l, onGata }: { l: Locatar; onGata: () => void }) {
           <p className="mt-4 text-sm text-estompat">Scanarea merge doar pe ecranul casei, cu camera Raspberry Pi-ului.</p>
         ) : (
           <>
-            <div className="mx-auto mt-2 grid aspect-[4/3] h-[34vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond">
+            <div className="mx-auto mt-2 grid aspect-[4/3] h-[calc(34vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/viziune/video?scanare=1" alt="Camera de la usa, imagine live" className="h-full w-full object-contain" />
             </div>
@@ -197,11 +197,18 @@ function Adauga({ onGata }: { onGata: () => void }) {
   const [afectiuni, setAfectiuni] = useState('');
   const [contact, setContact] = useState('');
   const [gdpr, setGdpr] = useState(false);
+  const [pin, setPin] = useState('');
+  const [eroare, setEroare] = useState<string | null>(null);
+  const [salvez, setSalvez] = useState(false);
+  const bun = nume.trim() && gdpr && pin.length === 6;
 
-  const trimite = (e: React.FormEvent) => {
+  const trimite = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nume.trim() || !gdpr) return;
-    adaugaLocatar({ nume: nume.trim(), varsta: varsta ? Number(varsta) : undefined, rol, categorii: cat, afectiuni, contact, fata: false });
+    if (!bun || salvez) return;
+    setSalvez(true);
+    const err = await adaugaLocatar({ nume: nume.trim(), varsta: varsta ? Number(varsta) : undefined, rol, categorii: cat, afectiuni, contact, fata: false, pin });
+    setSalvez(false);
+    if (err) { setEroare(err); return; }
     onGata();
   };
 
@@ -225,15 +232,18 @@ function Adauga({ onGata }: { onGata: () => void }) {
             );
           })}
         </div>
+        <input className={`${camp} w-full font-mono tracking-widest`} placeholder="PIN (exact 6 cifre)" inputMode="numeric" autoComplete="off"
+          type="password" maxLength={6} value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 6)); setEroare(null); }} aria-label="PIN, 6 cifre" />
         <input className={camp} placeholder="Afectiuni (se cripteaza pe server)" value={afectiuni} onChange={(e) => setAfectiuni(e.target.value)} />
         <input className={camp} placeholder="Contact de urgenta" value={contact} onChange={(e) => setContact(e.target.value)} />
         <label className="flex items-start gap-3 rounded-xl bg-fond/50 p-3 text-xs text-estompat">
           <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--c-ok)]" checked={gdpr} onChange={(e) => setGdpr(e.target.checked)} />
           Persoana isi da acordul (GDPR) pentru prelucrarea datelor de sanatate si a fetei, doar in aceasta casa. Poate cere oricand stergerea lor.
         </label>
+        {eroare && <p role="alert" className="text-sm text-accent">{eroare}</p>}
         <p className="text-[11px] text-estompat">&quot;Inregistreaza fata&quot; se face la camera de la intrare, dupa salvare.</p>
         <div className="grid grid-cols-2 gap-2">
-          <button type="submit" className={btnPrimar} disabled={!nume.trim() || !gdpr}>Salveaza</button>
+          <button type="submit" className={btnPrimar} disabled={!bun || salvez}>{salvez ? 'Salvez...' : 'Salveaza'}</button>
           <button type="button" className={btnSecundar} onClick={onGata}>Anuleaza</button>
         </div>
       </form>

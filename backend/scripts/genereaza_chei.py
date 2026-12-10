@@ -3,21 +3,24 @@
 Rulează o singură dată pe fiecare mașină (laptop, Pi):
     python scripts/genereaza_chei.py
 
-Nu suprascrie secretele existente: dacă FERNET_KEY ar fi schimbată,
-datele deja criptate din baza de date nu s-ar mai putea citi.
+Nu suprascrie secretele existente: dacă SECRET_PI ar fi schimbat, stick-ul cu
+cheia nu s-ar mai putea deschide și datele criptate s-ar pierde.
+
+Cheia datelor (CHEIE_PUBLICA + cheia privată de pe stick) o face scripts/creeaza_stick.py.
 """
 import secrets
 import sys
 from pathlib import Path
 
-from cryptography.fernet import Fernet
-
 BACKEND_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BACKEND_DIR))
+
+from app.seif import genereaza_secret_pi  # noqa: E402
 EXEMPLU = BACKEND_DIR / ".env.example"
 ENV = BACKEND_DIR / ".env"
 
 GENERATOARE = {
-    "FERNET_KEY": lambda: Fernet.generate_key().decode(),
+    "SECRET_PI": genereaza_secret_pi,
     "JWT_SECRET": lambda: secrets.token_urlsafe(48),
     "CHEIE_INTERNA": lambda: secrets.token_urlsafe(32),
 }
@@ -38,6 +41,12 @@ def main() -> int:
             linie = f"{cheie}={GENERATOARE[cheie]()}"
             generate.append(cheie)
         rezultat.append(linie)
+    # .env vechi (de dinainte de un secret nou, ex. SECRET_PI): secretul lipsă se adaugă la final
+    prezente = {l.partition("=")[0].strip() for l in rezultat if "=" in l}
+    for cheie, genereaza in GENERATOARE.items():
+        if cheie not in prezente:
+            rezultat.append(f"{cheie}={genereaza()}")
+            generate.append(cheie)
 
     ENV.write_text("\n".join(rezultat) + "\n", encoding="utf-8")
 
@@ -45,7 +54,8 @@ def main() -> int:
         print(f"Generat în {ENV}: {', '.join(generate)}")
     else:
         print(f"{ENV} are deja toate secretele; nimic schimbat.")
-    print("ATENȚIE: fă o copie a FERNET_KEY într-un loc sigur (fără ea, datele criptate se pierd).")
+    print("Pasul următor: python scripts/creeaza_stick.py <folderul stick-ului>  (cheia fizică)")
+    print("ATENȚIE: SECRET_PI + stick-ul deschid datele. Fă și un stick de rezervă (--rezerva).")
     return 0
 
 

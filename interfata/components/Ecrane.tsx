@@ -1,13 +1,15 @@
 'use client';
 
-// Ferestrele peste tot ecranul: SOS, deblocare cu PIN, sonerie, reminder, raportul penei de curent, setari.
+// Ferestrele peste tot ecranul: SOS, deblocare cu PIN, sonerie, reminder, raportul penei de curent, setari,
+// accesibilitate.
 import { useEffect, useMemo, useState } from 'react';
-import { useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { amprentaDisponibila } from '@/lib/amprenta';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
-import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, useTema, type Tema } from '@/lib/tema';
+import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, MARIMI, useTema, type Acces, type Tema } from '@/lib/tema';
 import { Ecran } from './Ecran';
-import { Card, btnPericol, btnPrimar, btnSecundar } from './ui';
+import { Card, Toggle, btnPericol, btnPrimar, btnSecundar } from './ui';
 
 const BtnInchide = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-lg text-estompat hover:bg-scris/[.05]">✕</button>
@@ -59,11 +61,26 @@ export function Sos() {
 }
 
 export function Deblocare() {
-  const { deblocheaza, stare, deschide } = useCasa();
+  const { deblocheaza, deblocheazaCuAmprenta, stare, deschide } = useCasa();
   const [pin, setPin] = useState('');
   const [eroare, setEroare] = useState<string | null>(null);
   const [verific, setVerific] = useState(false);
+  // pe telefon (https prin Tailscale, cu senzor): conectare si cu amprenta, nu doar cu PIN-ul
+  const [cuAmprenta, setCuAmprenta] = useState(false);
+  useEffect(() => {
+    if (stare.sursa === 'simulator' || peEcranulCasei()) return;
+    void amprentaDisponibila().then((d) => setCuAmprenta(d === 'da'));
+  }, [stare.sursa]);
   const inchide = () => deschide(null);
+  const amprenta = async () => {
+    if (verific) return;
+    setVerific(true);
+    setEroare(null);
+    const r = await deblocheazaCuAmprenta();
+    setVerific(false);
+    if (r.rezultat === 'ok') { inchide(); return; }
+    setEroare(r.mesaj ?? 'Amprenta nu a fost acceptata');
+  };
   // cifrele isi schimba locul la fiecare afisare: urmele de deget nu tradeaza PIN-ul
   const taste = useMemo(() => {
     const c = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -73,9 +90,9 @@ export function Deblocare() {
     return c;
   }, []);
 
-  // PIN de 4-6 cifre: la 6 se verifica singur, mai scurt -> butonul OK
+  // PIN de exact 6 cifre: la a 6-a cifra se verifica singur
   const verifica = async (p: string) => {
-    if (p.length < 4 || verific) return;
+    if (p.length !== 6 || verific) return;
     setVerific(true);
     const r = await deblocheaza(p);
     setVerific(false);
@@ -115,11 +132,17 @@ export function Deblocare() {
           ))}
           <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-xl text-sm text-estompat">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
-          <button type="button" onClick={() => void verifica(pin)} disabled={pin.length < 4 || verific}
+          <button type="button" onClick={() => void verifica(pin)} disabled={pin.length !== 6 || verific}
             className="min-h-14 rounded-xl bg-primar text-sm font-semibold text-pe-primar disabled:opacity-30">
             {verific ? '...' : 'OK'}
           </button>
         </div>
+        {cuAmprenta && (
+          <button type="button" onClick={() => void amprenta()} disabled={verific}
+            className="mt-3 min-h-14 w-full rounded-xl bg-fond/80 text-sm font-semibold transition-colors active:bg-ok active:text-pe-primar disabled:opacity-30">
+            Intra cu amprenta
+          </button>
+        )}
         {stare.sursa === 'simulator' && (
           <p className="mt-4 text-center text-[11px] text-estompat">Simulator: 123456 Ion · 000000 Maria (admin) · 111111 vizitator</p>
         )}
@@ -162,7 +185,7 @@ export function SonerieEcran() {
           {stare.viziune.model && <span className="font-mono text-[10px] text-estompat">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
         </div>
         {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}
-        <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[44vh] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
+        <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[calc(44vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
           {imagine ? (
             // fluxul MJPEG: chenarul si numele sunt desenate de serviciul de viziune
             // eslint-disable-next-line @next/next/no-img-element
@@ -240,6 +263,77 @@ const TEME: { id: Tema; nume: string; icon: string }[] = [
   { id: 'automata', nume: 'Automata', icon: 'M12 3a9 9 0 1 0 0 18V3zM12 3a9 9 0 0 1 0 18' },
 ];
 
+const subtitlu = 'mt-4 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat';
+
+const COMUTATOARE: { id: Exclude<keyof Acces, 'daltonism'>; grup: string; nume: string }[] = [
+  { id: 'contrast', grup: 'Contrast si culori', nume: 'Contrast ridicat' },
+  { id: 'inversat', grup: 'Contrast si culori', nume: 'Inversare culori' },
+  { id: 'gri', grup: 'Contrast si culori', nume: 'Tonuri de gri' },
+  { id: 'font', grup: 'Lizibilitate', nume: 'Font usor de citit' },
+  { id: 'fara-animatii', grup: 'Miscare', nume: 'Opreste animatiile' },
+];
+const DALTONISM: { id: Acces['daltonism']; nume: string }[] = [
+  { id: '', nume: 'Normal' }, { id: 'rg', nume: 'Rosu-verde' }, { id: 'ag', nume: 'Albastru-galben' },
+];
+
+/** Un singur buton, folosit in Setari si in Accesibilitate: totul inapoi la starea initiala. */
+function ButonReset({ dupa }: { dupa?: () => void }) {
+  const { reseteaza } = useTema();
+  return (
+    <button type="button" onClick={() => { reseteaza(); setVoce(true); dupa?.(); }} className={`${btnSecundar} mt-4 w-full`}>
+      Reseteaza setarile
+    </button>
+  );
+}
+
+export function Accesibilitate() {
+  const { deschide } = useCasa();
+  const { marime, setMarime, acces, setAcces } = useTema();
+  const comutatoare = (grup: string) => COMUTATOARE.filter((c) => c.grup === grup).map((c) => (
+    <div key={c.id} className="flex min-h-12 items-center justify-between gap-3">
+      <span className="text-sm font-medium">{c.nume}</span>
+      <Toggle label={c.nume} pornit={acces[c.id]} onClick={() => setAcces({ [c.id]: !acces[c.id] })} />
+    </div>
+  ));
+  const treapta = MARIMI.indexOf(marime);
+  const buton = 'grid h-16 w-16 shrink-0 place-items-center rounded-2xl border border-scris/15 text-2xl font-bold active:scale-95 disabled:opacity-40';
+  return (
+    <Ecran eticheta="Accesibilitate">
+      <Card className="ridica w-full max-w-sm p-5 sm:p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Accesibilitate</h2>
+          <BtnInchide onClick={() => deschide(null)} />
+        </div>
+
+        <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">Marime text si butoane</h3>
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <button type="button" aria-label="Micsoreaza" disabled={treapta <= 0} onClick={() => setMarime(MARIMI[treapta - 1])} className={buton}>A−</button>
+          <span role="status" className="text-2xl font-semibold tabular-nums">{Math.round(marime * 100)}%</span>
+          <button type="button" aria-label="Mareste" disabled={treapta >= MARIMI.length - 1} onClick={() => setMarime(MARIMI[treapta + 1])} className={buton}>A+</button>
+        </div>
+
+        <h3 className={subtitlu}>Contrast si culori</h3>
+        {comutatoare('Contrast si culori')}
+        <p className="mt-1 text-sm font-medium">Daltonism</p>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Daltonism">
+          {DALTONISM.map((d) => (
+            <button key={d.id} type="button" role="radio" aria-checked={acces.daltonism === d.id} onClick={() => setAcces({ daltonism: d.id })}
+              className={`min-h-12 rounded-2xl border px-1 text-xs font-semibold active:scale-95 ${acces.daltonism === d.id ? 'border-primar bg-primar text-pe-primar' : 'border-scris/15 bg-panou text-scris'}`}>
+              {d.nume}
+            </button>
+          ))}
+        </div>
+
+        <h3 className={subtitlu}>Lizibilitate</h3>
+        {comutatoare('Lizibilitate')}
+        <h3 className={subtitlu}>Miscare</h3>
+        {comutatoare('Miscare')}
+        <ButonReset />
+      </Card>
+    </Ecran>
+  );
+}
+
 export function Setari() {
   const { stare, scenariu, deschide } = useCasa();
   const { tema, setTema, luminozitate, setLuminozitate } = useTema();
@@ -294,6 +388,7 @@ export function Setari() {
             </div>
           </>
         )}
+        <ButonReset dupa={() => setV(true)} />
       </Card>
     </Ecran>
   );

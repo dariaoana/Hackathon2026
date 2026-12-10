@@ -22,9 +22,13 @@ def _obligatoriu(nume: str) -> str:
     if not valoare:
         raise EroareConfig(
             f"Lipsește {nume} din backend/.env. "
-            "Rulează: python scripts/genereaza_chei.py"
+            "Rulează: python scripts/genereaza_chei.py, apoi python scripts/creeaza_stick.py <stick>"
         )
     return valoare
+
+
+# Unde montează Raspberry Pi OS stick-urile USB
+STICK_IMPLICIT = "/media/*/*/casa-sigura.cheie,/run/media/*/*/casa-sigura.cheie,/mnt/*/casa-sigura.cheie"
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,9 @@ class Setari:
     host: str
     port: int
     db_path: Path
+    cheie_publica: str
+    secret_pi: str
+    stick_cauta: tuple[str, ...]
     fernet_key: str
     jwt_secret: str
     cheie_interna: str
@@ -52,8 +59,10 @@ class Setari:
     muta_camere: dict[str, str]
     interfata_dir: Path
     cors_origini: tuple[str, ...]
+    demo_fara_pin: bool
     telegram_bot_token: str
     telegram_chat_id: str
+    stick_fara_serie: bool = False
 
 
 def _cale(valoare: str) -> Path:
@@ -77,7 +86,17 @@ def incarca_setari() -> Setari:
         host=os.getenv("HOST", "127.0.0.1"),
         port=int(os.getenv("PORT", "8000")),
         db_path=db_path,
-        fernet_key=_obligatoriu("FERNET_KEY"),
+        # Cheia fizică (app/seif.py): cheia publică a casei (doar criptează) și secretul Pi-ului
+        # (cu el se deschide fișierul de pe stick). Cheia privată stă DOAR pe stick.
+        cheie_publica=_obligatoriu("CHEIE_PUBLICA"),
+        secret_pi=_obligatoriu("SECRET_PI"),
+        stick_cauta=tuple(
+            str(_cale(m.strip())) for m in os.getenv("STICK_CAUTA", STICK_IMPLICIT).split(",") if m.strip()
+        ),
+        # Doar pentru datele criptate înainte de stick: se migrează singure la pornire, apoi se poate șterge
+        fernet_key=os.getenv("FERNET_KEY", "").strip(),
+        # Doar pe laptop (teste): Administrație > „Scrie cheia pe stick” într-un folder fără serie USB
+        stick_fara_serie=os.getenv("STICK_FARA_SERIE", "0").strip() == "1",
         jwt_secret=_obligatoriu("JWT_SECRET"),
         # secret comun cu viziunea (antetul X-Cheie-Interna); gol = rutele /intern/* refuzate
         cheie_interna=(os.getenv("CHEIE_INTERNA") or os.getenv("INTERN_TOKEN") or "").strip(),
@@ -113,6 +132,8 @@ def incarca_setari() -> Setari:
         interfata_dir=_cale(os.getenv("INTERFATA_DIR", "../interfata/out")),
         # Pagini servite de alt server de pe Pi (ex. puntea de pe :3000) care cer API-ul. Gol = niciuna.
         cors_origini=tuple(o.strip() for o in os.getenv("CORS_ORIGINI", "").split(",") if o.strip()),
+        # DEMO: ecranul de pe Pi se deblochează fără PIN (admin). Oprit implicit; se stinge înainte de juriu.
+        demo_fara_pin=os.getenv("DEMO_FARA_PIN", "0").strip() == "1",
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", ""),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", ""),
     )

@@ -16,6 +16,8 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 | 7 | Pana de curent (2.16, 2.17) | ✅ |
 | - | Integrare cu firmware-ul real, viziunea și motorul (`docs/probleme_backend.txt` 1–7) | ✅ |
 | - | Cartela RFID (acces la ușă) și watchdog pentru Pi (Arduino + systemd, `deploy/`) | ✅ |
+| - | Cheia fizică: TOATE datele criptate (X25519 + AES-256-GCM), cheia pe stick USB; telefonul vede doar starea (`app/seif.py`, `app/stick.py`, `docs/securitate.md`) | ✅ |
+| - | Stick pierdut: parola de recuperare (Argon2id), cheie nouă pentru casă, scriere pe stick nou; pagina Administrație, doar pe ecran (`/admin/*`, `tests/test_recuperare.py`) | ✅ |
 | 8 | Pi: setup, ufw, Tailscale, systemd, backup (2.2, 2.14, 2.19–2.21) | parțial: `deploy/backend.service`, `deploy/watchdog.conf` |
 
 ## Comenzi
@@ -24,7 +26,7 @@ FastAPI + SQLite criptat + securitate. Legătura dintre toate părțile.
 .venv\Scripts\activate
 python -m pytest -q                           # testele merg fără .env
 python -m simulator.arduino_fals              # Arduino fals pe socket://localhost:7000
-python scripts/adauga_locatar.py --demo       # Ion (PIN 1111) + Maria admin (PIN 2222)
+python scripts/adauga_locatar.py --demo       # Ion (PIN 111111) + Maria admin (PIN 222222)
 uvicorn app.main:app --reload                 # backend pe :8000; documentație: /docs
 python -m algoritm.teste_securitate_api --url http://127.0.0.1:8000 --cheie-jwt <JWT_SECRET>   # din rădăcină
 ```
