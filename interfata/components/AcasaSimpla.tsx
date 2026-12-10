@@ -9,6 +9,7 @@ import { TITLU } from '@/lib/instructiuni';
 import { facutAzi, momentAzi } from '@/lib/remindere';
 import { culoareCamera } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA } from '@/lib/tipuri';
+import { useSlide } from '@/lib/slide';
 
 // Pragurile (algoritm/config.py): peste ele valoarea apare ca "ridicat"
 const PRAG = { gaz: 300, aer: 350 };
@@ -29,26 +30,30 @@ function ValoriDeBaza() {
   const cuT = vii.map((c) => stare.camere[c].t).filter((n): n is number => n !== undefined);
   const t = tCam ?? (cuT.length ? cuT.reduce((a, b) => a + b, 0) / cuT.length : undefined);
   const tOk = t === undefined || (t >= 18 && t <= 27);
+  // persoana trece in alta camera: valorile temperaturii aluneca spre noua camera
+  const slide = useSlide<string | null>(unde, [null, ...CAMERE]);
 
-  const carduri: { eticheta: string; valoare: string; unitate: string; ok: boolean; detaliu: string }[] = [
-    { eticheta: unde ? `TEMP. ${NUME_CAMERA[unde].toUpperCase()}` : 'TEMPERATURA', valoare: t === undefined ? '–' : t.toFixed(1), unitate: '°C', ok: tOk, detaliu: tOk ? 'Normal' : 'Atentie' },
+  const carduri: { cheie: string; eticheta: string; valoare: string; unitate: string; ok: boolean; detaliu: string }[] = [
+    { cheie: 'temp', eticheta: unde ? `TEMP. ${NUME_CAMERA[unde].toUpperCase()}` : 'TEMPERATURA', valoare: t === undefined ? '–' : t.toFixed(1), unitate: '°C', ok: tOk, detaliu: tOk ? 'Normal' : 'Atentie' },
   ];
   // doar trei valori, ca sa ramana simplu: temperatura, gazul si CO₂ (senzorul de calitate a aerului).
   // CO-ul nu se afiseaza aici, dar alarma lui apare oricum mare, in cartonasul de stare de sus.
   for (const [k, nume, unit] of [['gaz', 'GAZ', ''], ['aer', 'CO2', '']] as const) {
     const v = max(k);
     if (v === undefined) continue;
-    carduri.push({ eticheta: nume, valoare: String(Math.round(v)), unitate: unit, ok: v < PRAG[k], detaliu: v < PRAG[k] ? 'Normal' : 'Ridicat' });
+    carduri.push({ cheie: k, eticheta: nume, valoare: String(Math.round(v)), unitate: unit, ok: v < PRAG[k], detaliu: v < PRAG[k] ? 'Normal' : 'Ridicat' });
   }
   return (
     <section aria-label="Valorile din casa" className="grid grid-cols-3 gap-3">
       {carduri.map((c) => (
-        <div key={c.eticheta} className={`colt-pixel border-2 bg-panou p-4 [@media(max-height:540px)]:p-2.5 ${c.ok ? 'border-scris/10' : 'border-accent'}`}>
+        <div key={c.cheie} className={`colt-pixel border-2 bg-panou p-4 [@media(max-height:540px)]:p-2.5 ${c.ok ? 'border-scris/10' : 'border-accent'}`}>
+          <div className="overflow-hidden"><div key={c.cheie === 'temp' ? unde ?? 'casa' : c.cheie} className={c.cheie === 'temp' ? slide : ''}>
           <span className="pixel block truncate text-[12px] text-estompat">{c.eticheta}</span>
           <p className="titlu mt-1 text-4xl font-bold leading-none [@media(max-height:540px)]:text-3xl">{c.valoare}<span className="ml-1 text-lg text-estompat">{c.unitate}</span></p>
           <p className={`mt-2 flex items-center gap-1.5 text-base font-semibold [@media(max-height:540px)]:mt-1 ${c.ok ? 'text-ok' : 'text-accent'}`}>
             <i className={`h-2.5 w-2.5 ${c.ok ? 'bg-ok' : 'animate-pulse bg-accent'}`} />{c.detaliu}
           </p>
+          </div></div>
         </div>
       ))}
     </section>
