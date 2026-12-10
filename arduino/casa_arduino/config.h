@@ -30,7 +30,7 @@
 #define SIMULARE_ALIMENTARE 1
 const uint8_t       SIM_BATERIE_START = 70;         // procentul la începutul penei
 const uint8_t       SIM_BATERIE_MIN   = 45;         // aici se oprește din scăzut
-const unsigned long SIM_PAS_MS        = 6000UL;     // -1% la 6 s: 70 -> 55 în 90 s
+const unsigned long SIM_PAS_MS        = 2000UL;     // -1% la 2 s: 70 -> 55 în 30 s
 const unsigned long SIM_REVENIRE_MS   = 300000UL;   // curentul revine singur după 5 minute
 // true DOAR dacă borna NO a releului de pe D3 e LIBERĂ (fără acumulator) și Arduino are
 // alimentarea lui: atunci Arduino taie Pi-ul cu releul și îl repornește la revenire.

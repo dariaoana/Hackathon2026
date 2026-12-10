@@ -15,7 +15,8 @@ Rute (toate cele de mai jos, DOAR de pe Pi insusi = ecranul casei; din retea: 40
   POST /intern/viziune          viziunea trimite evenimentele aici (antet X-Cheie-Interna);
                                 le dam mai departe interfetei si backend-ului
 
-  POST /__lumina                {"mod": "redus" | "normal"}: lumina display-ului (pana de curent)
+  POST /__lumina                {"mod": "redus" | "stins" | "normal"}: lumina display-ului (pana de curent;
+                                "stins" = display oprit sub pragul de baterie, ramane doar placa)
 
 Interfata de urgenta a placii (ESP8266, arduino/casa_esp), pentru ecran SI pentru telefon:
   GET/POST /urgenta/...         dat mai departe la ESP (ESP_URL): /urgenta/standby = ora + bateria,
@@ -124,15 +125,16 @@ _lacat_lumina = threading.Lock()
 
 
 def _aplica_lumina() -> bool:
-    redus = _lumina["ceruta"] == "redus" and not _lumina["alarma"]
+    # o alarma aprinde ecranul la normal, si cand e redus sau stins
+    mod = "normal" if _lumina["alarma"] else _lumina["ceruta"]
     for d in sorted(Path("/sys/class/backlight").glob("*")):
         try:
             maxim = int((d / "max_brightness").read_text())
             actual = int((d / "brightness").read_text())
-            if redus:
+            if mod in ("redus", "stins"):
                 if _lumina["originala"] is None:
                     _lumina["originala"] = actual
-                tinta = max(1, round(maxim * LUMINA_REDUSA))
+                tinta = 0 if mod == "stins" else max(1, round(maxim * LUMINA_REDUSA))
             else:
                 tinta = _lumina["originala"] if _lumina["originala"] is not None else maxim
             if tinta != actual:
@@ -438,8 +440,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self._json(403, {"detail": "Doar de pe ecranul casei"})
                 return
             mod = self._corp().get("mod")
-            if mod not in ("redus", "normal"):
-                self._json(400, {"detail": "mod: redus sau normal"})
+            if mod not in ("redus", "stins", "normal"):
+                self._json(400, {"detail": "mod: redus, stins sau normal"})
                 return
             self._json(200, {"ok": seteaza_lumina(ceruta=mod)})
             return
