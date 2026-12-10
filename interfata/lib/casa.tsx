@@ -8,6 +8,7 @@ import { Simulator, type Scenariu } from './simulator';
 import { adaugaIntrare, verificaLant } from './jurnal';
 import { deSunat, zi } from './remindere';
 import { conecteazaCuAmprenta } from './amprenta';
+import { CATALOG, type Parte } from './chat';
 import { CAMERE, type CameraId, type Fereastra, type IntrareJurnal, type Locatar, type Reminder, type Sesiune, type StareCasa } from './tipuri';
 
 // Sursa datelor (NEXT_PUBLIC_WS_URL, fixata la build):
@@ -102,6 +103,8 @@ interface Context {
   verificaJurnal: () => Promise<number | null | undefined>;
   /** Dupa ce datele s-au deblocat (Administratie > parola de recuperare): ia din nou persoanele etc. */
   reincarcaDate: () => void;
+  /** Chat: un raspuns rapid (id) sau text propriu. null = trimis; altfel mesajul de eroare. */
+  trimiteMesaj: (corp: { id?: string; text?: string }, parte: Parte) => Promise<string | null>;
 }
 
 const Ctx = createContext<Context | null>(null);
@@ -417,6 +420,28 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     else void cerere('POST', `alerte/${id}/confirma`, {}, sesRef.current?.token);
   }, [scrieJurnal]);
 
+  const trimiteMesaj = useCallback(async (corp: { id?: string; text?: string }, parte: Parte): Promise<string | null> => {
+    if (sim.current) {
+      const text = corp.text ?? CATALOG[parte].find((r) => r.id === corp.id)?.text ?? '';
+      primeste({ tip: 'mesaj_chat', nr: Date.now(), de: parte, id: corp.id ?? 'liber', text, nume: sesRef.current?.nume ?? null, timp: Date.now() / 1000 });
+      if (corp.id === 'ajutor' || corp.id === 'doare') sim.current.ajutor();
+      return null;
+    }
+    try {
+      const tok = sesRef.current?.token;
+      const r = await fetch(`${adresaApi()}/mesaje`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...(tok ? { Authorization: `Bearer ${tok}` } : {}) },
+        body: JSON.stringify(corp),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return String(d?.detail ?? `Eroare ${r.status}`);
+      if (d?.mesaj) primeste(d.mesaj);   // si daca WebSocket-ul e cazut, mesajul apare
+      return null;
+    } catch {
+      return 'Sistemul nu raspunde.';
+    }
+  }, [primeste]);
+
   const ajutor = useCallback(() => {
     if (sim.current) { sim.current.ajutor(); scrieJurnal('SOS / cerere de ajutor'); }
     else void cerere('POST', 'ajutor', {}, sesRef.current?.token); // merge fara PIN
@@ -546,7 +571,8 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     },
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
-  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste]);
+    trimiteMesaj,
+  }), [stare, panaDemo, acum, sesiune, modSimplu, simplu, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
 
   return <Ctx.Provider value={valoare}>{children}</Ctx.Provider>;
 }

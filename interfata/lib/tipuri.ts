@@ -1,3 +1,4 @@
+import type { MesajChat } from './chat';
 // Tipurile comune. Formatul mesajelor e cel din:
 //   docs/protocol_arduino_pi.md  (citirile Arduino, mesajul "sistem")
 //   algoritm/README.md           (alerte, stare_camera, escaladare)
@@ -91,6 +92,7 @@ export interface StareCasa {
   raportCurent: string | null;
   cartela: Cartela | null;
   radio: RadioComun | null;   // postul ales pe orice ecran (mesajul {"tip":"radio"})
+  chat: MesajChat[];          // chat-ul cu persoana de acasa (ultimele 60, doar in memorie)
 }
 
 export interface RadioComun { post: string; ruleaza: boolean; de: string }

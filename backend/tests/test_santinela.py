@@ -112,3 +112,45 @@ def test_pagina_paza_doar_admin_pe_ecran_si_vede_atacul():
         assert r["nivel"] == "atac" and r["rezumat"]["pe_scop"]["distrugere"] >= 1
         assert c.post("/api/admin/paza/sterge", headers=maria).status_code == 200
         assert c.get("/api/admin/paza", headers=maria).json()["evenimente"] == []
+
+
+def test_captura_cu_culori_si_motiv():
+    s = Santinela(sistem=False)
+    s.cerere("100.64.0.7", "GET", "/stare", "", 200, lungime=512)
+    s.cerere("100.64.0.7", "GET", "/persoane", "", 403)
+    s.cerere("203.0.113.5", "GET", "/.env", "", 404)
+    s.cerere("127.0.0.1", "GET", "/admin/paza/trafic", "dupa=3", 200, ecran=True)   # pagina care privește: nu intră
+    s.ws_refuzat("203.0.113.5")
+    p = s.captura()["pachete"]
+    assert [x["culoare"] for x in p] == ["ok", "suspect", "suspect", "suspect"]
+    assert p[0]["lungime"] == 512 and p[0]["protocol"] == "HTTP" and p[0]["clasa"] == "tailscale"
+    assert p[1]["motiv"] == ["furt_date"] and "scanare_cai" in p[2]["motiv"] and p[3]["protocol"] == "WS"
+    assert [x["nr"] for x in s.captura(dupa=2)["pachete"]] == [3, 4]
+
+
+def test_captura_tcp_ssh_si_interfete(tmp_path):
+    (tmp_path / "tcp").write_text("  sl local rem st\n"
+                                  "   0: 00000000:0016 00000000:0000 0A 0 0 0\n"
+                                  "   1: 0501A8C0:0016 2801A8C0:C350 01 0 0 0\n")
+    (tmp_path / "dev").write_text("Inter-|\n face |\n    lo: 1 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0\n"
+                                  "  wlan0: 1000 10 0 0 0 0 0 0 2000 20 0 0 0 0 0 0\n")
+    s = Santinela(sistem=False, proc_net=tmp_path)
+    s.verifica_tcp()
+    s.verifica_tcp()                                     # aceeași conexiune: un singur pachet
+    s.analizeaza_ssh("Accepted publickey for fourtrace from 100.64.0.7 port 1 ssh2\n")
+    p = s.captura()
+    assert [(x["protocol"], x["sursa"], x["culoare"]) for x in p["pachete"]] == [
+        ("SSH", "192.168.1.40", "normal"), ("SSH", "100.64.0.7", "ok")]
+    assert p["interfete"] == [{"nume": "wlan0", "rx": 1000, "tx": 2000, "rx_pachete": 10, "tx_pachete": 20,
+                               "rx_s": None, "tx_s": None}]
+
+
+def test_ruta_capturii_doar_admin_pe_ecran():
+    m = Mediu(deblocat=True)
+    with m.client(LOCAL) as c:
+        maria = m.antet(c, "222222")
+        assert c.get("/api/admin/paza/trafic", headers={**maria, **PROXY}).status_code == 403
+        c.get("/wp-login.php", headers=PROXY)
+        r = c.get("/api/admin/paza/trafic", headers=maria).json()
+        assert any(x["info"].startswith("GET /wp-login.php") and x["culoare"] == "suspect" for x in r["pachete"])
+        assert r["ultimul"] >= len(r["pachete"])
