@@ -17,12 +17,9 @@ export const btnPericol =
 export const camp =
   'min-h-12 w-full select-text rounded-2xl border border-scris/10 bg-panou px-4 text-sm text-scris shadow-[inset_0_2px_4px_rgb(var(--c-umbra)/.06)] placeholder:text-estompat/80 outline-none transition-colors focus:border-primar';
 
-/** Culorile cardurilor care lumineaza (tema Lumen), din paleta casei. */
-export type Glow = 'primar' | 'secundar' | 'accent' | 'atentie' | 'ardezie';
-
-export function Card({ children, className = '', style, glow }: { children: ReactNode; className?: string; style?: CSSProperties; glow?: Glow }) {
+export function Card({ children, className = '', style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
-    <div style={style} className={`rounded-[1.75rem] border border-scris/[.07] bg-panou/65 shadow-[var(--umbra-card)] ${glow ? `card-glow glow-${glow}` : ''} ${className}`}>
+    <div style={style} className={`rounded-[1.75rem] border border-scris/[.07] bg-panou/65 shadow-[var(--umbra-card)] ${className}`}>
       {children}
     </div>
   );
@@ -82,36 +79,17 @@ export function Numar({ valoare, zecimale = 0 }: { valoare: number; zecimale?: n
   return <>{afisat.toFixed(zecimale)}</>;
 }
 
-/** Cadran cu liniute (tick dial, ca in Lumen): `parte` din 0..1 e aprinsa, restul stinse. */
-export function Ticuri({ parte, n = 26, className = '' }: { parte: number; n?: number; className?: string }) {
-  const p = Math.max(0, Math.min(1, parte));
-  return (
-    <svg viewBox="0 0 100 60" className={className} aria-hidden>
-      {Array.from({ length: n }, (_, i) => {
-        const u = Math.PI * (1 - i / (n - 1));          // semicerc, de la stanga la dreapta
-        const x1 = 50 + Math.cos(u) * 40, y1 = 54 - Math.sin(u) * 40;
-        const x2 = 50 + Math.cos(u) * 48, y2 = 54 - Math.sin(u) * 48;
-        const aprins = i / (n - 1) <= p;
-        return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeWidth={aprins ? 3.2 : 2.4} strokeLinecap="round" opacity={aprins ? 1 : 0.28} />;
-      })}
-    </svg>
-  );
-}
-
-export function StatCard({ label, valoare, zecimale, unitate, detaliu, ton = 'neutru', index = 0, glow, ticuri }: {
+export function StatCard({ label, valoare, zecimale, unitate, detaliu, ton = 'neutru', index = 0 }: {
   label: string; valoare: ReactNode; zecimale?: number; unitate?: string; detaliu?: ReactNode; ton?: Ton; index?: number;
-  /** tema Lumen: cardul lumineaza in culoarea asta */ glow?: Glow;
-  /** cadranul cu liniute din colt (0..1), ex. temperatura sau umiditatea */ ticuri?: number;
 }) {
   return (
-    <Card glow={glow} className="ridica relative flex min-w-0 flex-col overflow-hidden p-4 sm:p-5 [@media(max-height:540px)]:p-3" style={{ animationDelay: `${index * 70}ms` }}>
-      {ticuri !== undefined && <Ticuri parte={ticuri} className="pointer-events-none absolute -right-1 top-7 h-12 w-20 opacity-90 [@media(max-height:540px)]:top-6 [@media(max-height:540px)]:h-10" />}
+    <Card className="ridica flex min-w-0 flex-col p-4 sm:p-5 [@media(max-height:540px)]:p-3" style={{ animationDelay: `${index * 70}ms` }}>
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-estompat">{label}</span>
-        <span className={`h-2 w-2 shrink-0 rounded-full ${glow ? 'bg-white shadow-[0_0_8px_white]' : PUNCT[ton]}`} />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${PUNCT[ton]}`} />
       </div>
       <div className="mt-3 flex items-baseline gap-1 [@media(max-height:540px)]:mt-2">
-        <span className={`text-[clamp(1.7rem,1.3rem+1.4vw,2.4rem)] leading-none tabular-nums [@media(max-height:540px)]:text-[1.65rem] ${typeof valoare === 'number' ? 'cifre' : 'font-semibold tracking-[-0.03em]'}`}>
+        <span className="text-[clamp(1.7rem,1.3rem+1.4vw,2.4rem)] font-medium leading-none tracking-[-0.04em] tabular-nums [@media(max-height:540px)]:text-[1.65rem]">
           {typeof valoare === 'number' ? <Numar valoare={valoare} zecimale={zecimale} /> : valoare}
         </span>
         {unitate && <span className="text-sm text-estompat">{unitate}</span>}
