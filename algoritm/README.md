@@ -10,6 +10,10 @@ algoritm/
   profiluri.py         3.1-3.4  profilul de bază + categorii, „cel mai strict câștigă”
   motor.py             3.5-3.10 reguli, scor de risc, escaladare, fail-safe, anti-alarmă falsă
   rutina.py            3.14     învățarea rutinei (opțional, 24 de numere pe cameră)
+  praguri_adaptive.py  3.14     praguri de inactivitate învățate pentru fiecare persoană
+                                (baie, pauze de zi); motor.praguri_invatate(),
+                                exporta_adaptiv()/importa_adaptiv() pentru salvare în baza de date
+  demo_adaptiv.py      demo     3 persoane, aceeași cameră: python -m algoritm.demo_adaptiv [--live|--invata]
   ruleaza_scenariu.py  3.12     rulează și verifică scenariile JSON / redare live
   scenarii/*.json      un scenariu pe fiecare categorie + demo-ul complet
   teste/               teste unitare (python -m unittest)
