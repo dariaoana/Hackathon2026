@@ -1,14 +1,22 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
 import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Card, Pill, Titlu, btnSecundar } from '@/components/ui';
 
 export default function Jurnal() {
-  const { sesiune, jurnal, verificaJurnal } = useCasa();
+  const { sesiune, jurnal, verificaJurnal, incarcaJurnal } = useCasa();
   const [rezultat, setRezultat] = useState<string | null>(null);
+
+  // tot ce se intampla e salvat pe Pi; pagina deschisa se actualizeaza singura
+  useEffect(() => {
+    if (!sesiune) return;
+    incarcaJurnal();
+    const t = setInterval(incarcaJurnal, 10_000);
+    return () => clearInterval(t);
+  }, [sesiune, incarcaJurnal]);
 
   if (!sesiune) return <Blocat text="Jurnalul de acces cere PIN-ul unui locatar sau al administratorului." />;
   if (!vedePersoaneSiJurnal(sesiune)) return <Blocat text="Jurnalul de acces nu e disponibil pentru acest cont." />;
@@ -36,7 +44,7 @@ export default function Jurnal() {
               {[...jurnal].reverse().map((e) => (
                 <tr key={e.id}>
                   <td className="p-2 font-mono text-xs text-estompat">{e.id}</td>
-                  <td className="p-2 font-mono text-xs">{new Date(e.timp).toLocaleTimeString('ro-RO')}</td>
+                  <td className="p-2 font-mono text-xs">{new Date(e.timp).toLocaleString('ro-RO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td>
                   <td className="p-2">{e.cine}</td>
                   <td className="p-2">{e.ce}</td>
                   <td className="p-2"><Pill ton={e.rezultat === 'permis' ? 'ok' : 'alerta'}>{e.rezultat}</Pill></td>
@@ -47,7 +55,7 @@ export default function Jurnal() {
           </table>
         )}
       </Card>
-      <p className="text-[11px] text-estompat/80">Fiecare intrare contine hash-ul (SHA-256) celei anterioare: o intrare modificata sau stearsa rupe lantul.</p>
+      <p className="text-[11px] text-estompat/80">Totul ramane salvat pe Raspberry Pi (criptat), si dupa ce iesiti din cont: aici apar ultimele {jurnal.length} intrari. Fiecare intrare contine hash-ul (SHA-256) celei anterioare: o intrare modificata sau stearsa rupe lantul.</p>
     </div>
   );
 }
