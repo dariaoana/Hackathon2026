@@ -1469,3 +1469,11 @@ def test_doar_adminul_muta_camera(m, c):
     assert c.post("/camera/locatie", headers=ion, json={"camera": "baie"}).status_code == 403
     assert c.post("/camera/locatie", json={"camera": "baie"}).status_code in (401, 403)
     assert m.db.camera_locatie() == "hol"
+
+
+def test_adminul_muta_camera_si_de_pe_telefon(m, c):
+    with m.client(TELEFON) as t:
+        assert t.post("/api/camera/locatie", headers=m.antet(t, "111111"), json={"camera": "baie"}).status_code == 403
+        r = t.post("/api/camera/locatie", headers=m.antet(t, "222222"), json={"camera": "baie"})
+        assert r.status_code == 200 and r.json() == {"camera": "baie"}
+    assert m.db.camera_locatie() == "baie"

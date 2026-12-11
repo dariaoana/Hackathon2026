@@ -632,9 +632,10 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         """Unde e camera video (nimic personal): {"camera": "hol"}. La intrare = usa si sonerie; in alta camera = urmarire."""
         return {"camera": db.camera_locatie()}
 
-    @app.post("/camera/locatie", dependencies=[Depends(mod_ecran_sau_distanta)])
+    @app.post("/camera/locatie")
     async def camera_locatie_seteaza(cerere: CerereCamera, request: Request, u: Utilizator = admin):
-        """Apartinatorul (admin) muta camera in alta incapere. Doar de pe ecranul casei sau cu cheia de acces de pe telefon."""
+        """Apartinatorul (admin, cu PIN) muta camera in alta incapere: de pe ecranul casei sau de pe telefon
+        (casa are o singura camera, mutata des; nu da acces la date). Fiecare mutare ramane in jurnal."""
         try:
             camera = await nucleu.muta_camera(cerere.camera)
         except ValueError:
