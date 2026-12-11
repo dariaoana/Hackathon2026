@@ -660,6 +660,15 @@ def test_tracking_de_la_viziune(m, c):
     assert m.nucleu.motor.pozitii()[m.ion] == "baie"
 
 
+def test_fara_urmarire_dupa_miscare_persoana_se_muta_doar_cand_e_recunoscuta(m, c):
+    from dataclasses import replace
+    m.nucleu.setari = replace(m.nucleu.setari, urmarire_din_miscare=False)
+    viziune(c, {"tip": "persoana", "id": m.ion, "nume": "Ion", "camera": "baie"})       # PIR-ul din baie
+    assert m.nucleu.motor.pozitii().get(m.ion) != "baie"
+    viziune(c, {"tip": "identificare", "id": m.ion, "nume": "Ion", "incredere": 0.7, "viu": True, "camera": "living"})
+    assert asteapta(lambda: m.nucleu.motor.pozitii().get(m.ion) == "living")
+
+
 # ---------------------------------------------------------------- cartela RFID
 
 def rfid(uid):
