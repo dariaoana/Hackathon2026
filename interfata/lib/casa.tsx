@@ -104,6 +104,8 @@ interface Context {
   comanda: (cmd: string) => Promise<boolean>;
   confirma: (id: number) => void;
   ajutor: () => void;
+  /** Admin: muta camera video intr-o alta incapere (hol = usa; altfel urmarire si gest de ajutor). */
+  mutaCamera: (camera: CameraId) => void;
   scenariu: (s: Scenariu) => void;
   planB: () => void;
   inchideSonerie: () => void;
@@ -150,7 +152,7 @@ export function useCasa() {
   return c;
 }
 
-async function cerere(metoda: 'GET' | 'POST', cale: string, corp?: unknown, token?: string) {
+export async function cerere(metoda: 'GET' | 'POST', cale: string, corp?: unknown, token?: string) {
   try {
     const r = await fetch(`${adresaApi()}/${cale}`, {
       method: metoda,
@@ -570,6 +572,12 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     else void cerere('POST', 'ajutor', {}, sesRef.current?.token); // merge fara PIN
   }, [scrieJurnal]);
 
+  const mutaCamera = useCallback((camera: CameraId) => {
+    if (sim.current || !live) primeste({ tip: 'camera_locatie', camera });          // simulator: doar pe ecran
+    else void cerere('POST', 'camera/locatie', { camera }, sesRef.current?.token)
+      .then((r) => r && typeof r.camera === 'string' && primeste({ tip: 'camera_locatie', camera: r.camera }));
+  }, [live, primeste]);
+
   // ------------------------------------------------ remindere
   const salveaza = useCallback((lista: Reminder[]) => {
     if (!sim.current) void cerere('POST', 'remindere', lista, sesRef.current?.token);
@@ -599,7 +607,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
   }, [sunaAcum]);
 
   const valoare = useMemo<Context>(() => ({
-    stare, panaTest: panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor,
+    stare, panaTest: panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, mutaCamera,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
     verificaJurnal: async () => {
       if (sim.current) return verificaLant(lantRef.current);
@@ -746,7 +754,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
     trimiteMesaj,
-  }), [stare, panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
+  }), [stare, panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, mutaCamera, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
 
   return (
     <AcumCtx.Provider value={acum}>

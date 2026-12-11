@@ -1,9 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { useCasa, useAcum } from '@/lib/casa';
+import { useCasa, useAcum, peEcranulCasei } from '@/lib/casa';
 import { culoareCamera, luminaPornita } from '@/lib/stare';
-import { CAMERE, type CameraId } from '@/lib/tipuri';
+import { CAMERE, NUME_CAMERA, type CameraId } from '@/lib/tipuri';
 import FloorPlan from '@/components/FloorPlan';
 import PanouCamera from '@/components/PanouCamera';
 import PanouLateral from '@/components/PanouLateral';
@@ -18,7 +18,7 @@ export default function Acasa() {
 }
 
 function AcasaCompleta() {
-  const { stare, sesiune, deschideCameraUsa } = useCasa();
+  const { stare, sesiune, deschideCameraUsa, mutaCamera } = useCasa();
   const acum = useAcum();
   const [selectata, setSelectata] = useState<CameraId | null>(null);
 
@@ -61,9 +61,17 @@ function AcasaCompleta() {
               arataValori={valori}
               lumini={Object.fromEntries(CAMERE.map((c) => [c, luminaPornita(stare.sistem, c)]))}
               onCameraUsa={deschideCameraUsa}
+              cameraLocatie={stare.cameraLocatie}
+              onMutaCamera={sesiune?.rol === 'admin' && peEcranulCasei() ? mutaCamera : undefined}
               usaDeschisa={stare.camere.hol.usa === true}
             />
           </div>
+          <p className="px-2 pb-1 pt-1 text-[11px] text-estompat [@media(max-height:540px)]:hidden">
+            {stare.cameraLocatie === 'hol'
+              ? 'Camera e la intrare: recunoaste fetele la usa si suna soneria.'
+              : `Camera e in ${NUME_CAMERA[stare.cameraLocatie].toLowerCase()}: urmareste persoanele si vede mana ridicata (cerere de ajutor). Usa nu se deschide de aici.`}
+            {sesiune?.rol === 'admin' && peEcranulCasei() && ' Trage patratul camerei in alta incapere (sau apasa M).'}
+          </p>
         </Card>
 
         <div className="flex min-w-0 flex-col gap-3 [@media(max-height:540px)]:gap-2.5">

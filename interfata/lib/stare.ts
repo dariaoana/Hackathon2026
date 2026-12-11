@@ -36,6 +36,7 @@ export function stareInitiala(): StareCasa {
     sistem: { curent: true, baterie: -1, mod: 'normal', relee: '-----', lumini: '-----', alarma: '' },
     conectat: false,
     sursa: 'simulator',
+    cameraLocatie: 'hol',
     sonerie: null,
     radio: null,
     chat: [],
@@ -131,6 +132,8 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
   if (m.tip === undefined || m.tip === 'citire') return citire(s, m, acum);
 
   switch (m.tip) {
+    case 'camera_locatie':   // camera video a fost mutata (hol = la usa, altfel in incapere)
+      return esteCamera(m.camera) ? { ...s, cameraLocatie: m.camera } : s;
     case 'mesaj_chat': {
       const c = mesajChat(m);
       if (!c || s.chat.some((x) => x.nr === c.nr)) return s;

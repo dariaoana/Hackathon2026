@@ -39,6 +39,7 @@ Toate cererile au antetul `X-Cheie-Interna`.
 | `POST /intern/alerta` | `{"camera":"baie","motiv":"inactivitate"}` | la orice alerta de nivel urgenta: se salveaza criptat ultimele 10 s (pas 4.14) |
 | `GET /intern/clipuri` | – | lista clipurilor (se sterg singure dupa 24 h) |
 | `GET /intern/fete` | – | doar ID-urile persoanelor cu fata inrolata: `{"ids":[3],"model":"arcface"}` |
+| `POST /intern/locatie` | `{"camera":"baie"}` | unde e camera in casa (hol = la intrare: usa si sonerie; alta camera: doar urmarire, gest de ajutor, cadere; usa nu se deschide si soneria nu mai are imagine). Backend-ul o trimite la pornire si la fiecare mutare; `camera_stare` si `GET /stare` contin `camera`/`locatie`. `LOCATIE_CAMERA` din `.env` e doar locul de la pornire |
 | `POST /intern/mod` | `{"mod":"intrare"}` sau `{"mod":"supraveghere"}` | comutatorul de rol al camerei (pas 4.11) |
 
 `embedding` = 128 de valori `float32`, codificate base64 (512 bytes).
