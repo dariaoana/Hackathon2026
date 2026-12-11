@@ -76,6 +76,10 @@ class Setari:
     # Blocarea automata a adreselor care ataca (santinela). Firewall: si cu ufw (necesita sudoers, vezi docs/securitate.md).
     blocare_automata: bool = True
     blocare_firewall: bool = False
+    # Urmarirea viziunii dupa miscare (PIR / camera): ultima persoana recunoscuta e mutata acolo unde se misca
+    # ceva, 30 min. Cu o singura camera si mai multi oameni muta persoana gresita („se teleporteaza”).
+    # 0 = persoanele se muta doar cand camera le recunoaste fata.
+    urmarire_din_miscare: bool = True
 
 
 def _cale(valoare: str) -> Path:
@@ -156,6 +160,7 @@ def incarca_setari() -> Setari:
         spotify_redirect_uri=os.getenv("SPOTIFY_REDIRECT_URI", "").strip(),
         vosk_model=str(_cale(os.getenv("VOSK_MODEL", "").strip())) if os.getenv("VOSK_MODEL", "").strip() else "",
         blocare_automata=os.getenv("BLOCARE_AUTOMATA", "1").strip() == "1",
+        urmarire_din_miscare=os.getenv("URMARIRE_DIN_MISCARE", "1").strip() == "1",
         blocare_firewall=os.getenv("BLOCARE_FIREWALL", "0").strip() == "1",
         vapid_privat=os.getenv("VAPID_PRIVAT", "").strip(),
         # Apple cere un contact (mailto: sau https:) in semnatura; nu apare nicaieri pe telefon

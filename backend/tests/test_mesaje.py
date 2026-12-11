@@ -118,3 +118,8 @@ def test_demo_profile_trimite_alertele_celor_3_persoane_fara_sa_atinga_casa():
     assert all(a["id"] >= 9000 for a in alerte)
     assert len(m.cititor.comenzi) == arduino               # fara buzzer / relee reale
     assert m.db.max_id_alerta() < 9000                      # nimic scris in baza de date
+    # cele 3 persoane apar pe plan (in living, la inceput) si dispar la final
+    persoane = [x for x in primite if x["tip"] == "persoana"]
+    assert {(x["id"], x["camera"]) for x in persoane[:3]} == {(9001, "living"), (9002, "living"), (9003, "living")}
+    assert all(x["nume"].endswith("(demo)") for x in persoane)
+    assert {x["id"] for x in persoane[-3:]} == {9001, 9002, 9003} and all(x["camera"] is None for x in persoane[-3:])

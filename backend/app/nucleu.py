@@ -342,6 +342,20 @@ class Nucleu:
                 p["ajutor"]["locatar_id"] += DEMO_PROFILE_ID
         bucla = asyncio.get_running_loop()
         self._demo_profile_activ = True
+        # motorul demo-ului nu trimite mesajele „persoana” (le face nucleul, doar pentru locatarii reali):
+        # le trimitem noi, la momentul fiecarui pas, ca cele 3 persoane sa apara si sa se miste pe plan
+        nume = {l["id"]: f'{l["nume"]} (demo)' for l in scenariu["locatari"]}
+        mutari = sorted((float(p.get("t", 0)), p["persoana"]["id"], p["persoana"].get("camera"))
+                        for p in scenariu["pasi"] if "persoana" in p)
+
+        async def muta_persoanele() -> None:
+            start = time.monotonic()
+            for t, pid, camera in mutari:
+                await asyncio.sleep(max(0.0, start + t / viteza - time.monotonic()))
+                await self.difuzeaza({"tip": "persoana", "id": pid, "nume": nume.get(pid, f"Persoana {pid}"),
+                                      "camera": camera, "asistenta": False})
+
+        miscari = asyncio.create_task(muta_persoanele())
 
         def trimite(m: dict) -> None:
             if m.get("tip") in ("comanda", "escaladare"):
@@ -354,6 +368,9 @@ class Nucleu:
         try:
             await asyncio.to_thread(rs.ruleaza, scenariu, live=True, viteza=viteza, callback=trimite)
         finally:
+            miscari.cancel()
+            for pid in nume:   # la final persoanele demo dispar de pe plan
+                await self.difuzeaza({"tip": "persoana", "id": pid, "nume": nume[pid], "camera": None})
             self._demo_profile_activ = False
         return True
 
@@ -766,7 +783,8 @@ class Nucleu:
                                   "usa ramane inchisa" if ev.get("la_sonerie") else "notat")
             await self.difuzeaza(ev)
         elif tip == "persoana":
-            if ev.get("id") is not None:
+            # pozitia dupa fata vine si cu „identificare”; „persoana” e urmarirea dupa miscare (optionala)
+            if ev.get("id") is not None and self.setari.urmarire_din_miscare:
                 await self.distribuie(self.motor.actualizeaza_persoana(int(ev["id"]), ev.get("camera")))
         elif tip == "cerere_comanda":
             cmd = str(ev.get("cmd", "")).upper()
