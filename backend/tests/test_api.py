@@ -273,6 +273,21 @@ def test_sub_18_ani_fara_alerte_persoane_si_jurnal(m, c):
     assert c.get("/jurnal", headers=ion_h).status_code == 200
 
 
+def test_jurnalul_se_vede_si_de_pe_telefon(m, c):
+    m.db.adauga_locatar("Andrei", "locatar", pin="555555", varsta=12)
+    with m.client(TELEFON) as t:
+        assert t.get("/api/jurnal").status_code == 401
+        assert t.get("/api/jurnal", headers=m.antet(t, "333333")).status_code == 403   # vizitator
+        assert t.get("/api/jurnal", headers=m.antet(t, "555555")).status_code == 403   # sub 18 ani
+        admin = m.antet(t, "222222")
+        for _ in range(2):
+            r = t.get("/api/jurnal", headers=admin)
+            assert r.status_code == 200 and isinstance(r.json(), list)
+        assert t.get("/api/jurnal-acces?limita=1", headers=admin).json()["lant_valid"] is True
+    vazut = [i for i in m.db.jurnal(50) if i["actiune"] == "JURNAL vazut (telefon)"]
+    assert len(vazut) == 1                                   # o singura data in 10 minute, nu la fiecare citire
+
+
 def test_camera_pe_telefon_cu_bilet_de_unica_folosinta(m, c):
     m.db.adauga_locatar("Andrei", "locatar", pin="555555", varsta=12)
     with m.client(TELEFON) as t:
@@ -985,8 +1000,8 @@ def test_telefonul_nu_vede_datele_personale(m):
         ion, maria = m.antet(c, "111111"), m.antet(c, "222222")
         lista = c.get("/api/locatari", headers=maria).json()
         assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista)   # fara afectiuni, varsta
-        for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/jurnal", maria),
-                            ("/api/jurnal-acces", maria), ("/api/camere/bucatarie/istoric", ion),
+        # (jurnalul se vede si de pe telefon: test_jurnalul_se_vede_si_de_pe_telefon)
+        for cale, antet in ((f"/api/locatari/{m.ion}", ion), ("/api/camere/bucatarie/istoric", ion),
                             (f"/api/avatar/{m.ion}", ion), ("/api/video/usa", ion), ("/api/clipuri", ion),
                             ("/api/diagnostic/serial", maria)):
             r = c.get(cale, headers=antet)

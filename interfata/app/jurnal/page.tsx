@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { useCasa } from '@/lib/casa';
 import Blocat from '@/components/Blocat';
 import { vedePersoaneSiJurnal } from '@/components/Navigare';
 import { Card, Pill, Titlu, btnSecundar } from '@/components/ui';
@@ -20,7 +20,6 @@ export default function Jurnal() {
 
   if (!sesiune) return <Blocat text="Jurnalul de acces cere PIN-ul unui locatar sau al administratorului." />;
   if (!vedePersoaneSiJurnal(sesiune)) return <Blocat text="Jurnalul de acces nu e disponibil pentru acest cont." />;
-  if (!peEcranulCasei()) return <Blocat text="Jurnalul de acces se vede doar pe ecranul casei. Tot ce se intampla ramane salvat acolo, pe Raspberry Pi." />;
 
   const verifica = async () => {
     const r = await verificaJurnal();

@@ -74,7 +74,9 @@ orice cerere care nu vine direct de pe ecranul casei ca „telefon”, la fiecar
 
 - **vede**: planul casei, temperaturile, gazul, alertele, cine e acasa si in ce camera, starea usii;
 - **poate**: aprinde / stinge lumini, deschide usa, porni ventilatorul, confirma alerte, SOS;
-- **nu poate**: vedea date medicale, profiluri, varste, contacte, istoric, jurnal, remindere, poze;
+- **nu poate**: vedea date medicale, profiluri, varste, contacte, istoric, remindere, poze;
+- **jurnalul de acces** il vad de pe telefon aceiasi oameni ca pe ecran (adminul si locatarii adulti, dupa PIN;
+  nu vizitatorii, nu sub 18 ani); vizionarea apare in jurnal ca „JURNAL vazut (telefon)”, cel mult o data la 10 minute;
 - **camera live** doar pentru adulti dupa PIN: backend-ul da un bilet de unica folosinta (60 s ca sa fie folosit),
   fluxul se opreste dupa 5 minute, fiecare deschidere apare in jurnal ca „CAMERA LIVE (telefon)”; minorii si
   vizitatorii nu primesc bilet; biletul nu apare in loguri;
