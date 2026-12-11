@@ -73,6 +73,8 @@ class FaraTokenInLoguri(logging.Filter):
 
 logging.getLogger("uvicorn.access").addFilter(FaraTokenInLoguri())
 
+VARSTA_MAJORAT = 18   # sub 18 ani (sau categoria „copil”): fara Alerte, Persoane si Jurnal
+
 ANTETE_SECURITATE = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; "
                                "frame-ancestors 'none'",
@@ -513,13 +515,26 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         gasit = db.locatar(u.id)
         return gasit is None or bool(DIZABILITATI.intersection(gasit.get("categorii") or []))
 
+    def minor(u: Utilizator) -> bool:
+        """Locatar sub 18 ani (sau cu categoria „copil”): fara Alerte, Persoane si Jurnal. Varsta si categoriile
+        sunt criptate: cu datele blocate nu se stiu. Atunci Persoane si Jurnal sunt oricum inchise locatarilor
+        (acces_redus), iar lista alertelor ramane deschisa: siguranta nu se ascunde pe ghicite. Alarmele urgente
+        apar oricum pe ecran (WebSocket), pentru oricine e in casa."""
+        if u.rol != "locatar" or u.id is None or not db.deblocat:
+            return False
+        gasit = db.locatar(u.id)
+        if gasit is None:
+            return False
+        varsta = gasit.get("varsta")
+        return (varsta is not None and int(varsta) < VARSTA_MAJORAT) or "copil" in (gasit.get("categorii") or [])
+
     def raspuns_token(utilizator: Utilizator) -> dict:
         token, durata = tokenuri.creeaza(utilizator)
         # id/nume/rol si la primul nivel: forma pe care o citeste interfata
         return {"token": token, "expira_in": durata,
                 "utilizator": {"id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol},
                 "id": utilizator.id, "nume": utilizator.nume, "rol": utilizator.rol,
-                "acces_redus": acces_redus(utilizator)}
+                "acces_redus": acces_redus(utilizator), "minor": minor(utilizator)}
 
     def afisaj_sau_display_local(request: Request) -> Utilizator:
         """Ca `afisaj`, dar display-ul de pe Pi merge si fara token (butonul SOS, fara PIN)."""
@@ -678,7 +693,10 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         return {"camera": camera, "puncte": db.istoric(camera, time.time() - ore * 3600)}
 
     @app.get("/alerte")
-    def alerte(neconfirmate: bool = False, limita: int = Query(50, ge=1, le=500), _u: Utilizator = afisaj):
+    def alerte(request: Request, neconfirmate: bool = False, limita: int = Query(50, ge=1, le=500), u: Utilizator = afisaj):
+        if minor(u):
+            jurnal(request, u, "refuzat (sub 18 ani)")
+            raise interzis("Alertele nu sunt disponibile pentru acest cont")
         return db.lista_alerte(neconfirmate=neconfirmate, limita=limita)
 
     def poate_confirma(request: Request) -> Utilizator:
@@ -706,7 +724,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         """O cerere de ajutor o confirma doar ALT locatar (sau adminul), cu contul lui: nu cine a cerut
         ajutorul, nu ecranul fara PIN, nu vizitatorul si nu un locatar cu acces redus. Altfel persoana
         ar putea apasa „Sunt bine” si alerta ar disparea fara ca cineva sa fi verificat."""
-        if u.id is None or u.rol not in ("locatar", "admin") or acces_redus(u):
+        if u.id is None or u.rol not in ("locatar", "admin") or acces_redus(u) or minor(u):
             return False
         return alerta.get("locatar_id") is None or int(alerta["locatar_id"]) != u.id
 
@@ -786,7 +804,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             jurnal(request, u, "permis (telefon: doar nume si camera)")
             return [{"id": l["id"], "nume": l["nume"], "rol": l["rol"], "camera": pozitii.get(l["id"])}
                     for l in db.lista_locatari()]
-        if acces_redus(u):
+        if acces_redus(u) or minor(u):
             # fara pagina Persoane: ceilalti apar doar cu nume si camera (planul casei), el insusi complet
             jurnal(request, u, "permis (acces redus: doar nume si camera)")
             return [{**l, "camera": pozitii.get(l["id"]), "fata": l["are_fata"]} if l["id"] == u.id
@@ -1385,7 +1403,7 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         ale_mele = [a for a in nucleu.notificari.abonamente() if a.locatar_id == u.id]
         trimise = await nucleu.notificari.trimite(
             {"titlu": "Dome: notificarile merg", "text": "Asa vor arata alertele, reminderele si mesajele.",
-             "url": "/", "tag": "test", "urgent": False}, ale_mele)
+             "url": "/", "tag": "test", "urgent": False, "mereu": True}, ale_mele)   # testul se apasa din aplicatie: aratat si cu ea deschisa
         return {"ok": trimise > 0, "trimise": trimise, "abonate": len(ale_mele)}
 
     @app.post("/radio/stare")
@@ -1484,8 +1502,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
     def jurnal_interfata(request: Request, limita: int = Query(200, ge=1, le=1000), u: Utilizator = locatar):
         """Adminul si locatarul fara dizabilitati (acces_redus). Forma interfetei. Integritatea o verifica backend-ul (GET /jurnal-acces -> lant_valid):
         hash-urile sunt ale lantului real, nu se recalculeaza pentru afisare."""
-        if acces_redus(u):
-            jurnal(request, u, "refuzat (acces redus)")
+        if acces_redus(u) or minor(u):
+            jurnal(request, u, "refuzat (acces redus)" if acces_redus(u) else "refuzat (sub 18 ani)")
             raise interzis("Jurnalul nu e disponibil pentru acest cont")
         return [{"id": i["id"], "timp": int(i["timp"] * 1000), "cine": i["utilizator"], "ce": i["actiune"],
                  "rezultat": "permis" if str(i["rezultat"]).startswith("permis") else "refuzat",

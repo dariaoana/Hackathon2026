@@ -103,7 +103,7 @@ export const eAjutorDeschis = (a: Alerta) => a.regula === 'ajutor' && !a.confirm
  *  cu contul lui, si nu chiar persoana care a cerut ajutorul. */
 export function poateConfirmaAjutor(s: Sesiune | null | undefined, a: Alerta): boolean {
   if (!s || s.id === undefined) return false;
-  if (!(s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus))) return false;
+  if (!(s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor))) return false;
   return a.locatarId == null || a.locatarId !== s.id;
 }
 

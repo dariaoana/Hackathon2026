@@ -6,12 +6,16 @@ import { NUME_CAMERA } from '@/lib/tipuri';
 import { eAjutorDeschis, poateConfirmaAjutor } from '@/lib/stare';
 import { CardAlerta } from '@/components/PanouLateral';
 import { Acordeon, Card, Pill, Titlu, btnPrimar } from '@/components/ui';
+import Blocat from '@/components/Blocat';
+import { vedeAlerte } from '@/components/Navigare';
 
 const ora = (s: number) => new Date(s * 1000).toLocaleTimeString('ro-RO', { hour: '2-digit', minute: '2-digit' });
 
 export default function Alerte() {
   const { stare, confirma, sesiune, simplu } = useCasa();
   const active = [...stare.alerte].sort((a, b) => (a.nivel === b.nivel ? b.timp - a.timp : a.nivel === 'urgenta' ? -1 : 1));
+  // sub 18 ani: fara pagina Alerte (o alarma urgenta apare oricum pe tot ecranul, pentru oricine e in casa)
+  if (!vedeAlerte(sesiune)) return <Blocat text="Pagina Alerte nu e disponibila pentru acest cont." />;
 
   return (
     <div className="aparitie cascada space-y-4">

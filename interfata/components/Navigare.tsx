@@ -39,20 +39,25 @@ export const PAGINA_ADMIN = {
 
 export type Pagina = (typeof PAGINI)[number];
 
-/** Persoane si Jurnal: doar adminul si locatarul fara dizabilitati. */
-export function vedePersoaneSiJurnal(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined): boolean {
-  return s?.rol === 'admin' || (s?.rol === 'locatar' && !s.accesRedus);
+/** Persoane si Jurnal: doar adminul si locatarul adult fara dizabilitati. */
+export function vedePersoaneSiJurnal(s: Pick<Sesiune, 'rol' | 'accesRedus' | 'minor'> | null | undefined): boolean {
+  return s?.rol === 'admin' || (s?.rol === 'locatar' && !s.accesRedus && !s.minor);
 }
+
+/** Pagina Alerte: nu pentru cei sub 18 ani (alarmele urgente apar oricum pe tot ecranul, pentru oricine). */
+export const vedeAlerte = (s: Pick<Sesiune, 'minor'> | null | undefined) => !s?.minor;
 
 /** Modul simplu: fara Persoane si Jurnal (raman Acasa, Remindere, Alerte, Chat, Ghid, Dispozitive). */
 export const PAGINI_SIMPLE: Pagina[] = PAGINI.filter((p) => p.href !== '/persoane' && p.href !== '/jurnal');
 
 /** Taburile din dock pentru sesiunea curenta (fara PIN: toate, paginile cer PIN-ul). */
-export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus'> | null | undefined, simplu = false,
+export function paginiPentru(s: Pick<Sesiune, 'rol' | 'accesRedus' | 'minor'> | null | undefined, simplu = false,
                              ghid: Pick<ProfilGhid, 'vizibil' | 'titlu'> = GHID_COMPLET): Pagina[] {
   // „Ghid” se adapteaza persoanei (lib/ghid.ts): ascuns pentru cine nu are nevoie, „Spune” pentru autism / mut
   const cuGhid = (l: Pagina[]) => l.filter((p) => p.href !== '/ghid' || ghid.vizibil)
     .map((p) => (p.href === '/ghid' ? { ...p, nume: ghid.titlu } : p));
+  // sub 18 ani: fara Alerte, Persoane si Jurnal (si in modul simplu)
+  if (s?.minor) return cuGhid((simplu ? PAGINI_SIMPLE : PAGINI).filter((p) => !['/alerte', '/persoane', '/jurnal'].includes(p.href)));
   if (simplu) return cuGhid(PAGINI_SIMPLE);
   if (!s) return cuGhid(PAGINI);
   if (s.rol === 'admin') return cuGhid([...PAGINI, PAGINA_ADMIN]);
