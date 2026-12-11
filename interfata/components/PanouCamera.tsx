@@ -26,6 +26,59 @@ function Valoare({ eticheta, valoare, unitate }: { eticheta: string; valoare?: n
   );
 }
 
+const IconCamera = ({ taiata = false }: { taiata?: boolean }) => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="3" y="7" width="13" height="10" rx="2" /><path d="m16 11 5-3v8l-5-3" />
+    {taiata && <path d="M3 3l18 18" />}
+  </svg>
+);
+
+/** Casuta „Camera video” din panoul fiecarei incaperi. Casa are o camera (cameraLocatie, de obicei holul):
+ *  acolo, imaginea live (doar locatarii; fluxul vine doar pe ecranul casei, prin serverul interfetei);
+ *  in rest, o casuta compacta „nicio camera”. Fluxul MJPEG se inchide singur cand panoul se inchide. */
+function CasutaVideo({ id }: { id: CameraId }) {
+  const { stare, sesiune, deschideCameraUsa } = useCasa();
+  if (stare.cameraLocatie !== id) {
+    return (
+      <div className="mt-3 flex items-center gap-3 rounded-2xl bg-fond/70 p-3 text-estompat ring-1 ring-scris/[.05]">
+        <IconCamera taiata />
+        <span className="min-w-0">
+          <span className="block text-[10px] uppercase tracking-wider">Camera video</span>
+          <span className="block text-sm">Nicio camera video montata in {NUME_CAMERA[id].toLowerCase()}</span>
+        </span>
+      </div>
+    );
+  }
+  const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');
+  return (
+    <div className="mt-3 rounded-2xl bg-fond/70 p-3 ring-1 ring-scris/[.05]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-estompat">
+          <IconCamera /> Camera video
+        </span>
+        {stare.viziune.disponibil && poateVedea && (
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden /> Live
+          </span>
+        )}
+      </div>
+      <div className="relative mx-auto mt-2 grid aspect-[4/3] max-h-[calc(30vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
+        {!stare.viziune.disponibil ? (
+          <span className="px-4">Imaginea camerei se vede doar pe ecranul casei.</span>
+        ) : !poateVedea ? (
+          <span className="px-4">Doar locatarii si administratorul vad camera.</span>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src="/viziune/video" alt={`Camera din ${NUME_CAMERA[id].toLowerCase()}, imagine live`} className="h-full w-full object-contain" />
+        )}
+      </div>
+      {stare.viziune.disponibil && poateVedea && (
+        <button type="button" className={`${btnSecundar} mt-2 w-full`} onClick={deschideCameraUsa}>Ecran mare</button>
+      )}
+    </div>
+  );
+}
+
 export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide: () => void }) {
   const { stare, sesiune, comanda, deschideCameraUsa } = useCasa();
   const acum = useAcum();
@@ -73,6 +126,8 @@ export default function PanouCamera({ id, onInchide }: { id: CameraId; onInchide
             {c.aer !== undefined && curent && <Valoare eticheta="Calitatea aerului" valoare={c.aer} />}
             {c.apa !== undefined && <Valoare eticheta="Apa" valoare={c.apa ? 'DA' : 'nu'} />}
           </div>
+
+          <CasutaVideo id={id} />
 
           {serii.length > 0 && <div className="mt-3"><GraficSenzori istoric={c.istoric} serii={serii} /></div>}
 
