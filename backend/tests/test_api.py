@@ -71,6 +71,7 @@ class ViziuneFalsa:
     async def alerta(self, camera, motiv): self.alerte.append((camera, motiv))
     async def clipuri(self): return {"clipuri": []}
     async def seteaza_mod(self, mod): return {"mod": mod}
+    async def seteaza_locatie(self, camera): self.locatie = camera; return {"camera": camera}
 
 
 class Mediu:
@@ -1380,3 +1381,45 @@ def test_voce_pe_telefon_cere_login_si_model(m):
             ws.send_bytes(b"\x00" * 3200)             # „deschide usa” nu e o comanda
     assert "RELEU:2:ON" in m.cititor.comenzi
     assert not any(c.startswith("USA") for c in m.cititor.comenzi)
+
+
+def test_demo_praguri_doar_ecranul_casei_sau_adminul():
+    m = Mediu()
+    with m.client(LOCAL) as ecran:
+        r = ecran.get("/api/demo/praguri")
+        assert r.status_code == 200 and isinstance(r.json(), list)
+        assert all({"nume", "baza_min", "prag_min", "observatii"} <= set(x) for x in r.json())
+    with m.client(TELEFON) as t:
+        assert t.get("/api/demo/praguri").status_code in (401, 403)       # fara token
+        h = {"Authorization": f"Bearer {m.token_locatar(t)}"} if hasattr(m, "token_locatar") else None
+        if h:
+            assert t.get("/api/demo/praguri", headers=h).status_code == 403   # locatar obisnuit
+
+
+def test_camera_mutata_in_alta_incapere_nu_deschide_usa_si_urmareste(m, c):
+    george = m.db.adauga_locatar("George", "locatar", pin="444444", categorii=["scaun_rotile"])
+    m.nucleu.locatari_schimbati()
+    admin = m.antet(c, "222222")
+    assert c.get("/camera/locatie").json() == {"camera": "hol"}
+    assert c.post("/camera/locatie", headers=admin, json={"camera": "pivnita"}).status_code == 422
+    with c.websocket_connect(f"/ws?token={token_afisaj(c)}") as ws:
+        r = c.post("/camera/locatie", headers=admin, json={"camera": "living"})
+        assert r.status_code == 200 and r.json() == {"camera": "living"}
+        asteapta_ws(ws, lambda x: x["tip"] == "camera_locatie" and x["camera"] == "living")   # (la conectare vine locul vechi)
+        assert m.viziune.locatie == "living"
+        assert m.db.camera_locatie() == "living"
+        # camera din living recunoaste fata: persoana e urmarita acolo, dar usa NU se deschide
+        viziune(c, {"tip": "identificare", "id": george, "nume": "George", "incredere": 0.71, "viu": True, "camera": "living"})
+        assert asteapta_ws(ws, lambda x: x["tip"] == "persoana" and x["id"] == george and x["camera"] == "living")
+    assert "USA:DESCHIDE" not in m.cititor.comenzi
+    # inapoi la intrare: recunoasterea deschide din nou usa
+    assert c.post("/camera/locatie", headers=admin, json={"camera": "hol"}).status_code == 200
+    viziune(c, {"tip": "identificare", "id": george, "nume": "George", "incredere": 0.71, "viu": True, "camera": "hol"})
+    assert "USA:DESCHIDE" in m.cititor.comenzi
+
+
+def test_doar_adminul_muta_camera(m, c):
+    ion = m.antet(c, "111111")
+    assert c.post("/camera/locatie", headers=ion, json={"camera": "baie"}).status_code == 403
+    assert c.post("/camera/locatie", json={"camera": "baie"}).status_code in (401, 403)
+    assert m.db.camera_locatie() == "hol"

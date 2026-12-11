@@ -54,7 +54,8 @@ DIR_CLIPURI = Path(_text("DIR_CLIPURI", str(AICI / "date" / "clipuri")))
 FETE_LOCAL = _bool("FETE_LOCAL", True)
 
 # ---- camera ----
-LOCATIE_CAMERA = _text("LOCATIE_CAMERA", "hol")    # camera e la intrare
+LOCATIE_CAMERA = _text("LOCATIE_CAMERA", "hol")    # unde e camera la pornire (backend-ul o schimba din interfata)
+CAMERA_INTRARE = "hol"                              # incaperea cu usa de la intrare: doar acolo se deschide usa si suna soneria
 MOD_IMPLICIT = _text("MOD_CAMERA", "intrare")      # intrare | supraveghere
 LATIME, INALTIME = 640, 480                        # pas 4.4
 ANALIZEAZA_DIN = 3                                 # 1 cadru din 3 (pas 4.4)

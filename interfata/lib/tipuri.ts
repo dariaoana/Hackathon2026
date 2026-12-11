@@ -99,6 +99,8 @@ export interface StareCasa {
   sistem: Sistem;
   conectat: boolean;
   sursa: 'live' | 'simulator';
+  /** Incaperea in care e camera video: hol = usa (recunoastere + sonerie), altfel urmarire + gest de ajutor. */
+  cameraLocatie: CameraId;
   sonerie: Sonerie | null;
   viziune: Viziune;
   raportCurent: string | null;

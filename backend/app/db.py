@@ -41,6 +41,7 @@ CONT_TEHNIC = "cont_tehnic"
 
 # Categoriile care inseamna dizabilitate (algoritm/profiluri.py CATEGORII). Varstnic, copil sau bolile
 # cronice nu intra aici. Le folosesc: accesul redus in interfata si usa deschisa cu fata.
+CAMERE_CASA = frozenset({"hol", "living", "bucatarie", "baie", "dormitor"})
 DIZABILITATI = frozenset({"imobilizat", "mobilitate_redusa", "deficiente_auz", "dementa",
                           "orb", "scaun_rotile", "amputat"})
 
@@ -315,6 +316,20 @@ class BazaDate:
         with self._lacat:
             with self._tranzactie() as con:
                 self._scrie_meta(con, "mod_simplu", bool(activ))
+
+    # ------------------------------------------------------------ unde e camera (interfata)
+
+    def camera_locatie(self) -> str:
+        """Incaperea in care e camera video. Implicit hol (intrarea). Nu e secret."""
+        v = self._meta("camera_locatie")
+        return v if isinstance(v, str) and v in CAMERE_CASA else "hol"
+
+    def seteaza_camera_locatie(self, camera: str) -> None:
+        if camera not in CAMERE_CASA:
+            raise ValueError("camera necunoscuta")
+        with self._lacat:
+            with self._tranzactie() as con:
+                self._scrie_meta(con, "camera_locatie", camera)
 
     # ------------------------------------------------------------ administrarea de pe telefon / laptop
 
