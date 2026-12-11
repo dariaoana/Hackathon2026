@@ -11,6 +11,7 @@ import { setVoce, spune, voceActiva } from '@/lib/voce';
 import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, MARIMI, useTema, type Acces, type Tema } from '@/lib/tema';
 import { Ecran } from './Ecran';
 import Link from 'next/link';
+import { NUME_CAMERA } from '@/lib/tipuri';
 import { Card, Toggle, btnPericol, btnPrimar, btnSecundar } from './ui';
 import NotificariTelefon from './Notificari';
 
@@ -225,10 +226,10 @@ export function SonerieEcran() {
         : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
 
   return (
-    <Ecran eticheta="Camera de la usa">
+    <Ecran eticheta={stare.cameraLocatie === 'hol' ? 'Camera de la usa' : `Camera din ${NUME_CAMERA[stare.cameraLocatie]}`}>
       <Card className="w-full max-w-2xl p-4 sm:p-5">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{TITLU_CAMERA[s.motiv]} · Hol</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{s.motiv === 'manual' && stare.cameraLocatie !== 'hol' ? `Camera activa · ${NUME_CAMERA[stare.cameraLocatie]}` : `${TITLU_CAMERA[s.motiv]} · Hol`}</span>
           {stare.viziune.model && <span className="font-mono text-[10px] text-estompat">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
         </div>
         {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}

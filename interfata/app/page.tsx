@@ -70,7 +70,7 @@ function AcasaCompleta() {
             {stare.cameraLocatie === 'hol'
               ? 'Camera e la intrare: recunoaste fetele la usa si suna soneria.'
               : `Camera e in ${NUME_CAMERA[stare.cameraLocatie].toLowerCase()}: urmareste persoanele si vede mana ridicata (cerere de ajutor). Usa nu se deschide de aici.`}
-            {sesiune?.rol === 'admin' && peEcranulCasei() && ' Trage patratul camerei in alta incapere (sau apasa M).'}
+            {sesiune?.rol === 'admin' && peEcranulCasei() && ' Apasa camera gri dintr-o incapere ca s-o pornesti acolo (devine rosie); apasa-o a doua oara pentru imaginea live.'}
           </p>
         </Card>
 
