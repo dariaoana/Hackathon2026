@@ -395,6 +395,22 @@ class MotorReguli:
         o = self.adaptiv.obisnuit_s(pid, "baie", self._perioada(acum))
         return f" (de obicei sta cel mult {_durata_text(o)})" if o else ""
 
+    def praguri_baie(self, acum: Optional[float] = None) -> List[dict]:
+        """Pentru demo: pragul de inactivitate in baie al fiecarei persoane (profil vs invatat), in minute."""
+        acum = time.time() if acum is None else float(acum)
+        with self._lock:
+            out = []
+            for pid, l in self._locatari.items():
+                baza = l["profil"].inactivitate_baie_s
+                if not baza:
+                    continue
+                d = self.adaptiv.descrie(pid).get(f"baie_{self._perioada(acum)}") or {}
+                lim = self._limita(pid, "baie", baza, acum)
+                out.append({"id": pid, "nume": l["nume"], "baza_min": round(baza / 60, 1), "prag_min": round(lim / 60, 1),
+                            "observatii": d.get("observatii", 0), "obisnuit_min": round(d["obisnuit_s"] / 60, 1) if d.get("obisnuit_s") else None,
+                            "pondere": d.get("pondere", 0.0)})
+            return out
+
     def praguri_invatate(self) -> dict:
         """{id: {"baie_zi": {"observatii", "obisnuit_s", "activ"}, ...}} pentru interfata."""
         with self._lock:

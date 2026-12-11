@@ -93,6 +93,10 @@ class ClientViziune:
     async def clipuri(self) -> dict | None:
         return await self._cere("GET", "/intern/clipuri")
 
+    async def seteaza_locatie(self, camera: str) -> dict | None:
+        """Camera e mutata in alta incapere: la intrare = usa + sonerie, in alta camera = urmarire + gest de ajutor."""
+        return await self._cere("POST", "/intern/locatie", json={"camera": camera})
+
     async def seteaza_mod(self, mod: str) -> dict | None:
         return await self._cere("POST", "/intern/mod", json={"mod": mod})
 
