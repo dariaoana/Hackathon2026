@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { opresteAlarma, sunaAlarma } from '@/lib/alarma';
 import { instructiuni, TITLU } from '@/lib/instructiuni';
 import { eAjutorDeschis, poateConfirmaAjutor } from '@/lib/stare';
 import { spune } from '@/lib/voce';
-import { NUME_CAMERA, type Alerta, type Cartela } from '@/lib/tipuri';
+import { NUME_CAMERA, type Alerta, type Cartela, type CameraId, type Persoana } from '@/lib/tipuri';
 import { Ecran } from './Ecran';
 
 const REPETA_MS = 20_000;
@@ -13,6 +14,24 @@ const REPETA_MS = 20_000;
 function textVoce(a: Alerta) {
   const unde = a.camera ? ` in ${NUME_CAMERA[a.camera].toLowerCase()}` : '';
   return `Atentie! ${TITLU[a.regula] ?? 'Alerta'}${unde}. ${instructiuni(a.regula)[0]}`;
+}
+
+/** Anuntul de pe boxa casei: ce s-a intamplat, in ce camera si cine (daca alerta e a unei persoane). */
+function anuntBoxa(a: Alerta, persoane: Record<number, Persoana>) {
+  const p = a.locatarId != null ? persoane[a.locatarId] : undefined;
+  const camera: CameraId | null = a.camera ?? p?.camera ?? null;
+  const unde = camera ? `, in ${NUME_CAMERA[camera].toLowerCase()}` : '';
+  const cine = p && !a.mesaj.includes(p.nume) ? ` Persoana: ${p.nume}.` : '';
+  return `${a.nivel === 'urgenta' ? 'Alarma!' : 'Atentie!'} ${TITLU[a.regula] ?? 'Alerta'}${unde}. ${a.mesaj}${cine}`;
+}
+
+/** Pe ecranul casei: sirena pe boxa, apoi anuntul rostit (si cu naratorul oprit). Pe telefon: doar vocea, ca inainte. */
+async function anunta(a: Alerta, persoane: Record<number, Persoana>, anulat: () => boolean) {
+  if (!peEcranulCasei()) { spune(a.nivel === 'urgenta' ? textVoce(a) : `${TITLU[a.regula] ?? 'Atentie'}. ${a.mesaj}`); return; }
+  // modul calm (autism) opreste sunetele obisnuite; urgenta suna oricum (foc, gaz, cerere de ajutor)
+  if (a.nivel !== 'urgenta' && document.documentElement.hasAttribute('data-calm')) return;
+  await sunaAlarma(a.nivel === 'urgenta' ? 'urgenta' : 'atentie');
+  if (!anulat()) spune(anuntBoxa(a, persoane) + (a.nivel === 'urgenta' ? ` ${instructiuni(a.regula)[0]}` : ''), true);
 }
 
 /** Urgentele: ecran pe tot display-ul, pe rand, citite cu voce la 20 s pana la "Sunt bine". */
@@ -25,14 +44,18 @@ export function EcranUrgenta() {
   useEffect(() => {
     if (!a) return;
     setAjutor(false);
-    spune(textVoce(a));
+    let gata = false;
+    void anunta(a, stare.persoane, () => gata);
     // alerta pe mai multe simturi: pe telefon vibreaza (nu in modul calm); sub 3 Hz, deci sigur
     const vibreaza = () => {
       if (!document.documentElement.hasAttribute('data-calm')) navigator.vibrate?.([600, 300, 600]);
     };
     vibreaza();
-    const t = setInterval(() => { spune(textVoce(a)); vibreaza(); }, REPETA_MS);
-    return () => { clearInterval(t); navigator.vibrate?.(0); };
+    const t = setInterval(() => { void anunta(a, stare.persoane, () => gata); vibreaza(); }, REPETA_MS);
+    return () => {
+      gata = true; clearInterval(t); navigator.vibrate?.(0); opresteAlarma();
+      if (peEcranulCasei()) window.speechSynthesis?.cancel();
+    };
   }, [a?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!a) return null;
@@ -138,7 +161,7 @@ export function ToastAtentie() {
     if (!noua) return;
     vazute.current.add(noua.id);
     setToast(noua);
-    spune(`${TITLU[noua.regula] ?? 'Atentie'}. ${noua.mesaj}`);
+    void anunta(noua, stare.persoane, () => false);
     const t = setTimeout(() => setToast(null), 8000);
     return () => clearTimeout(t);
   }, [stare.alerte]);
