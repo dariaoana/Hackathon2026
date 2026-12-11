@@ -17,6 +17,7 @@ import logging
 import math
 import os
 import re
+import secrets
 import sys
 import time
 from datetime import datetime
@@ -74,6 +75,7 @@ class FaraTokenInLoguri(logging.Filter):
 logging.getLogger("uvicorn.access").addFilter(FaraTokenInLoguri())
 
 VARSTA_MAJORAT = 18   # sub 18 ani (sau categoria „copil”): fara Alerte, Persoane si Jurnal
+BILET_CAMERA_S = 60   # biletul pentru imaginea camerei pe telefon: valabil 60 s, o singura folosire
 
 ANTETE_SECURITATE = {
     "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; connect-src 'self' ws: wss:; "
@@ -210,6 +212,10 @@ class ModSimplu(BaseModel):
 
 class CerereCamera(BaseModel):
     camera: str = Field(max_length=20)
+
+
+class CerereBiletCamera(BaseModel):
+    bilet: str = Field(min_length=20, max_length=100)
 
 
 def _text_afectiuni(date: dict | None) -> str:
@@ -635,6 +641,35 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             raise HTTPException(status_code=422, detail="Camera necunoscuta")
         jurnal(request, u, "permis", f"camera mutata in {camera}")
         return {"camera": camera}
+
+    # ---- camera pe telefon: bilet de unica folosinta, 60 s. <img> nu poate trimite antetul cu token-ul,
+    # iar un token in adresa ar ramane in jurnale; biletul e scurt, se consuma la prima folosire si se
+    # verifica de serverul interfetei (POST /intern/camera/bilet) inainte sa dea imaginea mai departe.
+    bilete_camera: dict[str, float] = {}   # bilet -> cand expira (time.monotonic)
+
+    @app.post("/camera/bilet")
+    @limiter.limit("12/minute")
+    def camera_bilet(request: Request, u: Utilizator = locatar):
+        """Imaginea camerei pe telefon: doar adminul si locatarii adulti (nu vizitatorul, nu sub 18 ani).
+        Fiecare vizionare de pe telefon ramane in jurnalul de acces."""
+        if minor(u) or u.id is None:
+            jurnal(request, u, "refuzat (403)", "CAMERA LIVE (telefon)")
+            raise interzis("Camera nu e disponibila pentru acest cont")
+        acum = time.monotonic()
+        for b in [b for b, exp in bilete_camera.items() if exp < acum]:
+            del bilete_camera[b]
+        bilet = secrets.token_urlsafe(32)
+        bilete_camera[bilet] = acum + BILET_CAMERA_S
+        jurnal(request, u, "permis", "CAMERA LIVE (telefon)" if not display_local(request) else "CAMERA LIVE")
+        return {"bilet": bilet, "expira_in": BILET_CAMERA_S}
+
+    @app.post("/intern/camera/bilet", dependencies=[Depends(doar_intern)])
+    def camera_bilet_verifica(cerere: CerereBiletCamera):
+        """Serverul interfetei: biletul e bun? Se consuma (o singura imagine live per bilet)."""
+        expira = bilete_camera.pop(cerere.bilet, None)
+        if expira is None or expira < time.monotonic():
+            raise interzis("Bilet invalid sau expirat")
+        return {"ok": True}
 
     @app.post("/auth/pin")
     @limiter.limit("5/minute")
@@ -1403,7 +1438,8 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         ale_mele = [a for a in nucleu.notificari.abonamente() if a.locatar_id == u.id]
         trimise = await nucleu.notificari.trimite(
             {"titlu": "Dome: notificarile merg", "text": "Asa vor arata alertele, reminderele si mesajele.",
-             "url": "/", "tag": "test", "urgent": False, "mereu": True}, ale_mele)   # testul se apasa din aplicatie: aratat si cu ea deschisa
+             "url": "/", "tag": "test", "urgent": False, "mereu": True}, ale_mele,   # testul se apasa din aplicatie: aratat si cu ea deschisa
+            urgent=True)   # prioritate mare: Android nu il amana in economisirea bateriei
         return {"ok": trimise > 0, "trimise": trimise, "abonate": len(ale_mele)}
 
     @app.post("/radio/stare")

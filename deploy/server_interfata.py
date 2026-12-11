@@ -5,7 +5,9 @@ si face puntea spre serviciul de viziune (camera de la usa) pana la legarea de b
 
 Rute (toate cele de mai jos, DOAR de pe Pi insusi = ecranul casei; din retea: 403):
   POST /__iesi                  TEMPORAR: inchide interfata (kiosk) -> desktop
-  GET  /viziune/video           fluxul camerei de la usa, cu chenarul si numele recunoscut
+  GET  /viziune/video           fluxul camerei, cu chenarul si numele recunoscut; EXCEPTIE: merge si
+                                din retea (telefon) cu ?bilet= de unica folosinta, dat de backend
+                                (POST /api/camera/bilet, adult cu PIN), maxim 5 minute pe bilet
   GET  /viziune/stare           camera merge? ce model? cate fete inrolate?
   GET  /viziune/fete            ID-urile persoanelor cu fata inrolata (fara nume, fara embedding)
   GET  /viziune/evenimente      evenimentele viziunii, live (Server-Sent Events)
@@ -59,6 +61,7 @@ PORT = int(os.environ.get("PORT_INTERFATA", "3000"))
 IESIRE = os.environ.get("IESIRE_KIOSK", "1") == "1"
 VIZIUNE = os.environ.get("VIZIUNE_URL", "http://127.0.0.1:8001")
 BACKEND = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")
+VIDEO_TELEFON_MAXIM_S = 300   # imaginea camerei pe telefon se opreste singura dupa 5 minute
 ENV_VIZIUNE = Path(os.environ.get("VIZIUNE_ENV", os.path.expanduser("~/casa/viziune/.env")))
 LOCAL = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
 
@@ -229,8 +232,8 @@ def rol_din_token(token: str | None) -> str | None:
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, fmt, *args):   # fara token-uri in jurnal
-        sys.stderr.write("%s %s\n" % (self.client_address[0], fmt % args))
+    def log_message(self, fmt, *args):   # fara token-uri si bilete in jurnal
+        sys.stderr.write("%s %s\n" % (self.client_address[0], re.sub(r"(bilet|token)=[^&\s\"]+", r"\1=***", fmt % args)))
 
     # Cache: fara antet, Chromium tinea paginile vechi si dupa o actualizare. Paginile si datele
     # Next.js (index.txt) amestecate din doua versiuni -> Next reincarca pagina -> PIN-ul se pierdea.
@@ -254,6 +257,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _e_ecranul(self) -> bool:
         return self.client_address[0] in LOCAL and not self._prin_proxy()
+
+    def _bilet_camera_bun(self) -> bool:
+        """Telefonul (prin Tailscale): biletul de unica folosinta cerut de aplicatie la backend
+        (POST /api/camera/bilet, cu PIN-ul unui adult). Backend-ul il verifica si il consuma."""
+        from urllib.parse import parse_qs, urlparse
+        bilet = (parse_qs(urlparse(self.path).query).get("bilet") or [""])[0]
+        if not (20 <= len(bilet) <= 100) or not CHEIE_INTERNA:
+            return False
+        try:
+            cerere = urllib.request.Request(f"{BACKEND}/intern/camera/bilet", data=json.dumps({"bilet": bilet}).encode(),
+                                            method="POST", headers={"Content-Type": "application/json", "X-Cheie-Interna": CHEIE_INTERNA})
+            with urllib.request.urlopen(cerere, timeout=5) as r:
+                return r.status == 200
+        except Exception:
+            return False
 
     def _local(self) -> bool:
         if self._e_ecranul():
@@ -400,8 +418,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._urgenta("GET")
             return
         if self.path.startswith("/viziune/video"):
-            if self._local():
+            if self._e_ecranul():
                 self._video()
+            elif self._bilet_camera_bun():
+                self._video(maxim_s=VIDEO_TELEFON_MAXIM_S)   # telefonul: cu bilet, cel mult 5 minute
+            else:
+                self._json(403, {"detail": "Camera: de pe ecranul casei sau din aplicatie, dupa PIN"})
             return
         if self.path.startswith("/viziune/stare"):
             if self._local():
@@ -430,7 +452,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
-    def _video(self) -> None:
+    def _video(self, maxim_s: float | None = None) -> None:
         if not JWT_SECRET:
             self._json(503, {"detail": "JWT_SECRET lipseste din viziune/.env"})
             return
@@ -443,8 +465,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", sursa.headers.get("Content-Type", "multipart/x-mixed-replace"))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
+        pana = time.monotonic() + maxim_s if maxim_s else None
         try:
-            while True:
+            while pana is None or time.monotonic() < pana:
                 bucata = sursa.read(8192)
                 if not bucata:
                     break

@@ -4,6 +4,7 @@ import { useCasa, useAcum, peEcranulCasei } from '@/lib/casa';
 import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
 import { useSlide } from '@/lib/slide';
+import { useImagineCamera } from '@/lib/cameraLive';
 import { Card, Pill, Toggle, btnSecundar } from './ui';
 import GraficSenzori, { type Serie } from './GraficSenzori';
 import ToggleLumina from './ToggleLumina';
@@ -40,6 +41,7 @@ const IconCamera = ({ taiata = false }: { taiata?: boolean }) => (
  *  Fluxul MJPEG se inchide singur cand panoul se inchide. */
 function CasutaVideo({ id }: { id: CameraId }) {
   const { stare, sesiune, deschideCameraUsa, mutaCamera } = useCasa();
+  const live = useImagineCamera(stare.cameraLocatie === id, id);
   if (stare.cameraLocatie !== id) {
     const poateMuta = sesiune?.rol === 'admin' && peEcranulCasei();
     return (
@@ -59,27 +61,24 @@ function CasutaVideo({ id }: { id: CameraId }) {
       </div>
     );
   }
-  const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');
   return (
     <div className="mt-3 rounded-2xl bg-fond/70 p-3 ring-1 ring-scris/[.05]">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-estompat">
           <IconCamera /> Camera video
         </span>
-        {stare.viziune.disponibil && poateVedea && (
+        {live.src && (
           <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
             <span className="h-2 w-2 animate-pulse rounded-full bg-accent" aria-hidden /> Live
           </span>
         )}
       </div>
       <div className="relative mx-auto mt-2 grid aspect-[4/3] max-h-[calc(30vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
-        {!stare.viziune.disponibil ? (
-          <span className="px-4">Imaginea camerei se vede doar pe ecranul casei.</span>
-        ) : !poateVedea ? (
-          <span className="px-4">Doar locatarii si administratorul vad camera.</span>
-        ) : (
+        {live.src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src="/viziune/video" alt={`Camera din ${NUME_CAMERA[id].toLowerCase()}, imagine live`} className="h-full w-full object-contain" />
+          <img src={live.src} alt={`Camera din ${NUME_CAMERA[id].toLowerCase()}, imagine live`} className="h-full w-full object-contain" />
+        ) : (
+          <span className="px-4">{live.motiv}</span>
         )}
       </div>
       {id === 'hol' ? (
@@ -90,7 +89,7 @@ function CasutaVideo({ id }: { id: CameraId }) {
           <span aria-hidden className="text-base">✋</span> Mana tinuta sus 2 secunde = cerere de ajutor (SOS)
         </p>
       )}
-      {stare.viziune.disponibil && poateVedea && (
+      {live.src && (
         <button type="button" className={`${btnSecundar} mt-2 w-full`} onClick={deschideCameraUsa}>Ecran mare</button>
       )}
     </div>
