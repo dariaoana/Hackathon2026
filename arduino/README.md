@@ -18,8 +18,8 @@ docs/protocol_arduino_pi.md   ce trimite / primește Arduino (îl dai Persoanei 
 | Când | Ce merge |
 |---|---|
 | Totul funcționează | Mega → Pi: date la 2 s; Pi → interfața principală. Interfața de urgență (ESP) nu arată nimic. |
-| **Cade Pi-ul** | Mega continuă alarma locală. După 15 s fără HEARTBEAT, ESP-ul pornește **pagina de urgență**: starea camerelor public, iar cu parolă valorile și butonul de ventilator. |
-| Cade și Wi-Fi-ul | ESP-ul face rețeaua lui, **CasaSigura-Urgenta** → http://192.168.4.1 |
+| **Cade Pi-ul** | Mega continuă alarma locală. După 15 s fără HEARTBEAT, ESP-ul pornește **pagina de urgență** și **rețeaua lui, CasaSigura-Urgenta** → http://192.168.4.1 (și pe Wi-Fi-ul casei: http://casa-urgenta.local). Fără parolă: starea camerelor și senzorii principali (temperatură, umiditate, gaz/fum, CO, flacără, apă); cu parolă: valorile brute și ventilatorul. Rețeaua se oprește la 2 min după ce Pi-ul revine. |
+| Cade doar Wi-Fi-ul | După 30 s ESP-ul face rețeaua lui, **CasaSigura-Urgenta** → http://192.168.4.1 |
 | Cade Mega | ESP-ul afișează „SENZORII NU RĂSPUND”; watchdog-ul resetează Mega în 4 s. |
 | **Cade curentul** | Mega trece în standby (doar senzorii esențiali). Ecranul casei arată doar ora și bateria (pagina plăcii), telefonul trece pe interfața de urgență. Sub 50% baterie, Arduino taie Pi-ul și display-ul; placa rămâne. |
 
@@ -205,6 +205,9 @@ adaugi încă un rând de același tip în aceeași cameră.
 - [ ] **`python test_serial.py PORT --fara-heartbeat`** → după 15 s `"autonom":1`, dispar mesajele PIR; cu HEARTBEAT reluat revin.
 - [ ] **Pi deconectat** → după 15 s, pagina http://casa-urgenta.local (sau IP-ul ESP-ului)
   arată „Mod de urgență”. Cu Pi-ul conectat, aceeași pagină nu arată nicio dată.
+- [ ] **Pi deconectat, routerul pornit** → apare rețeaua `CasaSigura-Urgenta`; telefonul legat la ea vede
+  pe http://192.168.4.1 camerele cu temperatura, umiditatea, gazul, CO-ul și flacăra. Pi-ul repornit →
+  după 2 min rețeaua dispare.
 - [ ] **Routerul oprit** → după 30 s apare rețeaua `CasaSigura-Urgenta` → http://192.168.4.1
 - [ ] **Firul de date DHT scos** → după ~6 s, `"eroare":"dht"` în living și LED-ul 13 face
   clipiri duble.
