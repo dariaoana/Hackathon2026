@@ -40,7 +40,8 @@ function testTelefon(): boolean {
 }
 // jurnalul ramane salvat pe Pi (criptat, cu lant de hash-uri); pagina arata ultimele JURNAL_LIMITA intrari
 const JURNAL_LIMITA = 1000;
-const vedeJurnalul = (s: Sesiune) => s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor);
+// doar pe ecranul casei: backend-ul refuza jurnalul de pe telefon (403), iar refuzurile repetate le noteaza santinela
+const vedeJurnalul = (s: Sesiune) => peEcranulCasei() && (s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor));
 
 export const peEcranulCasei = () =>
   typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname) && !testTelefon();
@@ -496,7 +497,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
       });
       if (r.status === 401) return 'gresit';
-      if (r.status === 423 || r.status === 429) return 'blocat';
+      if (r.status === 423 || r.status === 429 || r.status === 403) return 'blocat';   // 403: adresa blocata de santinela
       if (!r.ok) return 'indisponibil';          // ex. 404: backend-ul nu are inca ruta
       const d = await r.json();
       if (!d?.token) return 'indisponibil';
