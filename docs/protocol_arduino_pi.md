@@ -317,7 +317,7 @@ Cu `PANA_DOAR_SEMNAL = false` (comportamentul vechi):
    la 60 s dupa ultimul `HEARTBEAT` sau, cu bateria nemasurata, dupa 10 minute
    (`config.h`: `BAT_TAIE_PI_PCT`, `TAIE_PI_TACUT_MS`, `TAIE_PI_DUPA_MS`).
 4. ESP-ul vede `"curent":0` (si apoi `"pi":0`) si tine pagina de urgenta activa: pe Wi-Fi-ul
-   casei sau, daca routerul e fara curent, in reteaua proprie `CasaSigura-Urgenta`
+   casei sau, daca routerul e fara curent, in reteaua proprie `Dome-Urgenta`
    (http://192.168.4.1).
 5. La revenirea curentului, Arduino ii reda alimentarea si Pi-ul porneste singur. Apoi:
    `LOG:CITESTE` → salvati → afisati raportul → `LOG:STERGE`.

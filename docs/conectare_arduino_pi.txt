@@ -1,5 +1,5 @@
 ====================================================================
-  CASA SIGURA - OPRIREA SIMULARII SI CONECTAREA ARDUINO <-> RASPBERRY PI
+  DOME - OPRIREA SIMULARII SI CONECTAREA ARDUINO <-> RASPBERRY PI
   Starea: 9 decembrie 2026, verificat pe placa la 22:21.
   Pentru: toata echipa. Comenzile "Pi:" se dau in terminalul Raspberry Pi-ului
   (pe ecran sau prin ssh fourtrace@<adresa Pi>), NU in PowerShell pe laptop.
@@ -178,5 +178,5 @@ ca sistemul e scalabil - un senzor nou = un rand.
  - Firmware-ul ESP incarcat? (arduino/casa_esp, DIP 5,6,7 ON la upload; secrets.h completat)
  - Dupa schimbarea comutatoarelor: butonul RESET de pe placa.
  - Verificare: "esp":1 in mesajul "sistem"; cu backend-ul oprit 15 s, pagina de urgenta
-   apare pe http://casa-urgenta.local sau pe reteaua CasaSigura-Urgenta (192.168.4.1).
+   apare pe http://dome-urgenta.local sau pe reteaua Dome-Urgenta (192.168.4.1).
 ====================================================================

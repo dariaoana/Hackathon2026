@@ -1,7 +1,7 @@
 # Backend-ul casei, ca serviciu systemd, cu watchdog.
 # Instalare: vezi deploy/README.md. Schimba User si caile daca proiectul e in alta parte.
 [Unit]
-Description=Casa sigura - backend (FastAPI)
+Description=Dome - backend (FastAPI)
 After=network-online.target
 Wants=network-online.target
 # reporneste oricat de des: o casa pentru persoane vulnerabile nu are voie sa ramana fara backend

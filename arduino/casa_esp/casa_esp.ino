@@ -18,8 +18,8 @@
      brute și comanda ventilatorului, cu parolă; /stare.json: alimentarea;
    - fără JavaScript: aceleași pagini merg direct de pe placă și prin Pi
      (https://.../urgenta/, deploy/server_interfata.py);
-   - Wi-Fi-ul casei (http://casa-urgenta.local); rețeaua proprie
-     "CasaSigura-Urgenta" -> http://192.168.4.1 pornește când Pi-ul pică,
+   - Wi-Fi-ul casei (http://dome-urgenta.local); rețeaua proprie
+     "Dome-Urgenta" -> http://192.168.4.1 pornește când Pi-ul pică,
      la pană de curent sau dacă Wi-Fi-ul casei nu merge 30 s
    Placa: "Generic ESP8266 Module", Flash 4MB. Încărcare: DIP 5,6,7 ON.
    Funcționare: DIP 1,2,3,4 ON (vezi /docs/pini.txt).
@@ -302,7 +302,7 @@ void inceputPagina(String &h, const char *titlu, uint8_t refreshS, const char *s
   }
   h += F("<title>");
   h += titlu;
-  h += F(" · Casa sigură</title><style>");
+  h += F(" · Dome</title><style>");
   h += FPSTR(CSS);
   h += F("</style></head><body>");
 }
@@ -330,7 +330,7 @@ void textAlimentare(String &h) {
 }
 
 void bara(String &h) {
-  h += F("<header><span class=\"pl\"><i class=\"pt\"></i>Casa sigură · urgență</span><span class=\"pl\">");
+  h += F("<header><span class=\"pl\"><i class=\"pt\"></i>Dome · urgență</span><span class=\"pl\">");
   char ora[6];
   if (oraText(ora, sizeof(ora))) { h += ora; h += F(" · "); }
   iconBaterie(h);

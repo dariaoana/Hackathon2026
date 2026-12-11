@@ -1,4 +1,4 @@
-# Interfata – Casa Sigura (Persoana 5)
+# Interfata – Dome (Persoana 5)
 
 Display-ul de 7" din casa (800x480, kiosk) si telefonul locatarilor.
 Next.js 15 + Tailwind 4, exportat **static**: pe Raspberry Pi ajunge doar folderul `out/`

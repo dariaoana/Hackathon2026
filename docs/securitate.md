@@ -21,7 +21,7 @@
 ```
   Raspberry Pi (card SD)                     Stick USB
   ─────────────────────                      ─────────
-  CHEIE_PUBLICA  (doar cripteaza)            casa-sigura.cheie
+  CHEIE_PUBLICA  (doar cripteaza)            dome.cheie
   SECRET_PI      (deschide fisierul stick)     = cheia PRIVATA a casei,
   casa.db        (tot criptat)                   criptata cu SECRET_PI
                                                  si legata de seria stick-ului
@@ -116,7 +116,7 @@ sudo systemctl restart casa-backend
   datele se pierd.
 - Stick-ul de rezerva ramane recomandat: parola e pentru urgente, stick-ul e pentru fiecare zi.
 - Pe laptop, fara stick adevarat: `python scripts/creeaza_stick.py data/stick_test --fara-serie` si in `.env`
-  `STICK_CAUTA=data/stick_test/casa-sigura.cheie`.
+  `STICK_CAUTA=data/stick_test/dome.cheie`.
 
 ## Stick pierdut: parola de recuperare si pagina Administratie
 

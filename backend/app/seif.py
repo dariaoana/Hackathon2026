@@ -46,7 +46,7 @@ log = logging.getLogger(__name__)
 
 PREFIX = b"CS1"                      # versiunea formatului unei valori criptate
 LUNGIME_ID = 8                       # id-ul cheii de date
-NUME_FISIER_STICK = "casa-sigura.cheie"
+NUME_FISIER_STICK = "dome.cheie"
 _INFO_INVELIRE = b"casa-sigura/invelire-cheie-date/v1"
 _INFO_STICK = b"casa-sigura/fisier-stick/v1"
 
@@ -163,7 +163,7 @@ def _aad_fisier(serie: str) -> bytes:
 
 
 def continut_fisier_stick(privata: bytes, secret_pi_b64: str, serie: str | None) -> str:
-    """Textul fisierului casa-sigura.cheie: cheia privata criptata cu SECRET_PI si legata de serie."""
+    """Textul fisierului dome.cheie: cheia privata criptata cu SECRET_PI si legata de serie."""
     secret_pi = _din_b64(secret_pi_b64, 32, "SECRET_PI")
     sare, nonce = os.urandom(16), os.urandom(12)
     criptat = AESGCM(_cheie_fisier(secret_pi, sare)).encrypt(nonce, privata, _aad_fisier(serie or ""))

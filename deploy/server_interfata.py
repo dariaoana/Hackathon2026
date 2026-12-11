@@ -84,7 +84,7 @@ ASCULTA = os.environ.get("ASCULTA", "127.0.0.1")
 
 # Placa ESP: pe Wi-Fi-ul casei (mDNS) sau, cand routerul e fara curent, in reteaua ei (192.168.4.1).
 ESP_ADRESE = [a.strip().rstrip("/") for a in
-              os.environ.get("ESP_URL", "http://casa-urgenta.local,http://192.168.4.1").split(",") if a.strip()]
+              os.environ.get("ESP_URL", "http://dome-urgenta.local,http://192.168.4.1").split(",") if a.strip()]
 ESP_TIMEOUT_S = float(os.environ.get("ESP_TIMEOUT_S", "3"))
 LUMINA_REDUSA = float(os.environ.get("LUMINA_REDUSA", "0.15"))   # din lumina maxima, la pana de curent
 

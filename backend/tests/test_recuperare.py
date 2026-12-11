@@ -187,7 +187,7 @@ def test_deblocarea_cu_parola_expira_singura():
 def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
     stick = tmp_path / "stick"
     stick.mkdir()
-    m, parola = mediu_fara_stick(stick_cauta=(str(stick / "casa-sigura.cheie"),), stick_fara_serie=True)
+    m, parola = mediu_fara_stick(stick_cauta=(str(stick / "dome.cheie"),), stick_fara_serie=True)
     with m.client(LOCAL) as c:
         maria = m.antet(c, "222222")
         # fara date deblocate nu se poate face cheie noua
@@ -208,7 +208,7 @@ def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
         r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=maria)
         assert r.status_code == 200, r.text
 
-    privata_noua = citeste_fisier_stick(stick / "casa-sigura.cheie", chei.SECRET_PI, None)
+    privata_noua = citeste_fisier_stick(stick / "dome.cheie", chei.SECRET_PI, None)
     assert privata_noua != chei.PRIVATA
     assert m.db.deschide_cu_recuperare(normalizeaza_parola(parola_noua)) == privata_noua
     nou = Seif(m.db.seif.publica_b64)
@@ -221,11 +221,11 @@ def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
 def test_scrierea_pe_stick_cere_seria_usb(tmp_path):
     stick = tmp_path / "stick"
     stick.mkdir()
-    m = Mediu(deblocat=True, stick_cauta=(str(stick / "casa-sigura.cheie"),))
+    m = Mediu(deblocat=True, stick_cauta=(str(stick / "dome.cheie"),))
     with m.client(LOCAL) as c:
         r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=m.antet(c, "222222"))
         assert r.status_code == 409
-    assert not (stick / "casa-sigura.cheie").exists()
+    assert not (stick / "dome.cheie").exists()
 
 
 def test_blocarea_din_buton_tine_chiar_daca_cheia_ramane_in_pi(tmp_path):
@@ -233,7 +233,7 @@ def test_blocarea_din_buton_tine_chiar_daca_cheia_ramane_in_pi(tmp_path):
     from app.seif import continut_fisier_stick
     from app.stick import PazaStick
 
-    cheie = tmp_path / "casa-sigura.cheie"
+    cheie = tmp_path / "dome.cheie"
     cheie.write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
     paza = PazaStick(chei.seif(deblocat=False), chei.SECRET_PI, (str(cheie),), citeste_serie=lambda _c: None)
     assert paza.verifica().eveniment == "introdus" and paza.seif.deblocat
@@ -260,8 +260,8 @@ def test_redeschide_din_administratie(tmp_path):
 
     stick = tmp_path / "stick"
     stick.mkdir()
-    (stick / "casa-sigura.cheie").write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
-    m = Mediu(deblocat=False, stick_cauta=(str(stick / "casa-sigura.cheie"),), stick_fara_serie=True)
+    (stick / "dome.cheie").write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
+    m = Mediu(deblocat=False, stick_cauta=(str(stick / "dome.cheie"),), stick_fara_serie=True)
     with m.client(LOCAL) as c:
         maria = m.antet(c, "222222")
         m.nucleu.paza.verifica()

@@ -1,5 +1,5 @@
 [Unit]
-Description=Casa Sigura - paznicul camerei (reporneste viziunea cand camera nu da imagini)
+Description=Dome - paznicul camerei (reporneste viziunea cand camera nu da imagini)
 
 [Service]
 Type=oneshot
