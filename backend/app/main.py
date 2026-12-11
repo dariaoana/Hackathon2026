@@ -1530,18 +1530,34 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, "permis", "SPOTIFY DECONECTAT")
         return {"ok": True}
 
-    @app.get("/jurnal-acces", dependencies=ECRAN)
-    def jurnal_acces(limita: int = Query(100, ge=1, le=1000), _u: Utilizator = admin):
+    # jurnalul se vede si de pe telefon (dupa PIN); vizionarea de pe telefon intra in jurnal, cel mult o data la 10 min
+    # pe cont (pagina se actualizeaza singura la 10 s si altfel ar umple jurnalul cu propriile citiri)
+    jurnal_vazut_telefon: dict[int, float] = {}
+
+    def noteaza_jurnal_telefon(request: Request, u: Utilizator) -> None:
+        if display_local(request) or u.id is None:
+            return
+        acum = time.monotonic()
+        if acum - jurnal_vazut_telefon.get(u.id, -1e9) >= 600:
+            jurnal_vazut_telefon[u.id] = acum
+            jurnal(request, u, "permis", "JURNAL vazut (telefon)")
+
+    @app.get("/jurnal-acces")
+    @limiter.limit("30/minute")
+    def jurnal_acces(request: Request, limita: int = Query(100, ge=1, le=1000), _u: Utilizator = admin):
+        noteaza_jurnal_telefon(request, _u)
         valid, compromis = db.verifica_jurnal()
         return {"lant_valid": valid, "prima_intrare_compromisa": compromis, "intrari": db.jurnal(limita)}
 
-    @app.get("/jurnal", dependencies=ECRAN)
+    @app.get("/jurnal")
+    @limiter.limit("30/minute")
     def jurnal_interfata(request: Request, limita: int = Query(200, ge=1, le=1000), u: Utilizator = locatar):
         """Adminul si locatarul fara dizabilitati (acces_redus). Forma interfetei. Integritatea o verifica backend-ul (GET /jurnal-acces -> lant_valid):
         hash-urile sunt ale lantului real, nu se recalculeaza pentru afisare."""
         if acces_redus(u) or minor(u):
             jurnal(request, u, "refuzat (acces redus)" if acces_redus(u) else "refuzat (sub 18 ani)")
             raise interzis("Jurnalul nu e disponibil pentru acest cont")
+        noteaza_jurnal_telefon(request, u)
         return [{"id": i["id"], "timp": int(i["timp"] * 1000), "cine": i["utilizator"], "ce": i["actiune"],
                  "rezultat": "permis" if str(i["rezultat"]).startswith("permis") else "refuzat",
                  "detaliu": i["rezultat"], "prev": i["hash_anterior"], "hash": i["hash"]}

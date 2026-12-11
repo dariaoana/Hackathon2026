@@ -40,8 +40,8 @@ function testTelefon(): boolean {
 }
 // jurnalul ramane salvat pe Pi (criptat, cu lant de hash-uri); pagina arata ultimele JURNAL_LIMITA intrari
 const JURNAL_LIMITA = 1000;
-// doar pe ecranul casei: backend-ul refuza jurnalul de pe telefon (403), iar refuzurile repetate le noteaza santinela
-const vedeJurnalul = (s: Sesiune) => peEcranulCasei() && (s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor));
+// pe ecranul casei si pe telefon: adminul si locatarii adulti fara acces redus (backend-ul verifica la fel)
+const vedeJurnalul = (s: Sesiune) => s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor);
 
 export const peEcranulCasei = () =>
   typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname) && !testTelefon();
