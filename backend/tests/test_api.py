@@ -273,6 +273,23 @@ def test_sub_18_ani_fara_alerte_persoane_si_jurnal(m, c):
     assert c.get("/jurnal", headers=ion_h).status_code == 200
 
 
+def test_camera_pe_telefon_cu_bilet_de_unica_folosinta(m, c):
+    m.db.adauga_locatar("Andrei", "locatar", pin="555555", varsta=12)
+    with m.client(TELEFON) as t:
+        assert t.post("/api/camera/bilet").status_code == 401                              # fara PIN
+        assert t.post("/api/camera/bilet", headers=m.antet(t, "333333")).status_code == 403   # vizitator
+        assert t.post("/api/camera/bilet", headers=m.antet(t, "555555")).status_code == 403   # sub 18 ani
+        r = t.post("/api/camera/bilet", headers=m.antet(t, "111111"))
+        assert r.status_code == 200 and r.json()["expira_in"] == 60
+        bilet = r.json()["bilet"]
+        assert t.post("/intern/camera/bilet", headers=INTERN, json={"bilet": bilet}).status_code == 403   # nu din retea
+    assert c.post("/intern/camera/bilet", json={"bilet": bilet}).status_code == 403          # fara cheia interna
+    assert c.post("/intern/camera/bilet", headers=INTERN, json={"bilet": bilet}).status_code == 200
+    assert c.post("/intern/camera/bilet", headers=INTERN, json={"bilet": bilet}).status_code == 403   # o singura data
+    assert c.post("/intern/camera/bilet", headers=INTERN, json={"bilet": "x" * 43}).status_code == 403
+    assert any(i["actiune"] == "CAMERA LIVE (telefon)" and i["rezultat"] == "permis" for i in m.db.jurnal(50))
+
+
 def test_minorul_nu_confirma_cererea_de_ajutor(m, c):
     m.db.adauga_locatar("Andrei", "locatar", pin="555555", varsta=12)
     assert c.post("/api/ajutor", json={"locatar_id": m.ion}).status_code == 200

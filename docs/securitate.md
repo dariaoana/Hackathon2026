@@ -74,7 +74,10 @@ orice cerere care nu vine direct de pe ecranul casei ca „telefon”, la fiecar
 
 - **vede**: planul casei, temperaturile, gazul, alertele, cine e acasa si in ce camera, starea usii;
 - **poate**: aprinde / stinge lumini, deschide usa, porni ventilatorul, confirma alerte, SOS;
-- **nu poate**: vedea date medicale, profiluri, varste, contacte, istoric, jurnal, remindere, poze, video;
+- **nu poate**: vedea date medicale, profiluri, varste, contacte, istoric, jurnal, remindere, poze;
+- **camera live** doar pentru adulti dupa PIN: backend-ul da un bilet de unica folosinta (60 s ca sa fie folosit),
+  fluxul se opreste dupa 5 minute, fiecare deschidere apare in jurnal ca „CAMERA LIVE (telefon)”; minorii si
+  vizitatorii nu primesc bilet; biletul nu apare in loguri;
   adauga / sterge persoane; inrola fete sau cartele;
 - tot ce primeste are `Cache-Control: no-store` (nimic nu ramane salvat pe telefon), iar pe WebSocket ii ajung
   doar mesajele de stare (fara fete, video, recunoastere).

@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { sonerieMare } from '@/lib/stare';
+import { useImagineCamera } from '@/lib/cameraLive';
 import { amprentaDisponibila } from '@/lib/amprenta';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
@@ -168,6 +169,9 @@ export function SonerieEcran() {
   const [faraFata, setFaraFata] = useState(false);     // a trecut un timp si camera n-a vazut pe nimeni
   const mare = sonerieMare(s) || extinsa;
   const rezultat = Boolean(s?.identificat || s?.necunoscut);
+  // imaginea: pe ecran direct, pe telefon cu bilet (lib/cameraLive.ts); doar cand fereastra arata camera
+  const arataCamera = !!s && s.motiv !== 'prezenta' && mare && (stare.cameraLocatie === 'hol' || s.motiv === 'manual');
+  const live = useImagineCamera(arataCamera, s?.la ?? 0);
 
   useEffect(() => {
     setExtinsa(false);
@@ -227,7 +231,6 @@ export function SonerieEcran() {
   const laUsa = stare.cameraLocatie === 'hol';
   const inIncapere = !laUsa && s.motiv === 'manual';
   const numeIncapere = NUME_CAMERA[stare.cameraLocatie].toLowerCase();
-  const imagine = stare.viziune.disponibil && poateVedea && (laUsa || inIncapere);
   const [stareText, ton] = s.identificat
     ? [`${s.identificat} - recunoscut`, 'text-primar']
     : s.necunoscut ? ['Persoana necunoscuta', 'text-accent']
@@ -244,14 +247,14 @@ export function SonerieEcran() {
         </div>
         {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}
         <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[calc(44vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
-          {imagine ? (
+          {live.src ? (
             // fluxul MJPEG: chenarul si numele sunt desenate de serviciul de viziune
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/viziune/video?t=${s.la}`} alt={inIncapere ? `Camera din ${numeIncapere}, imagine live` : 'Camera de la usa, imagine live'} className="h-full w-full object-contain" />
+            <img src={live.src} alt={inIncapere ? `Camera din ${numeIncapere}, imagine live` : 'Camera de la usa, imagine live'} className="h-full w-full object-contain" />
           ) : !laUsa && !inIncapere ? (
             <span className="px-6">Camera video e acum in {numeIncapere}: la usa nu e nicio imagine.</span>
-          ) : !stare.viziune.disponibil ? (
-            <span className="px-6">Imaginea camerei se vede doar pe ecranul casei.</span>
+          ) : sesiune ? (
+            <span className="px-6">{live.motiv}</span>
           ) : (
             <span className="flex flex-col items-center gap-3 px-6">
               Deblocati (locatar sau administrator) ca sa vedeti imaginea.

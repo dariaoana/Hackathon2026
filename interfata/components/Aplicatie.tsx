@@ -99,6 +99,8 @@ function Schelet({ children }: { children: ReactNode }) {
       if (e.data?.tip === 'deschide' && typeof e.data.cale === 'string' && e.data.cale.startsWith('/')) router.push(e.data.cale);
     };
     navigator.serviceWorker.addEventListener('message', la);
+    // la deschiderea aplicatiei: ia imediat sw.js nou (altfel telefonul ramane pe versiunea veche pana la o navigare)
+    void navigator.serviceWorker.getRegistration('/').then((r) => r?.update()).catch(() => {});
     return () => navigator.serviceWorker.removeEventListener('message', la);
   }, [router]);
 
