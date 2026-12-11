@@ -148,7 +148,7 @@ export default function Prezentare() {
   const { intunecat, setTema } = useTema();
   useApare();
   return (
-    <div className="prez fundal-veghe relative min-h-dvh select-text overflow-x-clip text-scris">
+    <div className="prez fundal-veghe relative min-h-dvh select-none overflow-x-clip text-scris">
       {/* pixelii care urca incet prin fundal */}
       <div aria-hidden className="pointer-events-none fixed inset-0 overflow-hidden">
         {[6, 18, 31, 47, 58, 72, 84, 93].map((x, i) => (
@@ -157,7 +157,7 @@ export default function Prezentare() {
       </div>
 
       <div className="relative mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6">
-        <header className="trepte flex items-center gap-3 bg-panou/90 p-2.5 pr-3">
+        <header className="trepte sticky top-2 z-30 flex items-center gap-3 bg-panou/95 p-2.5 pr-3 backdrop-blur">
           {/* inapoi in aplicatie (pe ecranul casei nu exista bara de adrese) */}
           <Link href="/" aria-label="Inapoi in Dome" className="pixel flex min-h-11 shrink-0 items-center gap-1.5 bg-primar px-3 text-[12px] text-pe-primar transition-transform active:scale-95">
             <svg viewBox="0 0 8 8" className="h-2.5 w-2.5" fill="currentColor" shapeRendering="crispEdges" aria-hidden><path d="M4 0h2v2H4zM2 2h2v2H2zM0 4h2v0zM2 4h2v2H2zM4 6h2v2H4zM0 3h2v2H0z" /></svg>
