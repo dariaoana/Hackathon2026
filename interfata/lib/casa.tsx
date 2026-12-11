@@ -38,6 +38,10 @@ function testTelefon(): boolean {
     return sessionStorage.getItem('casa-telefon') === '1';
   } catch { return false; }
 }
+// jurnalul ramane salvat pe Pi (criptat, cu lant de hash-uri); pagina arata ultimele JURNAL_LIMITA intrari
+const JURNAL_LIMITA = 1000;
+const vedeJurnalul = (s: Sesiune) => s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor);
+
 export const peEcranulCasei = () =>
   typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname) && !testTelefon();
 
@@ -138,6 +142,8 @@ interface Context {
   jurnal: IntrareJurnal[];
   // null = lant intact; numar = prima intrare compromisa; undefined = nu s-a putut verifica
   verificaJurnal: () => Promise<number | null | undefined>;
+  /** Ia din nou jurnalul de pe Pi (pagina Jurnal il cere la deschidere si la cateva secunde). */
+  incarcaJurnal: () => void;
   /** Dupa ce datele s-au deblocat (Administratie > parola de recuperare): ia din nou persoanele etc. */
   reincarcaDate: () => void;
   /** Chat: un raspuns rapid (id) sau text propriu. null = trimis; altfel mesajul de eroare. */
@@ -414,7 +420,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     const t = faraPin ? setInterval(incarcaRemindere, 30_000) : undefined;
     if (sesiune?.token) {
       void cerere('GET', 'locatari', undefined, sesiune.token).then((r) => Array.isArray(r) && setLocatari(r.map(locatarSigur)));
-      if (sesiune.rol === 'admin' || (sesiune.rol === 'locatar' && !sesiune.accesRedus && !sesiune.minor)) void cerere('GET', 'jurnal', undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
+      if (vedeJurnalul(sesiune)) void cerere('GET', `jurnal?limita=${JURNAL_LIMITA}`, undefined, sesiune.token).then((r) => Array.isArray(r) && setJurnal(r));
     }
     return () => clearInterval(t);
   }, [live, sesiune, reincarcari, simplu]);
@@ -607,6 +613,12 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     }
   }, [sunaAcum]);
 
+  const incarcaJurnal = useCallback(() => {
+    const s = sesRef.current;
+    if (sim.current || !s?.token || !vedeJurnalul(s)) return;
+    void cerere('GET', `jurnal?limita=${JURNAL_LIMITA}`, undefined, s.token).then((r) => Array.isArray(r) && setJurnal(r));
+  }, []);
+
   const valoare = useMemo<Context>(() => ({
     stare, panaTest: panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deschide, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, mutaCamera,
     // live: lantul il verifica backend-ul (are formula lui de hash); simulator: local
@@ -616,6 +628,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
       if (!r || typeof r.lant_valid !== 'boolean') return undefined;
       return r.lant_valid ? null : Number(r.prima_intrare_compromisa);
     },
+    incarcaJurnal,
     blocheaza: () => setSesiune(null),
     seteazaModSimplu: async (activ) => {
       if (sim.current) { setModSimplu(activ); return true; }
@@ -755,7 +768,7 @@ export function CasaProvider({ children }: { children: ReactNode }) {
     jurnal,
     reincarcaDate: () => setReincarcari((n) => n + 1),
     trimiteMesaj,
-  }), [stare, panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, mutaCamera, remindere, sunaAcum, modifica, locatari, jurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
+  }), [stare, panaDemo, sesiune, modSimplu, simplu, asistentaAuto, fereastra, deblocheaza, deblocheazaCuAmprenta, comanda, confirma, ajutor, mutaCamera, remindere, sunaAcum, modifica, locatari, jurnal, incarcaJurnal, scrieJurnal, actualizeazaViziune, live, primeste, trimiteMesaj]);
 
   return (
     <AcumCtx.Provider value={acum}>
