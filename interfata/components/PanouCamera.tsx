@@ -72,6 +72,12 @@ function CasutaVideo({ id }: { id: CameraId }) {
           <img src="/viziune/video" alt={`Camera din ${NUME_CAMERA[id].toLowerCase()}, imagine live`} className="h-full w-full object-contain" />
         )}
       </div>
+      {id !== 'hol' && (
+        // in incapere camera nu deschide usa: doar recunoaste fata si asteapta gestul de ajutor
+        <p className="mt-2 flex items-center gap-2 text-xs text-estompat">
+          <span aria-hidden className="text-base">✋</span> Mana tinuta sus 2 secunde = cerere de ajutor (SOS)
+        </p>
+      )}
       {stare.viziune.disponibil && poateVedea && (
         <button type="button" className={`${btnSecundar} mt-2 w-full`} onClick={deschideCameraUsa}>Ecran mare</button>
       )}

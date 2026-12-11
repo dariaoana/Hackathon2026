@@ -218,18 +218,25 @@ export function SonerieEcran() {
     );
   }
   const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');   // vizitatorul nu vede camera
-  const imagine = stare.viziune.disponibil && poateVedea;
+  // Camera mutata in alta incapere (dormitor, baie...): acolo NU e camera de la usa. Deschisa de mana, doar
+  // recunoaste fata (urmarire) si asteapta gestul de ajutor; usa nu se deschide de acolo (backend + viziune).
+  // Soneria cat timp camera e in alta incapere: fara imagine (ar fi imaginea din incapere, nu de la usa).
+  const laUsa = stare.cameraLocatie === 'hol';
+  const inIncapere = !laUsa && s.motiv === 'manual';
+  const numeIncapere = NUME_CAMERA[stare.cameraLocatie].toLowerCase();
+  const imagine = stare.viziune.disponibil && poateVedea && (laUsa || inIncapere);
   const [stareText, ton] = s.identificat
     ? [`${s.identificat} - recunoscut`, 'text-primar']
     : s.necunoscut ? ['Persoana necunoscuta', 'text-accent']
-      : faraFata ? ['Nu se vede nicio fata la camera', 'text-estompat']
-        : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
+      : inIncapere ? ['Camera urmareste incaperea', 'text-scris']
+        : faraFata ? ['Nu se vede nicio fata la camera', 'text-estompat']
+          : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
 
   return (
-    <Ecran eticheta={stare.cameraLocatie === 'hol' ? 'Camera de la usa' : `Camera din ${NUME_CAMERA[stare.cameraLocatie]}`}>
+    <Ecran eticheta={laUsa ? 'Camera de la usa' : inIncapere ? `Camera din ${NUME_CAMERA[stare.cameraLocatie]}` : TITLU_CAMERA[s.motiv]}>
       <Card className="w-full max-w-2xl p-4 sm:p-5">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{s.motiv === 'manual' && stare.cameraLocatie !== 'hol' ? `Camera activa · ${NUME_CAMERA[stare.cameraLocatie]}` : `${TITLU_CAMERA[s.motiv]} · Hol`}</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{inIncapere ? `Camera activa · ${NUME_CAMERA[stare.cameraLocatie]}` : `${TITLU_CAMERA[s.motiv]} · Hol`}</span>
           {stare.viziune.model && <span className="font-mono text-[10px] text-estompat">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
         </div>
         {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}
@@ -237,9 +244,11 @@ export function SonerieEcran() {
           {imagine ? (
             // fluxul MJPEG: chenarul si numele sunt desenate de serviciul de viziune
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/viziune/video?t=${s.la}`} alt="Camera de la usa, imagine live" className="h-full w-full object-contain" />
+            <img src={`/viziune/video?t=${s.la}`} alt={inIncapere ? `Camera din ${numeIncapere}, imagine live` : 'Camera de la usa, imagine live'} className="h-full w-full object-contain" />
+          ) : !laUsa && !inIncapere ? (
+            <span className="px-6">Camera video e acum in {numeIncapere}: la usa nu e nicio imagine.</span>
           ) : !stare.viziune.disponibil ? (
-            <span className="px-6">Camera de la usa nu e disponibila aici (imaginea se vede doar pe ecranul casei).</span>
+            <span className="px-6">Imaginea camerei se vede doar pe ecranul casei.</span>
           ) : (
             <span className="flex flex-col items-center gap-3 px-6">
               Deblocati (locatar sau administrator) ca sa vedeti imaginea.
@@ -249,7 +258,16 @@ export function SonerieEcran() {
         </div>
         {/* subtitrare mare pentru cine nu aude soneria: cine e la usa, scris cat mai vizibil */}
         <h2 className={`mt-2 font-semibold ${s.identificat || s.necunoscut ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl'} ${ton}`}>{stareText}</h2>
-        {s.mesaj && !s.identificat && <p className="mt-1 text-sm text-estompat">{s.mesaj}</p>}
+        {s.mesaj && !s.identificat && !inIncapere && <p className="mt-1 text-sm text-estompat">{s.mesaj}</p>}
+        {inIncapere ? (
+          <>
+            <p className="mt-2 flex items-center gap-3 rounded-2xl bg-accent/10 p-3 text-sm ring-1 ring-accent/40">
+              <span aria-hidden className="text-2xl">✋</span>
+              <span>Ajutor fara telefon: ridicati mana deasupra umarului si tineti-o sus 2 secunde. Camera cheama ajutorul (SOS).</span>
+            </p>
+            <button type="button" className={`${btnSecundar} mt-3 w-full`} onClick={inchideSonerie}>Inchide</button>
+          </>
+        ) : (
         <div className="mt-3 grid grid-cols-2 gap-3">
           {poateVedea ? (
             <button type="button" disabled={deschisa} className={btnPrimar} onClick={() => { comanda('USA:DESCHIDE'); setDeschisa(true); }}>
@@ -258,6 +276,7 @@ export function SonerieEcran() {
           ) : <span className="self-center text-xs text-estompat">Usa: doar locatarii</span>}
           <button type="button" className={btnSecundar} onClick={inchideSonerie}>Inchide</button>
         </div>
+        )}
       </Card>
     </Ecran>
   );
