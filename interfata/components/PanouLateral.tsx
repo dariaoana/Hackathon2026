@@ -5,6 +5,7 @@ import { useCasa } from '@/lib/casa';
 import { TITLU } from '@/lib/instructiuni';
 import { type Alerta, type CameraId } from '@/lib/tipuri';
 import { Card, Pill } from './ui';
+import { vedeAlerte } from './Navigare';
 
 export function CardAlerta({ a, onClick }: { a: Alerta; onClick?: () => void }) {
   const stil = a.nivel === 'urgenta' ? 'border-accent/40 bg-accent/10' : a.nivel === 'atentie' ? 'border-atentie/40 bg-atentie/10' : 'border-scris/10 bg-fond/60';
@@ -24,7 +25,7 @@ const Eticheta = ({ children }: { children: string }) => (
 );
 
 export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) => void }) {
-  const { stare } = useCasa();
+  const { stare, sesiune } = useCasa();
   const alerte = [...stare.alerte].sort((a, b) => (a.nivel === b.nivel ? b.timp - a.timp : a.nivel === 'urgenta' ? -1 : 1));
 
   return (
@@ -41,7 +42,9 @@ export default function PanouLateral({ onCamera }: { onCamera: (id: CameraId) =>
 
       <section className="min-h-0 flex-1">
         <Eticheta>Alerte</Eticheta>
-        {alerte.length === 0 ? (
+        {!vedeAlerte(sesiune) ? (
+          <p className="text-sm text-estompat">Alertele le vad adultii din casa.</p>
+        ) : alerte.length === 0 ? (
           <p className="text-sm text-estompat">Nicio alerta</p>
         ) : (
           <ul className="space-y-2">

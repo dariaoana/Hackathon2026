@@ -24,8 +24,9 @@ self.addEventListener('push', (e) => {
   let n = {};
   try { n = e.data ? e.data.json() : {}; } catch { n = { titlu: 'Dome', text: e.data ? e.data.text() : '' }; }
   e.waitUntil((async () => {
-    // aplicatia e deschisa si in fata: mesajul si reminderul se vad deja pe ecran; urgentele apar oricum
-    if (!n.urgent) {
+    // aplicatia e deschisa si in fata: mesajul si reminderul se vad deja pe ecran; urgentele apar oricum,
+    // la fel testul („mereu”: butonul se apasa chiar din aplicatie, deschisa)
+    if (!n.urgent && !n.mereu) {
       const ferestre = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       if (ferestre.some((f) => f.visibilityState === 'visible' && f.focused)) return;
     }

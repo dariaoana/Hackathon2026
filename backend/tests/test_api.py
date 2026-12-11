@@ -252,6 +252,35 @@ def test_roluri(m, c):
         assert obtinut == coduri, (cale, obtinut)
 
 
+def test_sub_18_ani_fara_alerte_persoane_si_jurnal(m, c):
+    andrei = m.db.adauga_locatar("Andrei", "locatar", pin="555555", categorii=["autism"], varsta=12)
+    m.db.adauga_locatar("Tudor", "locatar", pin="666666", categorii=["copil"])        # fara varsta, dar copil
+    r = c.post("/api/auth/pin", json={"pin": "555555"}).json()
+    assert r["minor"] is True and r["acces_redus"] is False                            # autismul nu e acces redus
+    assert c.post("/api/auth/pin", json={"pin": "666666"}).json()["minor"] is True
+    ion = c.post("/api/auth/pin", json={"pin": "111111"}).json()
+    assert ion["minor"] is False                                                       # Ion, 78 de ani
+    assert c.post("/api/auth/pin", json={"pin": "222222"}).json()["minor"] is False    # adminul
+
+    andrei_h = {"Authorization": f"Bearer {r['token']}"}
+    assert c.get("/alerte", headers=andrei_h).status_code == 403
+    assert c.get("/jurnal", headers=andrei_h).status_code == 403
+    lista = c.get("/locatari", headers=andrei_h).json()
+    assert all(set(l) == {"id", "nume", "rol", "camera"} for l in lista if l["id"] != andrei)   # doar planul casei
+    # adultii vad in continuare tot
+    ion_h = {"Authorization": f"Bearer {ion['token']}"}
+    assert c.get("/alerte", headers=ion_h).status_code == 200
+    assert c.get("/jurnal", headers=ion_h).status_code == 200
+
+
+def test_minorul_nu_confirma_cererea_de_ajutor(m, c):
+    m.db.adauga_locatar("Andrei", "locatar", pin="555555", varsta=12)
+    assert c.post("/api/ajutor", json={"locatar_id": m.ion}).status_code == 200
+    aid = next(a["id"] for a in m.nucleu.motor.alerte_active() if a.get("regula") == "ajutor")
+    assert c.post(f"/api/alerte/{aid}/confirma", headers=m.antet(c, "555555")).status_code == 403
+    assert c.post(f"/api/alerte/{aid}/confirma", headers=m.antet(c, "222222")).status_code == 200
+
+
 def test_date_medicale_doar_pentru_el_si_admin(m, c):
     lista = c.get("/locatari", headers=m.antet(c, "111111")).json()
     assert "date_medicale" not in str(lista) and {l["nume"] for l in lista} == {"Ion", "Maria", "Ana"}

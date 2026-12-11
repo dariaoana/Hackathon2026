@@ -87,8 +87,9 @@ export interface Viziune { disponibil: boolean; model?: string; functioneaza?: b
 // Cartela RFID citita la usa (mesajul backend-ului {"tip":"cartela"}): permis = usa s-a deschis
 export interface Cartela { la: number; rezultat: 'permis' | 'refuzat' | 'blocat' | 'esuat'; nume: string | null }
 
-/** accesRedus: locatar cu dizabilitati (backend: acces_redus) -> fara Jurnal si Persoane. */
-export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string; accesRedus?: boolean }
+/** accesRedus: locatar cu dizabilitati (backend: acces_redus) -> fara Jurnal si Persoane.
+ *  minor: locatar sub 18 ani sau cu categoria „copil” (backend: minor) -> fara Alerte, Persoane si Jurnal. */
+export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string; accesRedus?: boolean; minor?: boolean }
 
 export interface StareCasa {
   camere: Record<CameraId, StareCamera>;
