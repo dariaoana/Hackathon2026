@@ -1,5 +1,5 @@
 ====================================================================
-  CASA SIGURA - CE MAI E DE FACUT (plan de lucru pentru toata echipa)
+  DOME - CE MAI E DE FACUT (plan de lucru pentru toata echipa)
   Starea: 10 decembrie 2026, 00:40 (actualizat dupa 61 de commit-uri pe
   main fata de varianta din 9 dec, 19:33). Se testeaza senzorii unul cate
   unul, apoi firmware-ul complet, apoi legaturile dintre placi.
@@ -201,7 +201,7 @@ ele intra in config.h (Arduino) si algoritm/config.py.
      "Mod autonom"; baia apare "Senzori opriti (economie)"
  [ ] Pagina de detalii cere parola; 5 parole gresite -> blocat 5 minute
  [ ] Butonul de ventilator de pe pagina merge DOAR cat Pi-ul e cazut
- [ ] Routerul oprit -> dupa 30 s apare reteaua "CasaSigura-Urgenta", http://192.168.4.1
+ [ ] Routerul oprit -> dupa 30 s apare reteaua "Dome-Urgenta", http://192.168.4.1
 
 3.2 Mega <-> Raspberry Pi (USB)
  [x] Backend: cititor serial cu CRC, seq, reconectare, HEARTBEAT la 5 s,

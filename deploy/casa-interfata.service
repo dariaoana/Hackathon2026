@@ -1,5 +1,5 @@
 [Unit]
-Description=Casa Sigura - interfata (fisierele din interfata/out, port 3000)
+Description=Dome - interfata (fisierele din interfata/out, port 3000)
 After=network.target
 
 [Service]

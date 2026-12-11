@@ -39,7 +39,7 @@ DB = Path(os.environ.get("ACCES_DB", os.path.expanduser("~/casa/backend/data/cas
 VALABILITATE_PROVOCARE_S = 120
 VALABILITATE_COD_S = 300
 MAX_ESECURI, BLOCARE_S = 5, 120
-NUME_RP = "Casa Sigura"
+NUME_RP = "Dome"
 # Numele persoanelor sunt criptate in baza de date (cheia e pe stick): le cerem backend-ului.
 # Le seteaza server_interfata.py (din viziune/.env).
 BACKEND = os.environ.get("BACKEND_URL", "http://127.0.0.1:8000")

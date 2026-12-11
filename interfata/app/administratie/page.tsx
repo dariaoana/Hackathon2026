@@ -50,7 +50,7 @@ function ParolaNoua({ parola, onGata, titlu = 'Parola de recuperare noua', text 
 
 /** Jos de tot: inchide interfata de pe ecran si ramane desktop-ul Raspberry Pi-ului. Senzorii, alertele,
  *  camera si telefoanele merg mai departe (serviciile raman pornite); interfata se redeschide din
- *  iconita "Casa Sigura" de pe desktop sau la repornire. Inchiderea o face serverul interfetei de pe Pi
+ *  iconita "Dome" de pe desktop sau la repornire. Inchiderea o face serverul interfetei de pe Pi
  *  (deploy/server_interfata.py, POST /__iesi), doar pentru cererile venite chiar de pe ecran. */
 function IesireInSistem() {
   const [confirma, setConfirma] = useState(false);

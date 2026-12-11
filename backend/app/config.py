@@ -28,7 +28,9 @@ def _obligatoriu(nume: str) -> str:
 
 
 # Unde monteaza Raspberry Pi OS stick-urile USB
-STICK_IMPLICIT = "/media/*/*/casa-sigura.cheie,/run/media/*/*/casa-sigura.cheie,/mnt/*/casa-sigura.cheie"
+STICK_IMPLICIT = "/media/*/*/dome.cheie,/run/media/*/*/dome.cheie,/mnt/*/dome.cheie"
+# Stick-urile facute inainte de numele Dome au fisierul casa-sigura.cheie: se citesc mai departe.
+STICK_IMPLICIT += ",/media/*/*/casa-sigura.cheie,/run/media/*/*/casa-sigura.cheie,/mnt/*/casa-sigura.cheie"
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,5 @@
 [Unit]
-Description=Casa Sigura - verifica camera la 30 s
+Description=Dome - verifica camera la 30 s
 
 [Timer]
 OnBootSec=2min

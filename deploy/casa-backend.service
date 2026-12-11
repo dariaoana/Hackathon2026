@@ -1,5 +1,5 @@
 [Unit]
-Description=Casa Sigura - backend (FastAPI, port 8000)
+Description=Dome - backend (FastAPI, port 8000)
 After=network.target casa-arduino-fals.service
 
 [Service]

@@ -7,7 +7,7 @@ Pe Raspberry Pi, cu stick-ul introdus (Raspberry Pi OS il monteaza in /media/<ut
 
 Pe laptop, pentru teste (fara stick adevarat):
     python scripts/creeaza_stick.py data/stick_test --fara-serie
-    si in .env: STICK_CAUTA=data/stick_test/casa-sigura.cheie
+    si in .env: STICK_CAUTA=data/stick_test/dome.cheie
 
 Ce face:
 - genereaza perechea de chei a casei; scrie CHEIE_PUBLICA in backend/.env;
