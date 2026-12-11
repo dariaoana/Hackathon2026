@@ -1,6 +1,6 @@
 'use client';
 
-import { useCasa, useAcum } from '@/lib/casa';
+import { useCasa, useAcum, peEcranulCasei } from '@/lib/casa';
 import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
 import { useSlide } from '@/lib/slide';
@@ -33,19 +33,29 @@ const IconCamera = ({ taiata = false }: { taiata?: boolean }) => (
   </svg>
 );
 
-/** Casuta „Camera video” din panoul fiecarei incaperi. Casa are o camera (cameraLocatie, de obicei holul):
- *  acolo, imaginea live (doar locatarii; fluxul vine doar pe ecranul casei, prin serverul interfetei);
- *  in rest, o casuta compacta „nicio camera”. Fluxul MJPEG se inchide singur cand panoul se inchide. */
+/** Casuta „Camera video” din panoul fiecarei incaperi. Casa are O SINGURA camera, mutata dintr-o incapere
+ *  in alta (cameraLocatie): in incaperea ei, imaginea live (doar locatarii; fluxul vine doar pe ecranul casei);
+ *  in celelalte, unde e acum si „Muta camera aici” (adminul, pe ecranul casei: mutarea e a lui, pentru
+ *  intimitate). In hol camera doar recunoaste fata la usa; in rest recunoaste fata si gestul de ajutor.
+ *  Fluxul MJPEG se inchide singur cand panoul se inchide. */
 function CasutaVideo({ id }: { id: CameraId }) {
-  const { stare, sesiune, deschideCameraUsa } = useCasa();
+  const { stare, sesiune, deschideCameraUsa, mutaCamera } = useCasa();
   if (stare.cameraLocatie !== id) {
+    const poateMuta = sesiune?.rol === 'admin' && peEcranulCasei();
     return (
-      <div className="mt-3 flex items-center gap-3 rounded-2xl bg-fond/70 p-3 text-estompat ring-1 ring-scris/[.05]">
-        <IconCamera taiata />
-        <span className="min-w-0">
-          <span className="block text-[10px] uppercase tracking-wider">Camera video</span>
-          <span className="block text-sm">Nicio camera video montata in {NUME_CAMERA[id].toLowerCase()}</span>
-        </span>
+      <div className="mt-3 rounded-2xl bg-fond/70 p-3 text-estompat ring-1 ring-scris/[.05]">
+        <div className="flex items-center gap-3">
+          <IconCamera taiata />
+          <span className="min-w-0">
+            <span className="block text-[10px] uppercase tracking-wider">Camera video</span>
+            <span className="block text-sm">Camera casei e acum in {NUME_CAMERA[stare.cameraLocatie].toLowerCase()}</span>
+          </span>
+        </div>
+        {poateMuta ? (
+          <button type="button" className={`${btnSecundar} mt-2 w-full`} onClick={() => mutaCamera(id)}>Muta camera aici</button>
+        ) : (
+          <p className="mt-1.5 text-xs">Doar administratorul o poate muta aici, de pe ecranul casei.</p>
+        )}
       </div>
     );
   }
@@ -72,7 +82,9 @@ function CasutaVideo({ id }: { id: CameraId }) {
           <img src="/viziune/video" alt={`Camera din ${NUME_CAMERA[id].toLowerCase()}, imagine live`} className="h-full w-full object-contain" />
         )}
       </div>
-      {id !== 'hol' && (
+      {id === 'hol' ? (
+        <p className="mt-2 text-xs text-estompat">La usa: doar recunoasterea fetei.</p>
+      ) : (
         // in incapere camera nu deschide usa: doar recunoaste fata si asteapta gestul de ajutor
         <p className="mt-2 flex items-center gap-2 text-xs text-estompat">
           <span aria-hidden className="text-base">✋</span> Mana tinuta sus 2 secunde = cerere de ajutor (SOS)
