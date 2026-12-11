@@ -10,6 +10,7 @@ import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
 import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, MARIMI, useTema, type Acces, type Tema } from '@/lib/tema';
 import { Ecran } from './Ecran';
+import Link from 'next/link';
 import { Card, Toggle, btnPericol, btnPrimar, btnSecundar } from './ui';
 import NotificariTelefon from './Notificari';
 
@@ -467,6 +468,7 @@ export function Setari() {
                 </button>
               ))}
             </div>
+            <Link href="/demo" onClick={() => deschide(null)} className={`${btnPrimar} mt-2 w-full`}>Demo-uri prezentare</Link>
           </>
         )}
         <ButonReset dupa={() => setV(true)} />

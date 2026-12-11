@@ -206,6 +206,10 @@ class ModSimplu(BaseModel):
     mod_simplu: bool
 
 
+class CerereCamera(BaseModel):
+    camera: str = Field(max_length=20)
+
+
 def _text_afectiuni(date: dict | None) -> str:
     if not isinstance(date, dict):
         return ""
@@ -602,6 +606,21 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
         jurnal(request, u, "permis", "mod simplu " + ("pornit" if cerere.mod_simplu else "oprit"))
         return {"mod_simplu": db.mod_simplu()}
 
+    @app.get("/camera/locatie")
+    def camera_locatie_citeste(request: Request, _u: Utilizator = Depends(afisaj_sau_display_local)):
+        """Unde e camera video (nimic personal): {"camera": "hol"}. La intrare = usa si sonerie; in alta camera = urmarire."""
+        return {"camera": db.camera_locatie()}
+
+    @app.post("/camera/locatie", dependencies=[Depends(mod_ecran_sau_distanta)])
+    async def camera_locatie_seteaza(cerere: CerereCamera, request: Request, u: Utilizator = admin):
+        """Apartinatorul (admin) muta camera in alta incapere. Doar de pe ecranul casei sau cu cheia de acces de pe telefon."""
+        try:
+            camera = await nucleu.muta_camera(cerere.camera)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Camera necunoscuta")
+        jurnal(request, u, "permis", f"camera mutata in {camera}")
+        return {"camera": camera}
+
     @app.post("/auth/pin")
     @limiter.limit("5/minute")
     def auth_pin(request: Request, cerere: CererePin):
@@ -719,6 +738,14 @@ def creeaza_app(setari: Setari | None = None, db: BazaDate | None = None, citito
             return {"ok": True, "deja_cerut": True}   # ajutorul e deja chemat; ecranul ramane blocat
         await nucleu.distribuie(nucleu.motor.cere_ajutor(locatar_id=cerere.locatar_id, camera=cerere.camera))
         return {"ok": True}
+
+    @app.get("/demo/praguri")
+    async def demo_praguri(request: Request):
+        """Prezentare: pragul de cadere in baie al fiecarei persoane (din profil vs invatat din rutina).
+        Doar de pe ecranul casei sau cu cont de admin: pragurile trec drept date despre profil."""
+        if not (token_din_cerere(request) is None and display_local(request)):
+            cere("admin")(request)
+        return nucleu.motor.praguri_baie()
 
     @app.post("/demo/scenariu")
     async def demo_scenariu(cerere: CerereScenariu, request: Request):

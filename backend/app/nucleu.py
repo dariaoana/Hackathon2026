@@ -42,6 +42,7 @@ TIMEOUT_ACK_S = 1.0
 TIMEOUT_JURNAL_S = 8.0
 # Comenzile fara ack, conform protocolului
 FARA_ACK = ("HEARTBEAT", "STARE", "LOG:CITESTE")
+CAMERA_INTRARE = "hol"   # doar camera de aici deschide usa (recunoastere faciala) si suna soneria
 # Singurele comenzi pe care viziunea are voie sa le ceara
 COMENZI_VIZIUNE = ("LUMINA:INTRARE:ON", "LUMINA:INTRARE:OFF")
 # Campul "lumini" de la Arduino: o litera pe camera, in ordinea asta ('1' aprinsa, '0' stinsa, '-' nemontata)
@@ -197,6 +198,7 @@ class Nucleu:
             self._sarcini.append(asyncio.create_task(self._simuleaza_camere(camere_sim), name="camere-simulate"))
         self.cititor.porneste()
         self.in_fundal(self.sincronizeaza_fete())
+        self.in_fundal(self.sincronizeaza_locatie_camera())
         notifica("READY=1")
 
     async def opreste(self) -> None:
@@ -872,6 +874,9 @@ class Nucleu:
         if ev.get("camera"):
             await self.distribuie(self.motor.actualizeaza_persoana(locatar["id"], ev["camera"]))
         motiv = self.refuz_usa_fata(locatar, bool(ev.get("viu")))
+        if ev.get("camera") not in (None, CAMERA_INTRARE):
+            await self.difuzeaza(ev)      # camera e in alta incapere: doar urmarire, usa nu se deschide de acolo
+            return
         if motiv:
             self.db.adauga_jurnal(cine, "USA:DESCHIDE (recunoastere faciala)", f"refuzat ({motiv})")
         else:
@@ -911,6 +916,20 @@ class Nucleu:
 
             self.in_fundal(inchide())
         return ack
+
+    async def sincronizeaza_locatie_camera(self) -> None:
+        """Viziunea nu tine minte unde e camera dupa o repornire: ii spunem noi, din baza de date."""
+        await self.viziune.seteaza_locatie(self.db.camera_locatie())
+
+    async def muta_camera(self, camera: str) -> str:
+        """Camera video e mutata in alta incapere. La intrare (hol): recunoastere la usa si sonerie. In alta incapere:
+        urmarirea persoanelor, gestul de ajutor si caderea; usa nu se deschide de acolo."""
+        if camera not in self.motor.cfg.camere:
+            raise ValueError("camera necunoscuta")
+        self.db.seteaza_camera_locatie(camera)
+        await self.viziune.seteaza_locatie(camera)
+        await self.difuzeaza({"tip": "camera_locatie", "camera": camera})
+        return camera
 
     async def sincronizeaza_fete(self) -> bool:
         """Viziunea tine embedding-urile doar in RAM: i le trimitem la pornire si dupa orice schimbare."""
@@ -1049,6 +1068,7 @@ class Nucleu:
         ]
         mesaje += self.motor.stare_camere()
         mesaje += [{**a, "tip": "alerta"} for a in self.motor.alerte_active()]
+        mesaje.append({"tip": "camera_locatie", "camera": self.db.camera_locatie()})
         if self.camera_video:
             mesaje.append(self.camera_video)
         if self.radio:

@@ -1,6 +1,6 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { culoareCamera } from '@/lib/stare';
 import { DreptunghiPuls, PulsSvg } from './Puls';
 import { CAMERE, NUME_CAMERA, type CameraId, type Culoare, type Persoana, type StareCamera } from '@/lib/tipuri';
@@ -75,13 +75,32 @@ interface Props {
   onSelect?: (id: CameraId) => void;
   arataValori: boolean;
   lumini: Partial<Record<CameraId, boolean>>;   // lumina aprinsa, pe fiecare camera
-  onCameraUsa?: () => void;                     // iconita camerei de la intrare
+  onCameraUsa?: () => void;                     // atingere pe iconita camerei: imaginea live
+  cameraLocatie?: CameraId;                     // unde e camera video (hol = la usa, altfel in incapere)
+  onMutaCamera?: (camera: CameraId) => void;    // admin: iconita se trage in alta incapere
   usaDeschisa?: boolean;                        // usa de la intrare: rosie cat e deschisa
 }
 
-export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini, onCameraUsa, usaDeschisa }: Props) {
+export default function FloorPlan({ camere, persoane, acum, selectata, onSelect, arataValori, lumini, onCameraUsa, usaDeschisa, cameraLocatie = 'hol', onMutaCamera }: Props) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [tras, setTras] = useState<{ x: number; y: number; sus: CameraId | null } | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const laIntrare = cameraLocatie === 'hol';
+  const ancora = laIntrare ? { x: 549, y: 166 } : { x: POZITII[cameraLocatie].x + POZITII[cameraLocatie].w - 28, y: POZITII[cameraLocatie].y + POZITII[cameraLocatie].h - 28 };
+
+  /** Coordonatele atingerii in sistemul planului (viewBox 600x400). */
+  const inPlan = (e: React.PointerEvent) => {
+    const m = svgRef.current?.getScreenCTM();
+    if (!m) return null;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return { x: p.x, y: p.y };
+  };
+  const camera_la = (x: number, y: number): CameraId | null =>
+    CAMERE.find((c) => { const r = POZITII[c]; return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }) ?? null;
+  const urmatoarea = () => CAMERE[(CAMERE.indexOf(cameraLocatie) + 1) % CAMERE.length];
+
   return (
-    <svg viewBox="0 0 600 400" className="h-full w-full select-none" role="group" aria-label="Planul casei">
+    <svg ref={svgRef} viewBox="0 0 600 400" className="h-full w-full select-none" role="group" aria-label="Planul casei">
       <defs>
         <pattern id="grila" width="20" height="20" patternUnits="userSpaceOnUse">
           <path d="M20 0H0V20" fill="none" style={{ stroke: 'var(--c-scris)' }} strokeOpacity=".05" />
@@ -207,15 +226,45 @@ export default function FloorPlan({ camere, persoane, acum, selectata, onSelect,
       </g>
 
       {/* camera de la usa (sonerie): o atingere deschide imaginea live cu recunoasterea faciala */}
+      {tras?.sus && tras.sus !== cameraLocatie && (
+        <rect x={POZITII[tras.sus].x + 3} y={POZITII[tras.sus].y + 3} width={POZITII[tras.sus].w - 6} height={POZITII[tras.sus].h - 6}
+          fill="none" strokeWidth="3" strokeDasharray="8 6" style={{ stroke: 'var(--c-accent)' }} pointerEvents="none" />
+      )}
       {onCameraUsa && (
         <g
-          role="button" tabIndex={0} aria-label="Camera de la usa" className="cursor-pointer outline-none"
-          onClick={(e) => { e.stopPropagation(); onCameraUsa(); }}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onCameraUsa()}
-          transform="translate(549, 166)"
+          role="button" tabIndex={0}
+          aria-label={laIntrare ? 'Camera de la usa: recunoastere faciala si sonerie' : `Camera din ${NUME_CAMERA[cameraLocatie]}: urmarire si gest de ajutor`}
+          className={`outline-none ${onMutaCamera ? 'cursor-grab touch-none' : 'cursor-pointer'}`}
+          onClick={(e) => { e.stopPropagation(); if (!start.current) onCameraUsa(); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') onCameraUsa();
+            else if (onMutaCamera && (e.key === 'm' || e.key === 'M')) onMutaCamera(urmatoarea());   // tastatura: muta in camera urmatoare
+          }}
+          onPointerDown={(e) => {
+            if (!onMutaCamera) return;
+            const p = inPlan(e);
+            if (!p) return;
+            (e.currentTarget as SVGGElement).setPointerCapture(e.pointerId);
+            start.current = p;
+          }}
+          onPointerMove={(e) => {
+            if (!start.current) return;
+            const p = inPlan(e);
+            if (!p) return;
+            if (Math.hypot(p.x - start.current.x, p.y - start.current.y) > 8 || tras) setTras({ x: p.x, y: p.y, sus: camera_la(p.x, p.y) });
+          }}
+          onPointerUp={() => {
+            const t = tras;
+            setTras(null);
+            if (t?.sus && t.sus !== cameraLocatie) onMutaCamera?.(t.sus);
+            setTimeout(() => { start.current = null; }, 0);   // dupa onClick: tragerea nu deschide imaginea
+          }}
+          onPointerCancel={() => { setTras(null); start.current = null; }}
+          transform={`translate(${tras ? tras.x : ancora.x}, ${tras ? tras.y : ancora.y})`}
         >
-          <PulsSvg cx={0} cy={0} r={19} culoare="var(--c-accent)" durata="2.4s" />
-          <rect x="-17" y="-17" width="34" height="34" style={{ fill: 'var(--c-accent)' }} />
+          <title>{onMutaCamera ? 'Trage in alta incapere' : ''}</title>
+          <PulsSvg cx={0} cy={0} r={19} culoare={laIntrare ? 'var(--c-accent)' : 'var(--c-primar)'} durata="2.4s" />
+          <rect x="-17" y="-17" width="34" height="34" style={{ fill: laIntrare ? 'var(--c-accent)' : 'var(--c-primar)' }} />
           <rect x="-9" y="-6" width="13" height="12" fill="none" stroke="#fff" strokeWidth="2" />
           <path d="M4 -2 L10 -6 V6 L4 2 Z" fill="#fff" />
         </g>
