@@ -197,6 +197,9 @@ export function SonerieEcran() {
   }, [s?.la, rezultat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!s) return null;
+  // Miscarea / prezenta din hol NU mai deschide nimic pe ecran (nici banda, nici fereastra la recunoastere):
+  // incarca ecranul aproape mereu. Raman soneria (butonul de la usa) si camera deschisa de mana.
+  if (s.motiv === 'prezenta') return null;
   if (!mare) {
     // doar miscare la usa: banda mica, fara imagine (camera nu trimite video degeaba), fara voce
     return (
