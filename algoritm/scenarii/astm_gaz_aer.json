@@ -1,5 +1,5 @@
 {
-  "nume": "Astm: prag de gaz cu 30% mai mic + aer prost pornește ventilatorul",
+  "nume": "Astm: prag de gaz cu 30% mai mic + aer prost porneste ventilatorul",
   "ora_start": "2026-12-10T15:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 5, "nume": "Andrei", "categorii": ["astm"]}],

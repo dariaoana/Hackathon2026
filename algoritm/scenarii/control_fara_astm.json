@@ -1,5 +1,5 @@
 {
-  "nume": "Control: aceleași valori, fără astm -> gazul 270 NU e alertă, aerul prost e doar info",
+  "nume": "Control: aceleasi valori, fara astm -> gazul 270 NU e alerta, aerul prost e doar info",
   "ora_start": "2026-12-10T15:00:00",
   "config": {"mod_demo": false},
   "locatari": [{"id": 6, "nume": "Ana", "categorii": []}],

@@ -1,27 +1,27 @@
-"""Seiful casei: toate datele criptate, iar cheia de citire stă pe un stick USB (cheia fizică).
+"""Seiful casei: toate datele criptate, iar cheia de citire sta pe un stick USB (cheia fizica).
 
-Cum funcționează
+Cum functioneaza
 ----------------
-- Casa are o pereche de chei X25519. Cheia PUBLICĂ stă pe Pi (CHEIE_PUBLICA în .env): cu ea
-  backend-ul poate DOAR să cripteze. Cheia PRIVATĂ stă doar pe stick: fără ea nimic nu se
+- Casa are o pereche de chei X25519. Cheia PUBLICA sta pe Pi (CHEIE_PUBLICA in .env): cu ea
+  backend-ul poate DOAR sa cripteze. Cheia PRIVATA sta doar pe stick: fara ea nimic nu se
   poate citi.
-- Datele se criptează cu AES-256-GCM, cu o cheie de date aleasă la întâmplare la fiecare
-  pornire și la fiecare scoatere a stick-ului. Cheia de date se salvează în baza de date
-  „învelită” cu cheia publică (ECIES: X25519 + HKDF-SHA256 + AES-256-GCM).
-- Așa casa scrie în continuare citiri, alerte și jurnalul de acces și când stick-ul lipsește
-  (siguranța nu se oprește), dar nu le mai poate citi până nu revine stick-ul.
-- Pe stick, cheia privată e la rândul ei criptată cu SECRET_PI (din .env-ul Pi-ului) și legată
-  de numărul de serie al stick-ului: stick-ul singur, cardul SD singur sau fișierul copiat pe
-  alt stick nu deschid nimic. Trebuie Pi-ul ȘI stick-ul original.
-- Fiecare valoare criptată e legată de locul ei („locatari.date_medicale”): o valoare mutată
-  în altă coloană nu se mai decriptează.
+- Datele se cripteaza cu AES-256-GCM, cu o cheie de date aleasa la intamplare la fiecare
+  pornire si la fiecare scoatere a stick-ului. Cheia de date se salveaza in baza de date
+  „invelita” cu cheia publica (ECIES: X25519 + HKDF-SHA256 + AES-256-GCM).
+- Asa casa scrie in continuare citiri, alerte si jurnalul de acces si cand stick-ul lipseste
+  (siguranta nu se opreste), dar nu le mai poate citi pana nu revine stick-ul.
+- Pe stick, cheia privata e la randul ei criptata cu SECRET_PI (din .env-ul Pi-ului) si legata
+  de numarul de serie al stick-ului: stick-ul singur, cardul SD singur sau fisierul copiat pe
+  alt stick nu deschid nimic. Trebuie Pi-ul SI stick-ul original.
+- Fiecare valoare criptata e legata de locul ei („locatari.date_medicale”): o valoare mutata
+  in alta coloana nu se mai decripteaza.
 
-Recuperarea (stick pierdut): la instalare se generează o parolă de recuperare (~100 de biți), afișată
-o singură dată. Cheia privată se păstrează pe Pi și criptată cu această parolă (Argon2id + AES-256-GCM).
-Cu ea, adminul deblochează datele de pe ecranul casei și face o cheie nouă: cheile de date se
-reînvelesc cu noua cheie publică, iar stick-ul pierdut și parola veche nu mai deschid nimic.
+Recuperarea (stick pierdut): la instalare se genereaza o parola de recuperare (~100 de biti), afisata
+o singura data. Cheia privata se pastreaza pe Pi si criptata cu aceasta parola (Argon2id + AES-256-GCM).
+Cu ea, adminul deblocheaza datele de pe ecranul casei si face o cheie noua: cheile de date se
+reinvelesc cu noua cheie publica, iar stick-ul pierdut si parola veche nu mai deschid nimic.
 
-Totul se întâmplă local, pe Raspberry Pi. Nicio cheie și nicio dată nu pleacă din casă.
+Totul se intampla local, pe Raspberry Pi. Nicio cheie si nicio data nu pleaca din casa.
 """
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ log = logging.getLogger(__name__)
 
 PREFIX = b"CS1"                      # versiunea formatului unei valori criptate
 LUNGIME_ID = 8                       # id-ul cheii de date
-NUME_FISIER_STICK = "casa-sigura.cheie"
+NUME_FISIER_STICK = "dome.cheie"
 _INFO_INVELIRE = b"casa-sigura/invelire-cheie-date/v1"
 _INFO_STICK = b"casa-sigura/fisier-stick/v1"
 
@@ -56,11 +56,11 @@ class DateBlocate(Exception):
 
 
 class EroareCriptare(Exception):
-    """Valoare modificată, mutată sau criptată cu altă cheie. Nu spunem nimic despre conținut."""
+    """Valoare modificata, mutata sau criptata cu alta cheie. Nu spunem nimic despre continut."""
 
 
 class EroareStick(Exception):
-    """Fișierul de pe stick nu deschide seiful (alt stick, copiat, alt Pi, stricat)."""
+    """Fisierul de pe stick nu deschide seiful (alt stick, copiat, alt Pi, stricat)."""
 
 
 def _b64(date: bytes) -> str:
@@ -73,7 +73,7 @@ def _din_b64(text: str, lungime: int, nume: str) -> bytes:
     except (ValueError, TypeError):
         raise ValueError(f"{nume} nu e base64 valid") from None
     if len(date) != lungime:
-        raise ValueError(f"{nume} trebuie să aibă {lungime} octeți")
+        raise ValueError(f"{nume} trebuie sa aiba {lungime} octeti")
     return date
 
 
@@ -97,23 +97,29 @@ def genereaza_secret_pi() -> str:
 
 
 def genereaza_pereche() -> tuple[bytes, str]:
-    """(cheia privată, de pus DOAR pe stick; cheia publică în base64, pentru .env)."""
+    """(cheia privata, de pus DOAR pe stick; cheia publica in base64, pentru .env)."""
     privata = X25519PrivateKey.generate()
     return _octeti_privata(privata), _b64(_octeti_publica(privata.public_key()))
 
 
 # ---------------------------------------------------------------- parola de recuperare
 
-ALFABET_RECUPERARE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # 32 de semne, fără 0/O, 1/I
+ALFABET_RECUPERARE = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # 32 de semne, fara 0/O, 1/I
 _AAD_RECUPERARE = b"casa-sigura/recuperare/v1"
-# Argon2id: ~0,5 s pe Raspberry Pi 4 și 64 MB de memorie pentru fiecare încercare
+# Argon2id: ~0,5 s pe Raspberry Pi 4 si 64 MB de memorie pentru fiecare incercare
 ARGON2 = {"t": 3, "m": 65536, "p": 2}
 
 
 def genereaza_parola_recuperare() -> str:
-    """20 de semne din 32 = 100 de biți, în grupe de 5: K7QM2-XRT9P-LDW4H-Z6NVB."""
+    """20 de semne din 32 = 100 de biti, in grupe de 5: K7QM2-XRT9P-LDW4H-Z6NVB."""
     semne = "".join(secrets.choice(ALFABET_RECUPERARE) for _ in range(20))
     return "-".join(semne[i:i + 5] for i in range(0, 20, 5))
+
+
+def amprenta_cheie_acces(cheie: str, sare: bytes, param: dict | None = None) -> bytes:
+    """Cheia de administrare de la distanta: se pastreaza doar amprenta ei (Argon2id, ca parola de
+    recuperare: ghicitul pe un Pi furat costa la fel de mult). Cheia nu deschide datele criptate."""
+    return _cheie_recuperare(cheie, sare, dict(param or ARGON2))
 
 
 def normalizeaza_parola(parola: str) -> str:
@@ -126,7 +132,7 @@ def _cheie_recuperare(parola: str, sare: bytes, param: dict) -> bytes:
 
 
 def invelire_recuperare(privata: bytes, parola: str, param: dict | None = None) -> dict:
-    """Cheia privată, criptată cu parola de recuperare (se păstrează pe Pi, în baza de date)."""
+    """Cheia privata, criptata cu parola de recuperare (se pastreaza pe Pi, in baza de date)."""
     param = dict(param or ARGON2)
     sare, nonce = os.urandom(16), os.urandom(12)
     criptat = AESGCM(_cheie_recuperare(parola, sare, param)).encrypt(nonce, privata, _AAD_RECUPERARE)
@@ -143,10 +149,10 @@ def deschide_recuperare(invelire: dict, parola: str) -> bytes:
     try:
         return AESGCM(_cheie_recuperare(parola, sare, param)).decrypt(nonce, criptat, _AAD_RECUPERARE)
     except InvalidTag:
-        raise EroareStick("Parola de recuperare e greșită") from None
+        raise EroareStick("Parola de recuperare e gresita") from None
 
 
-# ---------------------------------------------------------------- fișierul de pe stick
+# ---------------------------------------------------------------- fisierul de pe stick
 
 def _cheie_fisier(secret_pi: bytes, sare: bytes) -> bytes:
     return _hkdf(secret_pi, sare, _INFO_STICK)
@@ -157,7 +163,7 @@ def _aad_fisier(serie: str) -> bytes:
 
 
 def continut_fisier_stick(privata: bytes, secret_pi_b64: str, serie: str | None) -> str:
-    """Textul fișierului casa-sigura.cheie: cheia privată criptată cu SECRET_PI și legată de serie."""
+    """Textul fisierului dome.cheie: cheia privata criptata cu SECRET_PI si legata de serie."""
     secret_pi = _din_b64(secret_pi_b64, 32, "SECRET_PI")
     sare, nonce = os.urandom(16), os.urandom(12)
     criptat = AESGCM(_cheie_fisier(secret_pi, sare)).encrypt(nonce, privata, _aad_fisier(serie or ""))
@@ -168,30 +174,30 @@ def continut_fisier_stick(privata: bytes, secret_pi_b64: str, serie: str | None)
 
 
 def citeste_fisier_stick(cale: Path, secret_pi_b64: str, serie: str | None) -> bytes:
-    """Cheia privată din fișier. EroareStick dacă fișierul nu e al acestei case / al acestui stick."""
+    """Cheia privata din fisier. EroareStick daca fisierul nu e al acestei case / al acestui stick."""
     try:
         date = json.loads(Path(cale).read_text(encoding="utf-8"))
         if date.get("format") != "casa-sigura-stick" or date.get("versiune") != 1:
-            raise EroareStick("Fișierul de pe stick nu are formatul cunoscut")
+            raise EroareStick("Fisierul de pe stick nu are formatul cunoscut")
         sare = base64.b64decode(date["sare"])
         nonce = base64.b64decode(date["nonce"])
         criptat = base64.b64decode(date["cheie"])
     except EroareStick:
         raise
     except (OSError, ValueError, KeyError, TypeError):
-        raise EroareStick("Fișierul de pe stick nu se poate citi") from None
+        raise EroareStick("Fisierul de pe stick nu se poate citi") from None
     if date.get("legat_de_serie") and not serie:
-        raise EroareStick("Numărul de serie al stick-ului nu se poate citi")
+        raise EroareStick("Numarul de serie al stick-ului nu se poate citi")
     secret_pi = _din_b64(secret_pi_b64, 32, "SECRET_PI")
     aad = _aad_fisier(serie or "" if date.get("legat_de_serie") else "")
     try:
         return AESGCM(_cheie_fisier(secret_pi, sare)).decrypt(nonce, criptat, aad)
     except InvalidTag:
-        raise EroareStick("Cheia nu se potrivește: alt stick, fișier copiat sau alt Raspberry Pi") from None
+        raise EroareStick("Cheia nu se potriveste: alt stick, fisier copiat sau alt Raspberry Pi") from None
 
 
 def serie_stick(cale: Path) -> str | None:
-    """Numărul de serie USB al stick-ului pe care se află `cale` (doar Linux). None dacă nu se află."""
+    """Numarul de serie USB al stick-ului pe care se afla `cale` (doar Linux). None daca nu se afla."""
     if not sys.platform.startswith("linux"):
         return None
 
@@ -214,28 +220,28 @@ def serie_stick(cale: Path) -> str | None:
 # ---------------------------------------------------------------- seiful
 
 class Seif:
-    """Criptează orice valoare JSON. Citește doar cât timp cheia privată (stick-ul) e prezentă."""
+    """Cripteaza orice valoare JSON. Citeste doar cat timp cheia privata (stick-ul) e prezenta."""
 
     def __init__(self, cheie_publica_b64: str, fernet_vechi: str | bytes | None = None):
         self._publica = X25519PublicKey.from_public_bytes(_din_b64(cheie_publica_b64, 32, "CHEIE_PUBLICA"))
         self._octeti_publici = _octeti_publica(self._publica)
         self._privata: X25519PrivateKey | None = None
         self.deblocat_prin: str | None = None        # "stick" | "recuperare"
-        self._generatie = 0                          # crește la fiecare schimbare a cheii casei
+        self._generatie = 0                          # creste la fiecare schimbare a cheii casei
         self._chei_citire: dict[bytes, AESGCM] = {}
         self._depozit = None
         self._scriere: tuple[bytes, AESGCM] | None = None
         self._lacat = threading.RLock()
-        # Datele criptate înainte de stick (Fernet, FERNET_KEY): citite o singură dată, la migrare
+        # Datele criptate inainte de stick (Fernet, FERNET_KEY): citite o singura data, la migrare
         self._fernet = None
         if fernet_vechi:
             from cryptography.fernet import Fernet
             self._fernet = Fernet(fernet_vechi)
 
-    # ------------------------------------------------------------ legătura cu baza de date
+    # ------------------------------------------------------------ legatura cu baza de date
 
     def leaga_depozit(self, depozit) -> None:
-        """`depozit` salvează cheile de date învelite: salveaza_cheie(id, invelita), cheie_invelita(id)."""
+        """`depozit` salveaza cheile de date invelite: salveaza_cheie(id, invelita), cheie_invelita(id)."""
         with self._lacat:
             self._depozit = depozit
             self._scriere = None
@@ -251,8 +257,8 @@ class Seif:
         return _b64(self._octeti_publici)
 
     def seteaza_publica(self, cheie_publica_b64: str) -> None:
-        """Cheia publică actuală, din baza de date (după o „cheie nouă”, .env-ul are încă cheia veche)."""
-        octeti = _din_b64(cheie_publica_b64, 32, "cheia publică")
+        """Cheia publica actuala, din baza de date (dupa o „cheie noua”, .env-ul are inca cheia veche)."""
+        octeti = _din_b64(cheie_publica_b64, 32, "cheia publica")
         with self._lacat:
             if octeti != self._octeti_publici:
                 self._publica = X25519PublicKey.from_public_bytes(octeti)
@@ -263,7 +269,7 @@ class Seif:
                 self._generatie += 1
 
     def privata(self) -> bytes:
-        """Cheia privată (pentru un stick nou sau o parolă de recuperare nouă). Doar cu seiful deblocat."""
+        """Cheia privata (pentru un stick nou sau o parola de recuperare noua). Doar cu seiful deblocat."""
         with self._lacat:
             if self._privata is None:
                 raise DateBlocate()
@@ -273,23 +279,23 @@ class Seif:
         try:
             cheie = X25519PrivateKey.from_private_bytes(privata)
         except ValueError:
-            raise EroareStick("Cheia de pe stick e stricată") from None
+            raise EroareStick("Cheia de pe stick e stricata") from None
         if _octeti_publica(cheie.public_key()) != self._octeti_publici:
-            raise EroareStick("Stick-ul e al altei case (cheia nu se potrivește cu CHEIE_PUBLICA)")
+            raise EroareStick("Stick-ul e al altei case (cheia nu se potriveste cu CHEIE_PUBLICA)")
         with self._lacat:
             self._privata = cheie
             self.deblocat_prin = prin
 
     def blocheaza(self) -> None:
-        """Stick scos: cheia privată și cheile de citire dispar din memorie; scrierea merge mai
-        departe cu o cheie de date nouă, pe care nici procesul acesta nu o mai poate citi după."""
+        """Stick scos: cheia privata si cheile de citire dispar din memorie; scrierea merge mai
+        departe cu o cheie de date noua, pe care nici procesul acesta nu o mai poate citi dupa."""
         with self._lacat:
             self._privata = None
             self.deblocat_prin = None
             self._chei_citire.clear()
             self._scriere = None
 
-    # ------------------------------------------------------------ cheie nouă (stick pierdut)
+    # ------------------------------------------------------------ cheie noua (stick pierdut)
 
     def desface_cheie(self, invelita: bytes, id_cheie: bytes) -> bytes:
         with self._lacat:
@@ -298,7 +304,7 @@ class Seif:
             return self._desface(invelita, id_cheie)
 
     def inveleste_pentru(self, publica: bytes, cheie_date: bytes, id_cheie: bytes) -> bytes:
-        """Învelește o cheie de date cu o cheie publică (ECIES: X25519 + HKDF-SHA256 + AES-256-GCM)."""
+        """Inveleste o cheie de date cu o cheie publica (ECIES: X25519 + HKDF-SHA256 + AES-256-GCM)."""
         pub = X25519PublicKey.from_public_bytes(publica)
         efemera = X25519PrivateKey.generate()
         publica_efemera = _octeti_publica(efemera.public_key())
@@ -307,7 +313,7 @@ class Seif:
         return publica_efemera + nonce + AESGCM(k).encrypt(nonce, cheie_date, b"chei_date|" + id_cheie)
 
     def inlocuieste_cheia(self, privata_noua: bytes) -> None:
-        """După ce toate cheile de date au fost reînvelite: seiful trece pe cheia nouă (deblocat)."""
+        """Dupa ce toate cheile de date au fost reinvelite: seiful trece pe cheia noua (deblocat)."""
         cheie = X25519PrivateKey.from_private_bytes(privata_noua)
         with self._lacat:
             self._privata = cheie
@@ -326,10 +332,10 @@ class Seif:
         try:
             return AESGCM(k).decrypt(nonce, criptat, b"chei_date|" + id_cheie)
         except InvalidTag:
-            raise EroareCriptare("Cheie de date modificată") from None
+            raise EroareCriptare("Cheie de date modificata") from None
 
-    # Baza de date e apelată în afara lacătului seifului: baza ține lacătul ei când cheamă seiful,
-    # deci seiful nu are voie să aștepte după ea ținându-l pe al lui (blocaj reciproc).
+    # Baza de date e apelata in afara lacatului seifului: baza tine lacatul ei cand cheama seiful,
+    # deci seiful nu are voie sa astepte dupa ea tinandu-l pe al lui (blocaj reciproc).
 
     def _cheie_scriere(self) -> tuple[bytes, AESGCM]:
         while True:
@@ -343,9 +349,9 @@ class Seif:
             cheie_date, id_cheie = AESGCM.generate_key(bit_length=256), os.urandom(LUNGIME_ID)
             depozit.salveaza_cheie(id_cheie, self.inveleste_pentru(invelita_pentru, cheie_date, id_cheie))
             with self._lacat:
-                if self._generatie != generatie:   # cheia casei s-a schimbat între timp: încă o dată
+                if self._generatie != generatie:   # cheia casei s-a schimbat intre timp: inca o data
                     continue
-                if self._scriere is None:  # alt fir poate a creat-o între timp: o păstrăm pe a lui
+                if self._scriere is None:  # alt fir poate a creat-o intre timp: o pastram pe a lui
                     self._scriere = (id_cheie, AESGCM(cheie_date))
                     if self.deblocat:
                         self._chei_citire[id_cheie] = self._scriere[1]
@@ -359,7 +365,7 @@ class Seif:
             return aes
         invelita = depozit.cheie_invelita(id_cheie) if depozit else None
         if invelita is None:
-            raise EroareCriptare("Cheie de date necunoscută")
+            raise EroareCriptare("Cheie de date necunoscuta")
         with self._lacat:
             if not self.deblocat:
                 raise DateBlocate()
@@ -374,7 +380,7 @@ class Seif:
         return isinstance(valoare, (bytes, bytearray)) and bytes(valoare[:3]) == PREFIX
 
     def cripteaza(self, valoare, context: str):
-        """Orice valoare JSON -> octeți criptați. None rămâne None. Merge și cu stick-ul scos."""
+        """Orice valoare JSON -> octeti criptati. None ramane None. Merge si cu stick-ul scos."""
         if valoare is None:
             return None
         text = json.dumps(valoare, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -383,13 +389,13 @@ class Seif:
         return PREFIX + id_cheie + nonce + aes.encrypt(nonce, text, PREFIX + id_cheie + context.encode())
 
     def decripteaza(self, date, context: str):
-        """Octeți criptați -> valoarea. DateBlocate dacă stick-ul lipsește."""
+        """Octeti criptati -> valoarea. DateBlocate daca stick-ul lipseste."""
         if date is None:
             return None
         if not self.deblocat:
             raise DateBlocate()
         if not self.e_criptat(date):
-            raise EroareCriptare("Valoare necriptată sau într-un format necunoscut")
+            raise EroareCriptare("Valoare necriptata sau intr-un format necunoscut")
         date = bytes(date)
         id_cheie = date[3:3 + LUNGIME_ID]
         aes = self._cheie_citire(id_cheie)
@@ -401,11 +407,11 @@ class Seif:
         return json.loads(text.decode("utf-8"))
 
     def citeste_vechi(self, date):
-        """O valoare criptată cu Fernet, înainte de stick (doar la migrare)."""
+        """O valoare criptata cu Fernet, inainte de stick (doar la migrare)."""
         if self._fernet is None:
-            raise EroareCriptare("FERNET_KEY lipsește: datele vechi nu se pot migra")
+            raise EroareCriptare("FERNET_KEY lipseste: datele vechi nu se pot migra")
         from cryptography.fernet import InvalidToken
         try:
             return json.loads(self._fernet.decrypt(bytes(date)).decode("utf-8"))
         except InvalidToken:
-            raise EroareCriptare("Date vechi modificate sau altă FERNET_KEY") from None
+            raise EroareCriptare("Date vechi modificate sau alta FERNET_KEY") from None

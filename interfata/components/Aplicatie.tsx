@@ -9,10 +9,13 @@ import { RadioProvider } from '@/lib/radio';
 import { esteKiosk, useScrollCuDegetul } from '@/lib/scroll';
 import { sonerieMare } from '@/lib/stare';
 import { TemaProvider } from '@/lib/tema';
-import { Antet, Dock, indexPagina, paginiPentru } from './Navigare';
+import { useProfilGhid } from '@/lib/ghid';
+import { AccesibilitateFlotant, Antet, Dock, SubsolDespre, indexPagina, paginiPentru } from './Navigare';
 import Pornire from './Pornire';
 import { EcranUrgenta, ToastAtentie, ToastCartela } from './Alerte';
 import ComutareStandby from './Standby';
+import AjutorAcces from './AjutorAcces';
+import VoceTelefon from './VoceTelefon';
 import Repaus from './Repaus';
 import { ToastChat } from './Chat';
 import { Accesibilitate, Deblocare, RaportCurent, ReminderEcran, Setari, SonerieEcran, Sos } from './Ecrane';
@@ -49,7 +52,7 @@ function useGlisare(activ: boolean, schimba: (dir: 1 | -1) => void) {
 }
 
 function Schelet({ children }: { children: ReactNode }) {
-  const { fereastra, stare, sesiune, simplu } = useCasa();
+  const { fereastra, stare, sesiune, simplu, asistentaAuto } = useCasa();
   const cale = usePathname();
   const router = useRouter();
 
@@ -59,8 +62,12 @@ function Schelet({ children }: { children: ReactNode }) {
   useScrollCuDegetul(kiosk);
 
   // directia slide-ului: spre dreapta daca pagina noua e mai la dreapta in dock
-  const pagini = paginiPentru(sesiune, simplu);
+  const ghid = useProfilGhid();
+  const pagini = paginiPentru(sesiune, simplu, ghid);
   const index = indexPagina(cale, pagini);
+  // pagina „Despre” (prezentarea proiectului): fara bara de sus si dock, dar casa ramane conectata,
+  // iar urgentele, soneria si reminderele apar si peste ea
+  const prezentare = cale.replace(/\/$/, '') === '/prezentare';
 
   // modul simplu: text mai mare peste tot, iar paginile scoase din meniu nu se pot deschide nici din adresa
   useEffect(() => {
@@ -68,8 +75,8 @@ function Schelet({ children }: { children: ReactNode }) {
     return () => document.documentElement.classList.remove('mod-simplu');
   }, [simplu]);
   useEffect(() => {
-    if (simplu && index === -1 && cale.replace(/\/$/, '') !== '') router.replace('/');
-  }, [simplu, index, cale, router]);
+    if (simplu && index === -1 && !prezentare && cale.replace(/\/$/, '') !== '') router.replace('/');
+  }, [simplu, index, prezentare, cale, router]);
   const anterior = useRef(index);
   const [directie, setDirectie] = useState<1 | -1>(1);
   useEffect(() => {
@@ -82,16 +89,57 @@ function Schelet({ children }: { children: ReactNode }) {
     if (urm >= 0 && urm < pagini.length) router.push(pagini[urm].href);
   };
   const [schimba] = useState(() => (d: 1 | -1) => schimbaRef.current(d));
-  useGlisare(!fereastra && !sonerieMare(stare.sonerie), schimba);
+  useGlisare(!fereastra && !sonerieMare(stare.sonerie) && !prezentare, schimba);
+
+  // atingerea unei notificari cu aplicatia deschisa: service worker-ul cere pagina, o deschidem fara
+  // reincarcare (sesiunea cu PIN ramane)
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const la = (e: MessageEvent) => {
+      if (e.data?.tip === 'deschide' && typeof e.data.cale === 'string' && e.data.cale.startsWith('/')) router.push(e.data.cale);
+    };
+    navigator.serviceWorker.addEventListener('message', la);
+    // la deschiderea aplicatiei: ia imediat sw.js nou (altfel telefonul ramane pe versiunea veche pana la o navigare)
+    void navigator.serviceWorker.getRegistration('/').then((r) => r?.update()).catch(() => {});
+    return () => navigator.serviceWorker.removeEventListener('message', la);
+  }, [router]);
+
+  if (prezentare) {
+    return (
+      <>
+        {children}
+        <ToastAtentie />
+        <ToastCartela />
+        <ReminderEcran />
+        <SonerieEcran />
+        <EcranUrgenta />
+        {fereastra === 'pin' && <Deblocare />}
+        {fereastra === 'sos' && <Sos />}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen">
       <Pornire />
       <Antet />
-      <main className="sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pb-28 pt-3 sm:px-5 sm:pt-4">
+      {simplu && asistentaAuto && (
+        // banda modului de asistenta pornit singur: spune de ce (cine a ramas acasa)
+        <div className="sub-repaus mx-auto mt-2 max-w-7xl px-2 sm:px-4" role="status">
+          <div className="colt-pixel flex items-center gap-3 border border-primar/40 bg-primar/15 px-3 py-2 text-[15px] font-semibold text-scris">
+            <i className="h-3 w-3 shrink-0 animate-pulse bg-primar" />
+            <span className="pixel text-[12px] text-primar">MOD ASISTENTA</span>
+            <span className="min-w-0 truncate">Pornit automat: acasa {asistentaAuto.length === 1 ? 'a ramas doar' : 'au ramas doar'} {asistentaAuto.join(' si ')}</span>
+          </div>
+        </div>
+      )}
+      <main className={`sub-repaus mx-auto max-w-7xl overflow-x-clip px-3 pt-3 pb-44 sm:px-5 sm:pt-4`}>
         <div key={cale} className={directie > 0 ? 'intra-dreapta' : 'intra-stanga'}>{children}</div>
+        <SubsolDespre />
       </main>
       <Dock />
+      <AccesibilitateFlotant />
+      <VoceTelefon />
 
       <ToastAtentie />
       <ToastCartela />
@@ -106,7 +154,7 @@ function Schelet({ children }: { children: ReactNode }) {
       {fereastra === 'pin' && <Deblocare />}
       {fereastra === 'setari' && <Setari />}
       {fereastra === 'accesibilitate' && <Accesibilitate />}
-
+      <AjutorAcces />
     </div>
   );
 }

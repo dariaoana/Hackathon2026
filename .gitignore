@@ -1,4 +1,4 @@
-# --- Secrete și date personale (NU ajung niciodată pe GitHub) ---
+# --- Secrete si date personale (NU ajung niciodata pe GitHub) ---
 .env
 *.env
 !.env.example
@@ -42,3 +42,6 @@ node_modules/
 out/
 *.tsbuildinfo
 next-env.d.ts
+
+# --- Modele de recunoastere vocala (se descarca cu backend/scripts/descarca_model_vosk.py) ---
+backend/modele/

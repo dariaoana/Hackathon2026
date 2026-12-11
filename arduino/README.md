@@ -18,8 +18,8 @@ docs/protocol_arduino_pi.md   ce trimite / primește Arduino (îl dai Persoanei 
 | Când | Ce merge |
 |---|---|
 | Totul funcționează | Mega → Pi: date la 2 s; Pi → interfața principală. Interfața de urgență (ESP) nu arată nimic. |
-| **Cade Pi-ul** | Mega continuă alarma locală. După 15 s fără HEARTBEAT, ESP-ul pornește **pagina de urgență**: starea camerelor public, iar cu parolă valorile și butonul de ventilator. |
-| Cade și Wi-Fi-ul | ESP-ul face rețeaua lui, **CasaSigura-Urgenta** → http://192.168.4.1 |
+| **Cade Pi-ul** | Mega continuă alarma locală. După 15 s fără HEARTBEAT, ESP-ul pornește **pagina de urgență** și **rețeaua lui, Dome-Urgenta** → http://192.168.4.1 (și pe Wi-Fi-ul casei: http://dome-urgenta.local). Fără parolă: starea camerelor și senzorii principali (temperatură, umiditate, gaz/fum, CO, flacără, apă); cu parolă: valorile brute și ventilatorul. Rețeaua se oprește la 2 min după ce Pi-ul revine. |
+| Cade doar Wi-Fi-ul | După 30 s ESP-ul face rețeaua lui, **Dome-Urgenta** → http://192.168.4.1 |
 | Cade Mega | ESP-ul afișează „SENZORII NU RĂSPUND”; watchdog-ul resetează Mega în 4 s. |
 | **Cade curentul** | Mega trece în standby (doar senzorii esențiali). Ecranul casei arată doar ora și bateria (pagina plăcii), telefonul trece pe interfața de urgență. Sub 50% baterie, Arduino taie Pi-ul și display-ul; placa rămâne. |
 
@@ -58,7 +58,7 @@ Ce se întâmplă când cade curentul:
    după ultimul HEARTBEAT (Pi-ul s-a oprit singur) sau, fără măsurarea bateriei
    (`MASURARE_BATERIE 0`), după 10 minute (`TAIE_PI_DUPA_MS`; backend-ul se oprește la 8).
 4. De aici rămâne doar placa: telefonul ajunge la interfața de urgență **local**, pe Wi-Fi-ul
-   casei (http://casa-urgenta.local) sau în rețeaua plăcii (`CasaSigura-Urgenta` →
+   casei (http://dome-urgenta.local) sau în rețeaua plăcii (`Dome-Urgenta` →
    http://192.168.4.1).
 5. **Curentul revine:** Arduino repornește Pi-ul; pagina de standby vede că nu mai e urgență
    și se întoarce singură la interfața principală, cu lumina normală.
@@ -68,7 +68,7 @@ Ora: ESP-ul nu are ceas cu baterie. O ia prin NTP cât are internet și, prin Pi
 
 **Atenție:** fără curent, routerul cade și el (dacă nu are UPS), deci și internetul, deci și
 Tailscale: telefonul din afara casei nu mai ajunge la Pi. Ca ecranul casei să ajungă la placă
-fără router, Pi-ul trebuie să aibă un profil Wi-Fi pentru `CasaSigura-Urgenta`
+fără router, Pi-ul trebuie să aibă un profil Wi-Fi pentru `Dome-Urgenta`
 (`deploy/README.md`).
 
 ### Prezentare fără divizoare (`SIMULARE_ALIMENTARE 1`, activ acum)
@@ -76,7 +76,7 @@ fără router, Pi-ul trebuie să aibă un profil Wi-Fi pentru `CasaSigura-Urgent
 1. Ecranul casei → **Setări → Test → Pana de curent**. Bateria pornește de la 70% și scade
    cu 1% la 2 s. După 3 s ecranul trece pe modul pe baterie (planul casei + senzorii).
 2. La **55%** (după ~30 s) display-ul se stinge și backend-ul oprește Pi-ul. Rămâne doar placa: telefonul, pe Wi-Fi-ul
-   casei, la http://casa-urgenta.local.
+   casei, la http://dome-urgenta.local.
 3. Oprire mai devreme: **Revine curentul** (Setări, cât Pi-ul merge) sau, din pagina plăcii,
    **Valori → Revine curentul (simulare)**. Altfel revine singur după 5 minute.
 4. Releul Pi-ului (RELEU:3) nu e montat: Pi-ul oprit se repornește scoțând și punând la loc
@@ -203,22 +203,25 @@ adaugi încă un rând de același tip în aceeași cameră.
 - [ ] **Pi deconectat + brichetă NEAPRINSĂ lângă MQ-2** → ventilatorul pornește și LED-ul
   13 clipește foarte repede.
 - [ ] **`python test_serial.py PORT --fara-heartbeat`** → după 15 s `"autonom":1`, dispar mesajele PIR; cu HEARTBEAT reluat revin.
-- [ ] **Pi deconectat** → după 15 s, pagina http://casa-urgenta.local (sau IP-ul ESP-ului)
+- [ ] **Pi deconectat** → după 15 s, pagina http://dome-urgenta.local (sau IP-ul ESP-ului)
   arată „Mod de urgență”. Cu Pi-ul conectat, aceeași pagină nu arată nicio dată.
-- [ ] **Routerul oprit** → după 30 s apare rețeaua `CasaSigura-Urgenta` → http://192.168.4.1
+- [ ] **Pi deconectat, routerul pornit** → apare rețeaua `Dome-Urgenta`; telefonul legat la ea vede
+  pe http://192.168.4.1 camerele cu temperatura, umiditatea, gazul, CO-ul și flacăra. Pi-ul repornit →
+  după 2 min rețeaua dispare.
+- [ ] **Routerul oprit** → după 30 s apare rețeaua `Dome-Urgenta` → http://192.168.4.1
 - [ ] **Firul de date DHT scos** → după ~6 s, `"eroare":"dht"` în living și LED-ul 13 face
   clipiri duble.
 - [ ] **Fir MQ-2 scos** (cu pulldown 100k) → după 5 s, `"eroare":"mq2"`.
 - [ ] **Pagina de detalii** cere parolă; după 5 parole greșite se blochează 5 minute.
 - [ ] **`python test_serial.py PORT --fara-heartbeat`** → `pi=0`, alarma de gaz merge în
   continuare.
-- [ ] **Pagina de standby:** http://casa-urgenta.local/standby → ora și bateria (cu Pi-ul pornit și
+- [ ] **Pagina de standby:** http://dome-urgenta.local/standby → ora și bateria (cu Pi-ul pornit și
   curent: „Curentul a revenit” și trimite la `/`). Cu alarmă de gaz: ecran roșu.
 - [ ] **Pană cu tot sistemul** (`DETECTIE_CURENT 1`): ecranul casei trece pe ora + bateria,
   cu lumina redusă; telefonul (Tailscale) primește „Trec pe interfața de urgență”; la
   revenirea curentului, ecranul se întoarce singur la interfața principală.
 - [ ] **Bateria sub 50%** (`MASURARE_BATERIE 1`): după 10 s, releul 3 taie Pi-ul și display-ul;
-  pagina plăcii rămâne în `CasaSigura-Urgenta`.
+  pagina plăcii rămâne în `Dome-Urgenta`.
 - [ ] După UPS: **alimentatorul scos** → nu apare o linie nouă `pornire`; apare
   `mod: standby`.
 

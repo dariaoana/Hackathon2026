@@ -22,10 +22,23 @@ export function momentAzi(r: Reminder, acum: number): number | null {
 /** Bifat azi? (la "zilnic" bifa e valabila doar in ziua respectiva) */
 export const facutAzi = (r: Reminder, acum: number) => r.facutLa !== null && zi(r.facutLa) === zi(acum);
 
-/** Reminderele care trebuie afisate ACUM pe ecran mare. */
+/** Cu alarma (ecran mare + voce la ora stabilita)? Reminderele vechi, fara camp, au alarma. */
+export const cuAlarma = (r: Reminder) => r.alarma !== false;
+/** Durata pe calendar, in minute. */
+export const durataMin = (r: Reminder) => (r.durata && r.durata > 0 ? r.durata : 30);
+/** "08:00-08:30" (sau doar ora de inceput, fara ora: null). */
+export function interval(r: Reminder): string | null {
+  if (!r.ora) return null;
+  const [h, m] = r.ora.split(':').map(Number);
+  const sf = (h * 60 + m + durataMin(r)) % (24 * 60);
+  return `${r.ora}-${hhmm(Math.floor(sf / 60), sf % 60)}`;
+}
+export const textDurata = (min: number) => (min < 60 ? `${min} min` : min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`);
+
+/** Reminderele care trebuie afisate ACUM pe ecran mare (doar cele cu alarma). */
 export function deSunat(lista: Reminder[], acum: number): Reminder[] {
   return lista.filter((r) => {
-    if (facutAzi(r, acum)) return false;
+    if (!cuAlarma(r) || facutAzi(r, acum)) return false;
     if (r.amanatPana) return acum >= r.amanatPana;
     const t = momentAzi(r, acum);
     return t !== null && acum >= t && acum - t < 60 * 60_000; // cel mult o ora dupa
@@ -58,7 +71,7 @@ const NUMERE: Record<string, number> = {
 };
 
 export const faraDiacritice = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[șş]/g, 's').replace(/[țţ]/g, 't');
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[ss]/g, 's').replace(/[tt]/g, 't');
 
 export interface Dictat { text: string; ora: string | null; repetare: Repetare; data: string; pentru: string | null }
 

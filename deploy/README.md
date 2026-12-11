@@ -62,6 +62,15 @@ locala); amprenta obligatorie; 5 esecuri -> blocat 2 minute; jurnalul de acces a
 5. Ecranul casei: Persoane -> persoana -> "Amprenta pe telefon" -> se scaneaza QR-ul cu telefonul
    -> "Inregistreaza" -> amprenta. Apoi, pe telefon: https://raspberrypi4.<tailnet>.ts.net/usa/
    -> "Deschide usa" (adaugati pagina pe ecranul principal al telefonului).
+6. Notificari pe telefon (alerte, remindere, chat; fara Telegram / SMS). O data, pe Pi:
+   ```bash
+   cd ~/casa/backend && .venv/bin/python scripts/genereaza_vapid.py   # scrie VAPID_PRIVAT in .env
+   sudo systemctl restart backend
+   ```
+   Pi-ul are nevoie de internet: notificarea trece, criptata, prin serviciul telefonului (Google / Apple).
+   Pe fiecare telefon: deschideti adresa https Tailscale, deblocati cu PIN-ul (locatar sau admin),
+   Setari -> „Notificari pe telefon” -> Activeaza -> Permite -> „Trimite un test”.
+   iPhone: intai Partajare -> „Adauga pe ecranul principal” (iOS 16.4+) si deschideti Dome de acolo.
 
 ## Instalare (o singura data)
 
@@ -71,7 +80,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now casa-arduino-fals casa-interfata casa-backend
 chmod +x ~/casa/deploy/kiosk.sh
 mkdir -p ~/.config/autostart
-printf '[Desktop Entry]\nType=Application\nName=Casa Sigura (kiosk)\nExec=/home/fourtrace/casa/deploy/kiosk.sh\n' > ~/.config/autostart/casa-kiosk.desktop
+printf '[Desktop Entry]\nType=Application\nName=Dome (kiosk)\nExec=/home/fourtrace/casa/deploy/kiosk.sh\n' > ~/.config/autostart/casa-kiosk.desktop
 ```
 
 ## Watchdog (repornire automata cand ceva se blocheaza)
@@ -112,7 +121,7 @@ ESP, data mai departe de `server_interfata.py`), cu lumina display-ului redusa. 
 trece pe `/urgenta/`. Detalii: `arduino/README.md`, "Pana de curent".
 
 Variabile (in `casa-interfata.service`, optional):
-- `ESP_URL` - adresele placii, in ordine (implicit `http://casa-urgenta.local,http://192.168.4.1`)
+- `ESP_URL` - adresele placii, in ordine (implicit `http://dome-urgenta.local,http://192.168.4.1`)
 - `LUMINA_REDUSA` - lumina display-ului la pana, din maxim (implicit `0.15`)
 
 **Lumina display-ului** (`/sys/class/backlight/*/brightness`) cere drepturi de scriere pentru
@@ -130,12 +139,12 @@ singur la reteaua placii, ca ecranul sa ajunga la pagina de standby. Parola: `AP
 `arduino/casa_esp/secrets.h`. Prioritate mica: Wi-Fi-ul casei ramane preferat.
 
 ```bash
-sudo nmcli connection add type wifi ifname wlan0 con-name casa-urgenta ssid CasaSigura-Urgenta \
+sudo nmcli connection add type wifi ifname wlan0 con-name dome-urgenta ssid Dome-Urgenta \
   wifi-sec.key-mgmt wpa-psk wifi-sec.psk '<AP_PAROLA>' connection.autoconnect yes connection.autoconnect-priority -10
 ```
 
 Fara internet, Tailscale nu merge: telefonul din afara casei nu mai ajunge la Pi. Local, pe
-Wi-Fi-ul casei sau in `CasaSigura-Urgenta`, pagina placii merge direct (http://192.168.4.1).
+Wi-Fi-ul casei sau in `Dome-Urgenta`, pagina placii merge direct (http://192.168.4.1).
 
 `.env` din backend: `OPRIRE_LA_PANA=0` (cu `PANA_DOAR_SEMNAL` din firmware Pi-ul ramane pornit si
 arata ecranul minimal cu bateria). Pentru oprirea controlata de altadata: `OPRIRE_LA_PANA=1`,
@@ -148,7 +157,7 @@ arata ecranul minimal cu bateria). Pentru oprirea controlata de altadata: `OPRIR
   `interfata/components/Taskbar.tsx` si `IESIRE_KIOSK=0` in `casa-interfata.service`.
 - **Cu tastatura:** `Alt+F4` inchide interfata si ramane desktop-ul.
 - **Fara tastatura (din SSH):** `~/casa/deploy/iesi.sh`
-- **Inapoi in interfata:** dublu-clic pe iconita **Casa Sigura** de pe desktop, sau
+- **Inapoi in interfata:** dublu-clic pe iconita **Dome** de pe desktop, sau
   `~/casa/deploy/ecran.sh` din SSH. La urmatoarea pornire a Pi-ului se deschide oricum singura.
 
 Serviciile (backend, interfata) raman pornite cand inchideti doar pagina.

@@ -1,78 +1,74 @@
 @import "tailwindcss";
 
 /* ------------------------------------------------------------------------------------------
-   TEMELE (coolors.co):
-     luminoasa  : 264653 · 2a9d8f · e9c46a · f4a261 · e76f51  (+ fundal crem foarte deschis)
-     intunecata : 111614 · 18201e · 1e2826 · 9ba8a3 · ece6da  ("noapte calda": verde-grafit cu
-                  text crem, perechea temei luminoase; nu albastru rece)
-   Culorile de stare (in regula / atentie / alerta) au acelasi sens in ambele teme:
-   turcoaz, galben, corai (in tema intunecata doar putin mai deschise, ca sa se citeasca).
-   Componentele folosesc DOAR numele de mai jos (bg-panou, text-scris, bg-ok...).
+   TEMA PIXEL: colturi drepte, margini subtiri, etichete pe grila de pixeli, dungi diagonale.
+     luminoasa  : fundal turcoaz deschis (e3f6f4), cartonase albe, mov (6d28d9) pentru actiuni
+     intunecata : fundal mov inchis (140d26), cartonase mov (21173d), mov deschis (8b5cf6)
+   Culorile de stare au acelasi sens in ambele teme: turcoaz = in regula, galben = atentie,
+   corai-rosu = alerta. Componentele folosesc DOAR numele de mai jos (bg-panou, text-scris, bg-ok...).
    ------------------------------------------------------------------------------------------ */
 :root {
-  --c-fond: #f7f3ea;            /* fundalul paginii */
-  --c-fond-2: #eaf4f2;          /* a doua culoare a gradientului de fundal */
+  --c-fond: #e3f6f4;            /* fundalul paginii: turcoaz deschis */
+  --c-fond-2: #ccefeb;          /* a doua culoare a fundalului */
   --c-panou: #ffffff;           /* cartonase */
-  --c-scris: #264653;           /* textul principal */
-  --c-estompat: #5a7380;        /* text secundar */
-  --c-primar: #2a9d8f;          /* butoane principale, fila activa */
+  --c-scris: #17122b;           /* textul principal (aproape negru, cu o umbra de mov) */
+  --c-estompat: #55607a;        /* text secundar */
+  --c-primar: #6d28d9;          /* butoane principale, fila activa */
   --c-pe-primar: #ffffff;       /* text pe butoanele principale */
-  --c-ok: #2a9d8f;
-  --c-atentie: #e9c46a;
-  --c-atentie-scris: #a8741a;   /* text "atentie" lizibil pe fundal deschis */
-  --c-pe-atentie: #264653;
-  --c-secundar: #f4a261;
-  --c-accent: #e76f51;          /* alerta, SOS */
-  --c-umbra: 38 70 83;          /* rgb pentru umbre */
-  --c-grila: 38 70 83;          /* punctele din fundal */
-  /* Stilul Paymark: pastile "neumorfice" (lumina sus, umbra jos, umbra moale dedesubt) */
-  --lumina-sus: rgb(255 255 255 / .7);
-  --umbra-pastila: inset 0 1px 0 var(--lumina-sus), inset 0 -1px 0 rgb(var(--c-umbra) / .07),
-    0 1px 2px rgb(var(--c-umbra) / .1), 0 8px 20px -10px rgb(var(--c-umbra) / .4);
-  --umbra-card: inset 0 1px 0 var(--lumina-sus), 0 1px 2px rgb(var(--c-umbra) / .05),
-    0 18px 40px -24px rgb(var(--c-umbra) / .45);
+  --c-ok: #0d9488;
+  --c-atentie: #f2b929;
+  --c-atentie-scris: #8a5d00;   /* text "atentie" lizibil pe fundal deschis */
+  --c-pe-atentie: #17122b;
+  --c-secundar: #14b8a6;        /* turcoaz: a doua culoare a temei */
+  --c-accent: #e5484d;          /* alerta, SOS */
+  --c-umbra: 46 24 99;          /* rgb pentru umbre (mov) */
+  --c-grila: 23 18 43;          /* liniile grilei din fundal si marginile */
+  --c-dungi: 109 40 217;        /* dungile diagonale din fundal */
+  /* pastilele si cartonasele: plate, cu o margine fina (fara relief) */
+  --lumina-sus: transparent;
+  --umbra-pastila: 0 0 0 1px rgb(var(--c-grila) / .1);
+  --umbra-card: 0 1px 0 rgb(var(--c-umbra) / .04), 0 16px 32px -26px rgb(var(--c-umbra) / .45);
   color-scheme: light;
 }
-/* TEMA LUMEN (implicita): aproape negru, panouri de sticla, carduri care lumineaza din interior
-   in culorile paletei (turcoaz, galben, portocaliu, corai, ardezie). Text si cifre: Figtree. */
+/* TEMA INTUNECATA (implicita): mov inchis, cartonase mov, mov deschis pentru actiuni */
 html.dark {
-  --c-fond: #0b0e0d;            /* aproape negru, cu o umbra de verde */
-  --c-fond-2: #0e1615;
-  --c-panou: #171c1b;           /* sticla inchisa */
-  --c-scris: #f1ede5;           /* crem deschis */
-  --c-estompat: #9aa6a2;
-  --c-primar: #34a597;
+  --c-fond: #140d26;
+  --c-fond-2: #1d1238;
+  --c-panou: #21173d;
+  --c-scris: #f1ecff;
+  --c-estompat: #a99fc8;
+  --c-primar: #8b5cf6;
   --c-pe-primar: #ffffff;
-  --c-ok: #4dbba9;
-  --c-atentie: #e6c46f;
-  --c-atentie-scris: #e6c46f;
-  --c-pe-atentie: #1b2321;
-  --c-secundar: #eda46b;
-  --c-accent: #ec7a5e;
-  --c-umbra: 0 0 0;
-  --c-grila: 236 230 218;
-  --lumina-sus: rgb(255 248 235 / .06);
-  --umbra-pastila: inset 0 1px 0 var(--lumina-sus), inset 0 -1px 0 rgb(0 0 0 / .35),
-    0 1px 2px rgb(0 0 0 / .45), 0 10px 24px -12px rgb(0 0 0 / .8);
-  --umbra-card: inset 0 1px 0 var(--lumina-sus), 0 1px 2px rgb(0 0 0 / .3), 0 22px 44px -26px rgb(0 0 0 / .85);
+  --c-ok: #2dd4bf;
+  --c-atentie: #fbbf24;
+  --c-atentie-scris: #fbbf24;
+  --c-pe-atentie: #140d26;
+  --c-secundar: #2dd4bf;
+  --c-accent: #ff5d73;
+  --c-umbra: 4 1 12;
+  --c-grila: 196 181 253;
+  --c-dungi: 139 92 246;
+  --umbra-pastila: 0 0 0 1px rgb(var(--c-grila) / .12);
+  --umbra-card: 0 1px 0 rgb(0 0 0 / .2), 0 18px 36px -26px rgb(0 0 0 / .8);
   color-scheme: dark;
 }
 
 /* MODUL PE BATERIE (components/Standby.tsx): mereu intunecat, oricare ar fi tema, ca sa se vada
    de la prima privire ca e pana de curent; planul casei ia culorile de aici. */
 .mod-baterie {
-  --c-fond: #05090f;
-  --c-panou: #0c141f;
-  --c-scris: #dfe4ea;
-  --c-estompat: #8796ab;
-  --c-primar: #2a9d8f;
+  --c-fond: #07040f;
+  --c-panou: #120b22;
+  --c-scris: #e6e1f5;
+  --c-estompat: #8f88a8;
+  --c-primar: #8b5cf6;
   --c-pe-primar: #ffffff;
-  --c-ok: #3fb3a3;
-  --c-atentie: #f2c14e;
-  --c-atentie-scris: #f2c14e;
-  --c-secundar: #f4a261;
-  --c-accent: #ff6b4a;
+  --c-ok: #2dd4bf;
+  --c-atentie: #fbbf24;
+  --c-atentie-scris: #fbbf24;
+  --c-secundar: #2dd4bf;
+  --c-accent: #ff5d73;
   --c-umbra: 0 0 0;
+  --c-grila: 196 181 253;
   color-scheme: dark;
 }
 
@@ -135,88 +131,130 @@ html.dark[data-daltonism="rg"] { --c-ok: #56b4e9; --c-atentie-scris: #f0e442; }
 html[data-daltonism="ag"] { --c-ok: #009e73; --c-atentie: #e59ac4; --c-atentie-scris: #8a3d68; --c-accent: #d00000; }
 html.dark[data-daltonism="ag"] { --c-atentie-scris: #e59ac4; --c-accent: #ff4d4d; }
 
-html[data-font] { --font-text: var(--font-lizibil); --font-geist-mono: var(--font-lizibil); }
+html[data-font] { --font-text: var(--font-lizibil); --font-geist-mono: var(--font-lizibil); --font-titlu: var(--font-lizibil); --font-pixel: var(--font-lizibil); }
 html[data-font] body { letter-spacing: .015em; word-spacing: .06em; }
 
-html[data-fara-animatii] *, html[data-fara-animatii] *::before, html[data-fara-animatii] *::after {
+html[data-fara-animatii] *, html[data-fara-animatii] *::before, html[data-fara-animatii] *::after,
+html[data-calm] *, html[data-calm] *::before, html[data-calm] *::after {
   animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
+
+/* Mod calm: culori blande (fara clipiri, fara animatii; sunetele si vibratiile se opresc in cod) */
+html[data-calm] body { filter: saturate(.7); }
+
+/* Spatiere larga (dislexie): litere, cuvinte si randuri mai aerisite */
+html[data-spatiat] body { letter-spacing: .06em; word-spacing: .22em; line-height: 1.75; }
+html[data-spatiat] :is(p, li, span, label, button, a, h1, h2, h3) { letter-spacing: .06em; word-spacing: .22em; }
+
+/* Scanare: elementul evidentiat acum (Accesibilitate → Scanare cu un singur buton) */
+[data-scanat] { outline: 6px solid #f59e0b !important; outline-offset: 3px !important; box-shadow: 0 0 0 10px rgba(0,0,0,.55) !important; position: relative; z-index: 60; }
+
+/* Folosire cu o mana (Accesibilitate): bara de sus, continutul si dock-ul se aduna spre partea aleasa
+   (stanga / dreapta), pe ~72% din latime. Bara de sus pastreaza doar ce se foloseste (logo, ceas, SOS,
+   setari, blocare): Wi-Fi/Bluetooth, numele, starea retelei si eticheta MOBIL se ascund (.ascunde-mana).
+   Butonul albastru de Accesibilitate trece pe partea LIBERA, ca sa nu mai acopere continutul de sub deget;
+   tot acolo ajunge cu un gest voit, nu din greseala. */
+html[data-mana] { --latime-mana: min(100%, max(19rem, 72vw)); }
+html[data-mana] .ascunde-mana { display: none; }
+html[data-mana] .mx-auto.max-w-7xl { width: var(--latime-mana); max-width: var(--latime-mana); }
+html[data-mana] nav[aria-label="Pagini"] > .mx-auto { width: var(--latime-mana); max-width: min(var(--latime-mana), 48rem); }
+html[data-mana="stanga"] :is(.mx-auto.max-w-7xl, nav[aria-label="Pagini"] > .mx-auto) { margin-left: 0; margin-right: auto; }
+html[data-mana="dreapta"] :is(.mx-auto.max-w-7xl, nav[aria-label="Pagini"] > .mx-auto) { margin-left: auto; margin-right: 0; }
+html[data-mana="dreapta"] .flotant-mana { right: auto; left: .375rem; }
+@media (min-width: 640px) { html[data-mana="dreapta"] .flotant-mana { left: 1.25rem; } }
 
 /* marimea din Accesibilitate (80%-150%); 1 = normal. La inaltimi in vh impartiti la --marime. */
 html[style*="--marime"] { zoom: var(--marime); }
 /* Marit: media query-urile tot latimea reala o vad, asa ca aici strangem manual. */
-html[data-marit] .ascunde-marit { display: none; }
+html[data-marit] .ascunde-marit, html.mod-simplu .ascunde-marit { display: none; }
 @media (max-width: 1100px) { html[data-marit] .coloana-marit { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 480px)  { html[data-marit] .coloana-telefon-marit { grid-template-columns: minmax(0, 1fr); } }
 
-/* Fundal placut, static (fara animatii mari: ieftin pe Raspberry Pi): un gradient diagonal fin,
-   trei "lumini" colorate in colturi (in procente de ecran: se vad si pe display-ul de 800x480),
-   o grila de puncte fina si o linie de culoare sus (accentul paginii).
-   Fundalul sta pe un strat fix, separat (body::after), nu pe body cu background-attachment: fixed:
-   asa, la derulare placa video doar muta continutul peste el; cu "fixed" pe body, Chromium redesena
-   tot fundalul (patru gradienti pe tot ecranul) la fiecare pas al derularii. Arata la fel. */
-body {
-  --lumina-1: color-mix(in srgb, var(--c-primar) 20%, transparent);
-  --lumina-2: color-mix(in srgb, var(--c-secundar) 18%, transparent);
-  --lumina-3: color-mix(in srgb, var(--c-atentie) 14%, transparent);
-  transition: background-color .3s ease, color .3s ease;
-}
-body::after {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+/* Fundalul temei pixel, static (nimic animat: ieftin pe Raspberry Pi): o grila fina de patrate,
+   doua blocuri de dungi diagonale (sus-dreapta si jos-stanga) si o lumina slaba de culoarea temei.
+   Sta pe un strat fix, separat (body::after), nu pe body cu background-attachment: fixed: asa, la
+   derulare placa video doar muta continutul peste el, fara sa redeseneze fundalul.
+   .fundal-veghe = acelasi fundal pentru ecranul de pornire (care se stinge direct in aplicatie). */
+body { transition: background-color .3s ease, color .3s ease; }
+body::after, .fundal-veghe {
+  --dunga: repeating-linear-gradient(-45deg, rgb(var(--c-dungi) / .16) 0 2px, transparent 2px 11px);
   background:
-    radial-gradient(circle at 1px 1px, rgb(var(--c-grila) / .06) 1px, transparent 0) 0 0 / 22px 22px,
-    radial-gradient(70vmax 55vmax at -5% -10%, var(--lumina-1), transparent 62%),
-    radial-gradient(55vmax 45vmax at 108% 18%, var(--lumina-2), transparent 60%),
-    radial-gradient(60vmax 40vmax at 40% 115%, var(--lumina-3), transparent 62%),
-    linear-gradient(155deg, var(--c-fond) 0%, var(--c-fond) 35%, var(--c-fond-2) 100%);
+    var(--dunga) right 0 top 12vh / min(34vw, 340px) min(30vh, 220px) no-repeat,
+    var(--dunga) left 0 bottom 9vh / min(26vw, 260px) min(24vh, 180px) no-repeat,
+    linear-gradient(rgb(var(--c-grila) / .045) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, rgb(var(--c-grila) / .045) 1px, transparent 1px) 0 0 / 28px 28px,
+    radial-gradient(70vmax 50vmax at 0% 0%, color-mix(in srgb, var(--c-primar) 10%, transparent), transparent 65%),
+    linear-gradient(160deg, var(--c-fond) 0%, var(--c-fond) 40%, var(--c-fond-2) 100%);
 }
-html.dark body {
-  --lumina-1: color-mix(in srgb, var(--c-primar) 20%, transparent);
-  --lumina-2: color-mix(in srgb, var(--c-accent) 10%, transparent);
-  --lumina-3: color-mix(in srgb, var(--c-secundar) 9%, transparent);
+body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+html.dark body::after, html.dark .fundal-veghe {
+  --dunga: repeating-linear-gradient(-45deg, rgb(var(--c-dungi) / .2) 0 2px, transparent 2px 11px);
 }
-/* Lumen: fara grila de puncte, doar lumini moi pe negru */
-html.dark body::after {
-  background:
-    radial-gradient(70vmax 55vmax at -5% -10%, var(--lumina-1), transparent 62%),
-    radial-gradient(55vmax 45vmax at 108% 18%, var(--lumina-2), transparent 60%),
-    radial-gradient(60vmax 40vmax at 40% 120%, var(--lumina-3), transparent 62%),
-    var(--c-fond);
-}
-/* contrast ridicat: fundal plin, fara lumini */
+/* contrast ridicat: fundal plin, fara grila si dungi */
 html[data-contrast] body::after { display: none; }
+html[data-contrast] .fundal-veghe { background: var(--c-fond); }
 
-/* ------------------------------------------------------------------ elementele temei Lumen */
-/* cifrele (ora, temperaturi, valori): acelasi font ca restul aplicatiei, cu cifre de latime egala
-   (ora nu "tremura" cand se schimba minutul). Cu "Font usor de citit", tot fontul acela. */
+/* ------------------------------------------------------------------ elementele temei pixel */
+/* Colturi drepte peste tot (butoane, cartonase, pastile, puncte de stare, poze). Regula e in afara
+   straturilor Tailwind, deci bate clasele rounded-*; .rotund pastreaza un cerc unde chiar trebuie. */
+*, *::before, *::after { border-radius: 0; }
+.rotund { border-radius: 9999px; }
+
+/* iconitele desenate cu linii: capete si colturi drepte (punctele devin pixeli) */
+svg[stroke="currentColor"], svg [stroke="currentColor"] { stroke-linecap: square; stroke-linejoin: miter; }
+
+/* titlurile: Space Grotesk, geometric si strans */
+h1, h2, h3, .titlu { font-family: var(--font-titlu), var(--font-text), ui-sans-serif, sans-serif; }
+
+/* etichetele mici cu majuscule (de deasupra titlurilor, din cartonase, din bare): font pe grila de
+   pixeli. Silkscreen e lat, asa ca spatiul dintre litere scade. */
+.pixel, [class*="uppercase"][class*="tracking-"] {
+  font-family: var(--font-pixel), var(--font-geist-mono), monospace;
+  font-weight: 400;
+  letter-spacing: .02em;
+}
+html[data-font] :is(.pixel, [class*="uppercase"][class*="tracking-"]) { font-weight: 700; letter-spacing: .03em; }
+
+/* cifrele (ora, temperaturi, valori): Space Grotesk, cu cifre de latime egala (ora nu "tremura" cand
+   se schimba minutul). Cu "Font usor de citit", tot fontul acela. */
 .cifre {
-  font-family: var(--font-text), ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-titlu), var(--font-text), ui-sans-serif, system-ui, sans-serif;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 /* ceasul mare (repaus): mai subtire si strans, ca titlurile */
-.cifre.ceas { font-weight: 500; letter-spacing: -0.045em; }
+.cifre.ceas { font-weight: 500; letter-spacing: -0.05em; }
 html[data-font] .cifre { font-weight: 700; letter-spacing: 0; }
 
-/* sticla (ferestre, panouri) si butoanele rotunde din antet */
+/* sticla (ferestre, panouri) si butoanele din antet */
 .card-sticla {
-  background: color-mix(in srgb, var(--c-panou) 94%, transparent);
-  border: 1px solid rgb(var(--c-grila) / .1);
+  background: var(--c-panou);
+  border: 1px solid rgb(var(--c-grila) / .12);
   box-shadow: var(--umbra-card);
 }
 .buton-rotund {
-  background: color-mix(in srgb, var(--c-scris) 7%, transparent);
-  box-shadow: inset 0 1px 0 var(--lumina-sus), inset 0 0 0 1px rgb(var(--c-grila) / .08);
+  background: color-mix(in srgb, var(--c-scris) 6%, transparent);
+  box-shadow: inset 0 0 0 1px rgb(var(--c-grila) / .1);
 }
-.buton-rotund:hover { background: color-mix(in srgb, var(--c-scris) 11%, transparent); }
-/* accentul de sus: o linie subtire turcoaz -> galben -> corai, ca pe logo */
-body::before {
-  content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 50; pointer-events: none;
-  background: linear-gradient(90deg, var(--c-primar), var(--c-atentie) 55%, var(--c-accent));
-  opacity: .75;
+.buton-rotund:hover { background: color-mix(in srgb, var(--c-scris) 10%, transparent); }
+
+/* coltare de pixel: un patrat mic de culoarea temei in coltul din stanga sus (cartonasele mari) */
+.colt-pixel { position: relative; }
+.colt-pixel::before {
+  content: ""; position: absolute; left: -1px; top: -1px; width: 6px; height: 6px;
+  background: var(--c-primar); pointer-events: none;
 }
-html[data-contrast] body::before { display: none; }
+html[data-contrast] .colt-pixel::before { display: none; }
+
+/* bara de progres din patratele (pornire, incarcari): fiecare segment se aprinde pe rand */
+.segmente { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
+.segmente > i { height: 8px; background: rgb(var(--c-grila) / .12); position: relative; }
+.segmente > i::after {
+  content: ""; position: absolute; inset: 0; background: var(--c-primar);
+  opacity: 0; transition: opacity .2s ease calc(var(--i, 0) * 25ms);   /* segmentele noi se aprind unul dupa altul */
+}
+.segmente > i[data-aprins]::after { opacity: 1; }
 
 /* ------------------------------------------------------------------ animatii (transform/opacity) */
 @keyframes aparitie { from { opacity: 0 } to { opacity: 1 } }
@@ -235,6 +273,8 @@ html[data-contrast] body::before { display: none; }
 @keyframes defilare { from { transform: translateX(0) } to { transform: translateX(-50%) } }
 /* ecranul de pornire: undele de veghe din jurul logo-ului si lumina care respira */
 @keyframes unda-veghe { 0% { transform: scale(.7); opacity: 0 } 12% { opacity: .7 } 100% { transform: scale(2.15); opacity: 0 } }
+@keyframes pixel-apare { from { opacity: 0; transform: scale(.4) } to { opacity: 1; transform: none } }
+@keyframes pixel-clipeste { 0%, 100% { opacity: 1 } 50% { opacity: .25 } }
 @keyframes respiratie { 0%, 100% { transform: scale(.9); opacity: .55 } 50% { transform: scale(1.08); opacity: 1 } }
 
 .aparitie       { animation: aparitie .2s ease-out both; }

@@ -2,24 +2,25 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
-// Stilul Paymark (pastile "neumorfice", carduri cu lumina sus, titluri stranse), in culorile temei.
-// Butoane de minimum 48 px inaltime (degetul pe ecranul tactil). Animatii doar transform/opacity.
+// Tema pixel: colturi drepte (globals.css), suprafete plate cu margine fina, etichete pe grila de
+// pixeli, un patrat de culoarea temei in coltul cartonaselor. Butoane de minimum 48 px inaltime
+// (degetul pe ecranul tactil). Animatii doar transform/opacity.
 const BAZA_BUTON =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-semibold tracking-[-0.01em] transition-[transform,filter,box-shadow] duration-200 active:scale-[.97] disabled:pointer-events-none disabled:opacity-50';
+  'inline-flex min-h-12 items-center justify-center gap-2 px-5 py-2 text-sm font-semibold tracking-[-0.01em] transition-[transform,filter,background-color,box-shadow] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50';
 
-// pastila colorata: degrade de lumina peste culoarea temei + umbra in aceeasi culoare
+// plin, in culoarea temei; la apasare coboara un pixel, iar umbra dura de dedesubt dispare
 export const btnPrimar =
-  `${BAZA_BUTON} bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_1px_2px_rgb(0_0_0/.15),0_10px_24px_-10px_var(--c-primar)] hover:brightness-[1.06]`;
+  `${BAZA_BUTON} bg-primar text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-primar)_55%,#000)] hover:brightness-110 active:shadow-none`;
 export const btnSecundar =
-  `${BAZA_BUTON} bg-panou text-scris shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.07] hover:ring-primar/50`;
+  `${BAZA_BUTON} bg-panou text-scris shadow-[var(--umbra-pastila)] hover:shadow-[0_0_0_1px_var(--c-primar)]`;
 export const btnPericol =
-  `${BAZA_BUTON} bg-accent bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),inset_0_-2px_0_rgb(0_0_0/.12),0_1px_2px_rgb(0_0_0/.15),0_10px_24px_-10px_var(--c-accent)] hover:brightness-[1.06]`;
+  `${BAZA_BUTON} bg-accent text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-accent)_55%,#000)] hover:brightness-110 active:shadow-none`;
 export const camp =
-  'min-h-12 w-full select-text rounded-2xl border border-scris/10 bg-panou px-4 text-sm text-scris shadow-[inset_0_2px_4px_rgb(var(--c-umbra)/.06)] placeholder:text-estompat/80 outline-none transition-colors focus:border-primar';
+  'min-h-12 w-full select-text border border-scris/15 bg-panou px-4 text-sm text-scris placeholder:text-estompat/80 outline-none transition-colors focus:border-primar focus:shadow-[0_0_0_1px_var(--c-primar)]';
 
 export function Card({ children, className = '', style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
-    <div style={style} className={`rounded-[1.75rem] border border-scris/[.07] bg-panou/65 shadow-[var(--umbra-card)] ${className}`}>
+    <div style={style} className={`colt-pixel border border-scris/10 bg-panou shadow-[var(--umbra-card)] ${className}`}>
       {children}
     </div>
   );
@@ -29,8 +30,8 @@ export function Card({ children, className = '', style }: { children: ReactNode;
 export function Eticheta({ children, ton = 'primar' }: { children: ReactNode; ton?: 'primar' | 'accent' | 'atentie' }) {
   const culoare = { primar: 'text-primar bg-primar', accent: 'text-accent bg-accent', atentie: 'text-atentie-scris bg-atentie' }[ton];
   return (
-    <span className="inline-flex items-center gap-2 rounded-full bg-panou px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-estompat shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.05]" suppressHydrationWarning>
-      <i className={`h-1.5 w-1.5 rounded-full ${culoare.split(' ')[1]}`} />
+    <span className="pixel inline-flex items-center gap-2 bg-panou px-2.5 py-1 text-[11px] text-estompat shadow-[var(--umbra-pastila)]" suppressHydrationWarning>
+      <i className={`h-2 w-2 ${culoare.split(' ')[1]}`} />
       <span className={culoare.split(' ')[0]}>{children}</span>
     </span>
   );
@@ -89,10 +90,10 @@ export function StatCard({ label, valoare, zecimale, unitate, detaliu, ton = 'ne
     <Card className="ridica flex min-w-0 flex-col p-4 sm:p-5 [@media(max-height:540px)]:p-3" style={{ animationDelay: `${index * 70}ms` }}>
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[11px] font-semibold uppercase tracking-[0.14em] text-estompat">{label}</span>
-        <span className={`h-2 w-2 shrink-0 rounded-full ${PUNCT[ton]}`} />
+        <span className={`h-2.5 w-2.5 shrink-0 ${PUNCT[ton]}`} />
       </div>
       <div className="mt-3 flex items-baseline gap-1 [@media(max-height:540px)]:mt-2">
-        <span className="text-[clamp(1.7rem,1.3rem+1.4vw,2.4rem)] font-medium leading-none tracking-[-0.04em] tabular-nums [@media(max-height:540px)]:text-[1.65rem]">
+        <span className="cifre text-[clamp(1.7rem,1.3rem+1.4vw,2.4rem)] leading-none [@media(max-height:540px)]:text-[1.65rem]">
           {typeof valoare === 'number' ? <Numar valoare={valoare} zecimale={zecimale} /> : valoare}
         </span>
         {unitate && <span className="text-sm text-estompat">{unitate}</span>}
@@ -110,7 +111,7 @@ export function Pill({ children, ton = 'neutru' }: { children: ReactNode; ton?: 
     atentie: 'bg-atentie/25 text-atentie-scris',
     gri: 'bg-scris/[.05] text-estompat',
   }[ton];
-  return <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${stil}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 text-[10.5px] font-semibold ${stil}`}>{children}</span>;
 }
 
 export function Toggle({ pornit, onClick, label, dezactivat }: { pornit: boolean; onClick?: () => void; label: string; dezactivat?: boolean }) {
@@ -119,9 +120,9 @@ export function Toggle({ pornit, onClick, label, dezactivat }: { pornit: boolean
       type="button" role="switch" aria-checked={pornit} aria-label={label} disabled={dezactivat} onClick={onClick}
       className="relative grid h-12 w-16 shrink-0 place-items-center disabled:opacity-40"
     >
-      {/* Lumen: pornit = pastila alba cu buton inchis; oprit = pastila stinsa */}
-      <span className={`relative h-7 w-12 rounded-full shadow-[inset_0_2px_4px_rgb(0_0_0/.15)] transition-colors duration-200 ${pornit ? 'bg-white shadow-[0_0_14px_-2px_rgb(255_255_255/.55)] ring-2 ring-ok' : 'bg-scris/15'}`}>
-        <span className={`absolute left-0 top-0.5 h-6 w-6 rounded-full shadow-[0_1px_2px_rgb(0_0_0/.25),0_4px_10px_-2px_rgb(0_0_0/.3)] transition-transform duration-200 ease-[cubic-bezier(.3,1.4,.5,1)] ${pornit ? 'translate-x-[22px] bg-[#111614]' : 'translate-x-0.5 bg-white/90'}`} />
+      {/* pixel: pornit = sina mov cu patratul alb in dreapta; oprit = sina stinsa, patratul in stanga */}
+      <span className={`relative h-7 w-12 transition-colors duration-200 ${pornit ? 'bg-primar' : 'bg-scris/15 shadow-[inset_0_0_0_1px_rgb(var(--c-grila)/.15)]'}`}>
+        <span className={`absolute left-0 top-1 h-5 w-5 bg-white shadow-[0_1px_0_rgb(0_0_0/.25)] transition-transform duration-200 ease-[cubic-bezier(.3,1.4,.5,1)] ${pornit ? 'translate-x-[24px]' : 'translate-x-1'}`} />
       </span>
     </button>
   );
@@ -142,23 +143,37 @@ export function Defilare({ children, durata = 40, className = '' }: { children: 
 /** Acordeon (FAQ-ul din Paymark) pe <details>: merge si fara JavaScript, si cu tastatura. */
 export function Acordeon({ titlu, children, deschis }: { titlu: ReactNode; children: ReactNode; deschis?: boolean }) {
   return (
-    <details className="acordeon group rounded-2xl bg-fond/60 ring-1 ring-scris/[.05]" open={deschis}>
+    <details className="acordeon group bg-fond/60 ring-1 ring-scris/[.08]" open={deschis}>
       <summary className="flex min-h-12 items-center justify-between gap-3 px-4 text-sm font-semibold">
         <span className="min-w-0">{titlu}</span>
-        <span className="sageata grid h-7 w-7 shrink-0 place-items-center rounded-full bg-panou text-base leading-none text-primar shadow-[var(--umbra-pastila)]">+</span>
+        <span className="sageata grid h-7 w-7 shrink-0 place-items-center bg-primar text-base leading-none text-pe-primar">+</span>
       </summary>
       <div className="px-4 pb-4 text-sm text-estompat">{children}</div>
     </details>
   );
 }
 
+/** Cate bare are graficul mic: valorile se strang in atatea grupe (media fiecarei grupe). */
+const BARE = 32;
+
+/** Graficul mic din cartonase, in stil pixel: bare subtiri, fiecare cu un patrat plin in varf
+ *  (ca graficele din tema). Elemente HTML simple, desenate o data: nimic animat. */
 export function Sparkline({ valori, culoare, inaltime = 36 }: { valori: number[]; culoare: string; inaltime?: number }) {
-  if (valori.length < 2) return <div style={{ height: inaltime }} className="text-[10px] text-estompat">Se aduna date...</div>;
-  const min = Math.min(...valori), max = Math.max(...valori), d = max - min || 1;
-  const pts = valori.map((v, i) => `${(i / (valori.length - 1)) * 100},${inaltime - 2 - ((v - min) / d) * (inaltime - 4)}`).join(' ');
+  if (valori.length < 2) return <div style={{ height: inaltime }} className="pixel text-[10px] text-estompat">Se aduna date...</div>;
+  const n = Math.min(BARE, valori.length);
+  const grupe = Array.from({ length: n }, (_, i) => {
+    const bucata = valori.slice(Math.floor((i * valori.length) / n), Math.floor(((i + 1) * valori.length) / n));
+    return bucata.reduce((a, b) => a + b, 0) / bucata.length;
+  });
+  const min = Math.min(...grupe), max = Math.max(...grupe), d = max - min || 1;
   return (
-    <svg viewBox={`0 0 100 ${inaltime}`} preserveAspectRatio="none" className="w-full" style={{ height: inaltime }} aria-hidden>
-      <polyline points={pts} fill="none" style={{ stroke: culoare }} strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
+    <div className="flex w-full items-end gap-[2px] overflow-hidden" style={{ height: inaltime }} aria-hidden>
+      {grupe.map((v, i) => (
+        <div key={i} className="flex min-w-0 flex-1 flex-col" style={{ height: `${38 + ((v - min) / d) * 62}%` }}>
+          <i className="block h-[3px] w-full shrink-0" style={{ background: culoare }} />
+          <i className="mt-px block w-full flex-1" style={{ background: culoare, opacity: i === n - 1 ? 0.45 : 0.2 }} />
+        </div>
+      ))}
+    </div>
   );
 }

@@ -1,4 +1,4 @@
-# Interfata – Casa Sigura (Persoana 5)
+# Interfata – Dome (Persoana 5)
 
 Display-ul de 7" din casa (800x480, kiosk) si telefonul locatarilor.
 Next.js 15 + Tailwind 4, exportat **static**: pe Raspberry Pi ajunge doar folderul `out/`
@@ -95,22 +95,53 @@ Alte adrese (doar pentru dezvoltare): `.env.local` cu `NEXT_PUBLIC_WS_URL` /
 | Pagina | Ce are | Cine o vede |
 |---|---|---|
 | **Acasa** | planul casei, cartonase, panoul lateral (stare, urmatorul reminder, cine e acasa, alerte) | toti; valorile doar dupa deblocare |
-| **Remindere** | to-do + remindere cu ora (azi / maine / zilnic), "discret", dictare vocala | deblocat |
+| **Remindere** | telefon: lista + adaugare (titlu, zi, ora, durata, cu sau fara alarma, "discret", dictare vocala). Pe localhost, `?telefon` in adresa arata varianta de telefon. Ecranul casei: doar citire, un calendar pe luna in centru; atingerea unei zile il muta la stanga, iar in dreapta apar activitatile zilei pe ore (0:00-23:59) | deblocat (ecranul: si in modul simplu) |
 | **Alerte** | alertele active cu "Sunt bine" + istoricul sesiunii | toti; istoricul doar deblocat |
 | **Dispozitive** | lumini, ventilator, apa (electrovalva), usa | deblocat (usa: locatar / admin) |
-| **Persoane** | profiluri, categorii, date medicale (doar persoana insasi + admin), adaugare cu acord GDPR, "Sterge datele mele" | locatar / admin |
+| **Persoane** | profiluri, categorii, date medicale (doar persoana insasi + admin), adaugare cu acord GDPR, "Sterge datele mele", "Usile casei" (cine a trecut prin ce usa) | locatar / admin |
 | **Jurnal** | jurnalul de acces ca lant de hash-uri SHA-256 + "Verifica integritatea" | admin |
 
 Filele arata numarul de alerte neconfirmate si de remindere scadente. Pe display-ul de 7"
 apar doar iconitele.
 
+**Butonul „Despre” (i) din bara de sus:** duce la `/prezentare/`, pagina de prezentare a proiectului, pe
+telefon si pe ecranul casei. Fara bara de sus si dock, cu butonul INAPOI; casa ramane conectata, iar
+urgentele, soneria si reminderele apar si peste ea. Pe ecranul casei, langa el e si codul QR spre aceeasi
+pagina (adresa Tailscale, `/acces/adresa`; atingere = se mareste), ca vizitatorii sa o deschida pe telefon.
+Pe telefon codul QR nu apare; in modul simplu nici pe ecran.
+
+**Notificari pe telefon:** Setari -> „Notificari pe telefon” (doar pe telefon, cu PIN de locatar /
+admin). Live: Web Push de la Pi (`public/sw.js`, `lib/notificari.ts`; vezi `docs/api.md`). In simulator le
+face chiar pagina, cand Dome nu e in fata (alta fila / alta aplicatie): alerte de urgenta si atentie,
+mesaje pe chat, remindere la ora lor. Merg doar pe https sau localhost; pe iPhone doar din aplicatia
+adaugata pe ecranul principal (`public/manifest.json`).
+
+**SOS:** butonul rosu de deasupra dock-ului, in dreapta jos, pe orice pagina, pe telefon si pe ecranul casei.
+
+**Luminile** au o pauza de 3 s intre doua comutari (`lib/lumini.ts`, si pe backend: 429), ca sa nu
+se arda becurile; comutatorul arata secundele ramase.
+
+**Modul de asistenta automat** (doar pe ecranul casei): camerele si senzorii de la usi (si cele dintre
+camere) spun cine e in ce camera. Daca toti cei ramasi acasa au dizabilitati (`acces_redus` sau
+categoriile din `DIZABILITATI`), interfata trece singura pe modul simplu (dock limitat, text mare) si
+arata banda "MOD ASISTENTA". Ecranul Acasa simplu arata si valorile de baza: temperatura din camera
+persoanei, gaz, CO si aer, cu "Normal" / "Ridicat". In simulator: Setari > "Maria pleaca (Ion ramane singur)" / "Maria se
+intoarce acasa".
+
+**Administratia de pe telefon / laptop** cere cheia de acces generata pe ecranul casei (nu stick-ul);
+sesiunea expira dupa 15 minute, iar adminul e deconectat singur la expirare sau cand iese din pagina.
+
 **Usor pe Raspberry Pi:** animatiile folosesc doar `opacity` si `transform` (fara blur,
 fara umbre animate), iar `prefers-reduced-motion` le opreste complet.
 
-**Teme (Setari):** luminoasa (coolors `264653 · 2a9d8f · e9c46a · f4a261 · e76f51`),
-intunecata (coolors `0d1b2a · 1b263b · 415a77 · 778da9 · e0e1dd`) sau automata
-(intunecata intre 20:00 si 07:00), plus luminozitate 60-130%. Culorile de stare sunt
-aceleasi in ambele teme: `2a9d8f` in regula, `e9c46a` atentie, `e76f51` alerta / SOS.
+**Tema pixel:** colturi drepte peste tot, suprafete plate cu margine fina, un patrat mov in
+coltul cartonaselor, fundal cu grila fina si dungi diagonale, etichete mici in Silkscreen (font pe
+grila de pixeli), titluri si cifre in Space Grotesk, textul in Figtree. Logo-ul e o casa din pixeli.
+
+**Teme (Setari):** luminoasa (fundal turcoaz deschis `e3f6f4`, cartonase albe, mov `6d28d9`),
+intunecata (fundal mov inchis `140d26`, cartonase `21173d`, mov `8b5cf6`) sau automata
+(intunecata intre 20:00 si 07:00), plus luminozitate 60-130%. Culorile de stare au acelasi
+sens in ambele teme: turcoaz in regula, galben atentie, corai-rosu alerta / SOS.
 Componentele folosesc doar numele din `app/globals.css` (bg-panou, text-scris, bg-ok...).
 Textele sunt fara diacritice.
 

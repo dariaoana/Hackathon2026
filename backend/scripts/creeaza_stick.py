@@ -1,26 +1,26 @@
-"""Pregătește cheia fizică: un stick USB fără de care datele casei nu se pot citi.
+"""Pregateste cheia fizica: un stick USB fara de care datele casei nu se pot citi.
 
-Pe Raspberry Pi, cu stick-ul introdus (Raspberry Pi OS îl montează în /media/<utilizator>/<eticheta>):
-    python scripts/genereaza_chei.py                                   # SECRET_PI, o singură dată
-    python scripts/creeaza_stick.py /media/casa/STICK                  # cheia nouă a casei
-    python scripts/creeaza_stick.py /media/casa/REZERVA --rezerva      # al doilea stick, aceeași cheie
+Pe Raspberry Pi, cu stick-ul introdus (Raspberry Pi OS il monteaza in /media/<utilizator>/<eticheta>):
+    python scripts/genereaza_chei.py                                   # SECRET_PI, o singura data
+    python scripts/creeaza_stick.py /media/casa/STICK                  # cheia noua a casei
+    python scripts/creeaza_stick.py /media/casa/REZERVA --rezerva      # al doilea stick, aceeasi cheie
 
-Pe laptop, pentru teste (fără stick adevărat):
+Pe laptop, pentru teste (fara stick adevarat):
     python scripts/creeaza_stick.py data/stick_test --fara-serie
-    și în .env: STICK_CAUTA=data/stick_test/casa-sigura.cheie
+    si in .env: STICK_CAUTA=data/stick_test/dome.cheie
 
 Ce face:
-- generează perechea de chei a casei; scrie CHEIE_PUBLICA în backend/.env;
-- pune cheia privată pe stick, criptată cu SECRET_PI și legată de numărul de serie al stick-ului
-  (fișierul copiat pe alt stick nu merge);
-- generează PAROLA DE RECUPERARE și o afișează O SINGURĂ DATĂ: scrieți-o pe hârtie și țineți-o
-  în alt loc decât stick-ul. Cu ea, adminul deschide datele de pe ecranul casei dacă stick-ul
-  se pierde și face o cheie nouă (pagina Administrație);
-- cheia privată NU se scrie nicăieri altundeva (în baza de date stă doar criptată cu parola de
-  recuperare, prin Argon2id). Fără stick și fără parolă datele se pierd.
+- genereaza perechea de chei a casei; scrie CHEIE_PUBLICA in backend/.env;
+- pune cheia privata pe stick, criptata cu SECRET_PI si legata de numarul de serie al stick-ului
+  (fisierul copiat pe alt stick nu merge);
+- genereaza PAROLA DE RECUPERARE si o afiseaza O SINGURA DATA: scrieti-o pe hartie si tineti-o
+  in alt loc decat stick-ul. Cu ea, adminul deschide datele de pe ecranul casei daca stick-ul
+  se pierde si face o cheie noua (pagina Administratie);
+- cheia privata NU se scrie nicaieri altundeva (in baza de date sta doar criptata cu parola de
+  recuperare, prin Argon2id). Fara stick si fara parola datele se pierd.
 
---rezerva: cere stick-ul principal introdus (citește cheia de pe el) și scrie aceeași cheie pe
-al doilea stick, legată de seria lui.
+--rezerva: cere stick-ul principal introdus (citeste cheia de pe el) si scrie aceeasi cheie pe
+al doilea stick, legata de seria lui.
 """
 from __future__ import annotations
 
@@ -75,11 +75,11 @@ def scrie_pe_stick(folder: Path, continut: str) -> Path:
     temporar.write_text(continut, encoding="utf-8")
     os.replace(temporar, tinta)
     try:
-        os.chmod(tinta, 0o600)  # pe FAT32 nu are efect; contează pe ext4
+        os.chmod(tinta, 0o600)  # pe FAT32 nu are efect; conteaza pe ext4
     except OSError:
         pass
     if hasattr(os, "sync"):
-        os.sync()  # totul scris pe stick înainte să fie scos
+        os.sync()  # totul scris pe stick inainte sa fie scos
     return tinta
 
 
@@ -91,20 +91,20 @@ def main() -> int:
     p.add_argument("--rezerva", action="store_true", help="copie a cheii existente pe al doilea stick")
     p.add_argument("--principal", help="unde e stick-ul principal (implicit: STICK_CAUTA din .env)")
     p.add_argument("--fara-serie", action="store_true", help="nu lega de seria stick-ului (doar pentru teste)")
-    p.add_argument("--forteaza", action="store_true", help="înlocuiește cheia casei (datele vechi se pierd!)")
+    p.add_argument("--forteaza", action="store_true", help="inlocuieste cheia casei (datele vechi se pierd!)")
     a = p.parse_args()
 
     env = citeste_env()
     secret_pi = env.get("SECRET_PI")
     if not secret_pi:
-        print("Lipsește SECRET_PI din backend/.env. Rulează întâi: python scripts/genereaza_chei.py")
+        print("Lipseste SECRET_PI din backend/.env. Ruleaza intai: python scripts/genereaza_chei.py")
         return 1
 
     folder = a.folder if a.folder.is_absolute() else (Path.cwd() / a.folder)
     serie = None if a.fara_serie else serie_stick(folder / NUME_FISIER_STICK)
     if serie is None and not a.fara_serie:
-        print("Nu pot citi numărul de serie al stick-ului din", folder)
-        print("Verifică: e montat? (lsblk). Doar pentru teste pe laptop: --fara-serie")
+        print("Nu pot citi numarul de serie al stick-ului din", folder)
+        print("Verifica: e montat? (lsblk). Doar pentru teste pe laptop: --fara-serie")
         return 1
 
     if a.rezerva:
@@ -125,19 +125,19 @@ def main() -> int:
         if privata is None:
             print("Stick-ul principal nu e introdus sau nu e al acestei case.")
             return 1
-        # verificare: e cheia ACTUALĂ a casei? (după o „cheie nouă” din Administrație, cea din baza de date)
+        # verificare: e cheia ACTUALA a casei? (dupa o „cheie noua” din Administratie, cea din baza de date)
         Seif(publica_salvata(cale_db(env)) or env["CHEIE_PUBLICA"]).deblocheaza(privata)
         tinta = scrie_pe_stick(folder, continut_fisier_stick(privata, secret_pi, serie))
-        print(f"Stick de rezervă gata: {tinta}" + (f" (serie {serie})" if serie else ""))
+        print(f"Stick de rezerva gata: {tinta}" + (f" (serie {serie})" if serie else ""))
         return 0
 
     if env.get("CHEIE_PUBLICA") and not a.forteaza:
-        print("Casa are deja o cheie (CHEIE_PUBLICA în .env). Pentru încă un stick: --rezerva.")
-        print("O cheie nouă face datele existente imposibil de citit. Doar dacă știi ce faci: --forteaza")
+        print("Casa are deja o cheie (CHEIE_PUBLICA in .env). Pentru inca un stick: --rezerva.")
+        print("O cheie noua face datele existente imposibil de citit. Doar daca stii ce faci: --forteaza")
         return 1
 
     if not env.get("JWT_SECRET"):
-        print("Lipsește JWT_SECRET din backend/.env. Rulează întâi: python scripts/genereaza_chei.py")
+        print("Lipseste JWT_SECRET din backend/.env. Ruleaza intai: python scripts/genereaza_chei.py")
         return 1
 
     privata, publica = genereaza_pereche()
@@ -146,14 +146,14 @@ def main() -> int:
     scrie_in_env("CHEIE_PUBLICA", publica)
     scrie_cheia_casei(cale_db(env), env["JWT_SECRET"], publica, invelire_recuperare(privata, parola))
     del privata
-    print(f"Cheia fizică e gata: {tinta}" + (f" (legată de stick-ul cu seria {serie})" if serie else ""))
-    print("CHEIE_PUBLICA scrisă în backend/.env.")
+    print(f"Cheia fizica e gata: {tinta}" + (f" (legata de stick-ul cu seria {serie})" if serie else ""))
+    print("CHEIE_PUBLICA scrisa in backend/.env.")
     print()
     print("  PAROLA DE RECUPERARE:   " + parola)
     print()
-    print("Scrie-o pe hârtie ACUM și ține-o în alt loc decât stick-ul. Nu se mai afișează niciodată.")
-    print("Dacă stick-ul se pierde: Administrație (pe ecranul casei, cont de admin) > parola > cheie nouă.")
-    print("ACUM: fă stick-ul de rezervă (--rezerva) și ține-l în alt loc. Fără stick datele se pierd.")
+    print("Scrie-o pe hartie ACUM si tine-o in alt loc decat stick-ul. Nu se mai afiseaza niciodata.")
+    print("Daca stick-ul se pierde: Administratie (pe ecranul casei, cont de admin) > parola > cheie noua.")
+    print("ACUM: fa stick-ul de rezerva (--rezerva) si tine-l in alt loc. Fara stick datele se pierd.")
     return 0
 
 

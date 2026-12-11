@@ -1,0 +1,71 @@
+/* Pagina de prezentare: animatiile ilustratiilor si formele care nu sunt dreptunghiuri.
+   Doar opacity / transform (ieftin si pe Pi). Totul se opreste la "reduce motion" / "fara animatii". */
+
+/* aparitie la derulare (useApare in page.tsx) */
+.prez .apare { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+.prez .apare.vazut { opacity: 1; transform: none; }
+.prez .apare-stanga { transform: translateX(-36px); }
+.prez .apare-dreapta { transform: translateX(36px); }
+
+/* forme: colturi taiate in trepte (pixel), hexagon, romb, "eticheta" cu varf */
+.prez .trepte { clip-path: polygon(0 12px, 6px 12px, 6px 6px, 12px 6px, 12px 0, calc(100% - 12px) 0, calc(100% - 12px) 6px, calc(100% - 6px) 6px, calc(100% - 6px) 12px, 100% 12px, 100% calc(100% - 12px), calc(100% - 6px) calc(100% - 12px), calc(100% - 6px) calc(100% - 6px), calc(100% - 12px) calc(100% - 6px), calc(100% - 12px) 100%, 12px 100%, 12px calc(100% - 6px), 6px calc(100% - 6px), 6px calc(100% - 12px), 0 calc(100% - 12px)); }
+.prez .taiat { clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 28px 100%, 0 calc(100% - 28px)); }
+.prez .hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
+.prez .romb { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.prez .steag { clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 0 100%); }
+.prez .val-sus { clip-path: polygon(0 24px, 8% 0, 22% 18px, 38% 4px, 55% 22px, 72% 2px, 88% 20px, 100% 6px, 100% 100%, 0 100%); }
+
+.prez .ridica-hover { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s ease; }
+@media (hover: hover) { .prez .ridica-hover:hover { transform: translate(-4px, -4px); box-shadow: 4px 4px 0 0 var(--c-primar); } }
+
+/* titlul mare: gradient care curge + cursor de pixel */
+@keyframes curge { from { background-position: 0% 50% } to { background-position: 200% 50% } }
+.prez .text-curge { background: linear-gradient(90deg, var(--c-primar), var(--c-secundar), var(--c-primar)); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: curge 6s linear infinite; }
+@keyframes cursor { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
+.prez .cursor { display: inline-block; width: .5em; height: .82em; margin-left: .08em; background: var(--c-secundar); vertical-align: -.06em; animation: cursor 1s steps(1) infinite; }
+
+/* ilustratii */
+@keyframes sclipire { 0%, 100% { opacity: .15 } 50% { opacity: .9 } }
+.prez .sclipire { animation: sclipire 2.6s ease-in-out infinite; }
+@keyframes unda-senzor { from { transform: scale(.6); opacity: .9 } to { transform: scale(3.2); opacity: 0 } }
+.prez .unda-senzor { transform-box: fill-box; transform-origin: center; animation: unda-senzor 2.7s ease-out infinite; }
+@keyframes fereastra { 0%, 30% { opacity: 0 } 40%, 80% { opacity: .95 } 90%, 100% { opacity: 0 } }
+.prez .fereastra-aprinsa { animation: fereastra 4.4s steps(2, end) infinite; }
+@keyframes merge { 0%, 100% { transform: translateX(0) } 45%, 55% { transform: translateX(96px) } }
+.prez .persoana-merge { animation: merge 7s ease-in-out infinite; }
+@keyframes merge-2 { 0%, 100% { transform: translateX(0) } 50% { transform: translateX(-112px) } }
+.prez .persoana-merge-2 { animation: merge-2 9s ease-in-out infinite; }
+@keyframes plutire { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+.prez .plutire { animation: plutire 3.4s ease-in-out infinite; }
+@keyframes puls-scut { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.05) } }
+.prez .puls-scut { transform-box: fill-box; transform-origin: center; animation: puls-scut 2.4s ease-in-out infinite; }
+@keyframes flux { to { stroke-dashoffset: -24 } }
+.prez .flux-vpn, .prez .flux-linie { animation: flux .8s linear infinite; }
+@keyframes nod-puls { 0%, 100% { opacity: 1 } 50% { opacity: .78 } }
+.prez .nod-puls { animation: nod-puls 1.8s ease-in-out infinite; }
+@keyframes rotire-lenta { to { transform: rotate(360deg) } }
+.prez .rotire-lenta { animation: rotire-lenta 24s linear infinite; }
+@keyframes puls-desen { from { stroke-dashoffset: 520 } to { stroke-dashoffset: 0 } }
+.prez .puls-desen { stroke-dasharray: 520; animation: puls-desen 2.6s linear infinite; }
+@keyframes bandou { from { transform: translateX(0) } to { transform: translateX(-50%) } }
+.prez .bandou { animation: bandou 28s linear infinite; }
+@keyframes balans { 0%, 100% { transform: rotate(-6deg) } 50% { transform: rotate(6deg) } }
+.prez .balans { animation: balans 2.8s ease-in-out infinite; }
+
+/* domul din ilustratia de sus: conturul se roteste incet, interiorul respira, o raza il scaneaza */
+@keyframes dom-contur { to { stroke-dashoffset: -48 } }
+.prez .dom-contur { animation: dom-contur 2.4s linear infinite; }
+@keyframes dom-respira { 0%, 100% { opacity: .05 } 50% { opacity: .13 } }
+.prez .dom-respira { animation: dom-respira 4s ease-in-out infinite; }
+@keyframes dom-scanare { 0% { transform: translateX(0); opacity: 0 } 10%, 90% { opacity: .2 } 100% { transform: translateX(316px); opacity: 0 } }
+.prez .dom-scanare { animation: dom-scanare 5s ease-in-out infinite; }
+
+/* pixelii care plutesc in fundalul paginii */
+@keyframes urca-pixel { from { transform: translateY(0); opacity: 0 } 10% { opacity: .5 } 90% { opacity: .5 } to { transform: translateY(-110vh); opacity: 0 } }
+.prez .pixel-zbor { position: absolute; bottom: -20px; width: 6px; height: 6px; background: var(--c-primar); animation: urca-pixel linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .prez *, .prez *::before { animation: none !important; transition: none !important; }
+  .prez .apare { opacity: 1; transform: none; }
+}
+html[data-fara-animatii] .prez .apare { opacity: 1; transform: none; }

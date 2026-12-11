@@ -1,19 +1,19 @@
 """Citirea datelor de la Arduino (punctul 2.3 din plan).
 
-Același cod merge cu:
+Acelasi cod merge cu:
     - Arduino-ul real:  /dev/ttyACM0   (pe Pi)      sau  COM3 (pe Windows)
     - Arduino-ul fals:  socket://localhost:7000
 
 Ce face:
-    - verifică CRC-ul fiecărei linii; liniile invalide sunt ignorate și numărate pe tipuri;
-    - detectează mesajele pierdute după `seq` (inclusiv trecerea 65535 -> 0);
-    - se reconectează singur dacă se scoate cablul USB sau Arduino nu mai trimite nimic 45 s;
-    - după deschiderea portului așteaptă 2 s (Arduino se resetează), apoi cere STARE;
-    - trimite HEARTBEAT la 5 s (fără el, după 15 s Arduino trece în mod autonom).
+    - verifica CRC-ul fiecarei linii; liniile invalide sunt ignorate si numarate pe tipuri;
+    - detecteaza mesajele pierdute dupa `seq` (inclusiv trecerea 65535 -> 0);
+    - se reconecteaza singur daca se scoate cablul USB sau Arduino nu mai trimite nimic 45 s;
+    - dupa deschiderea portului asteapta 2 s (Arduino se reseteaza), apoi cere STARE;
+    - trimite HEARTBEAT la 5 s (fara el, dupa 15 s Arduino trece in mod autonom).
 Protocolul: docs/protocol_arduino_pi.md.
 
-Citirea rulează într-un fir separat (pyserial e blocant). Fiecare mesaj valid
-e dat funcției `la_mesaj`, apelată din acel fir.
+Citirea ruleaza intr-un fir separat (pyserial e blocant). Fiecare mesaj valid
+e dat functiei `la_mesaj`, apelata din acel fir.
 """
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ from app.protocol import EroareProtocol, parseaza_linie
 
 log = logging.getLogger("serial")
 
-LUNGIME_MAXIMA_LINIE = 1024  # o linie mai lungă înseamnă gunoi pe cablu
-SALT_MAXIM_SEQ = 100  # peste atât nu mai sunt „mesaje pierdute”, ci Arduino a fost resetat
+LUNGIME_MAXIMA_LINIE = 1024  # o linie mai lunga inseamna gunoi pe cablu
+SALT_MAXIM_SEQ = 100  # peste atat nu mai sunt „mesaje pierdute”, ci Arduino a fost resetat
 MODULO_SEQ = 65536  # seq e uint16_t pe Arduino
 
 
@@ -42,7 +42,7 @@ class ConexiuneTacuta(Exception):
 # ---------------------------------------------------------------- seq
 
 class UrmaritorSeq:
-    """Compară fiecare seq cu cel așteptat."""
+    """Compara fiecare seq cu cel asteptat."""
 
     OK, PIERDUTE, DUPLICAT, RESINCRONIZARE = "ok", "pierdute", "duplicat", "resincronizare"
 
@@ -53,7 +53,7 @@ class UrmaritorSeq:
         self.ultimul = None
 
     def verifica(self, seq: int) -> tuple[str, int]:
-        """Întoarce (rezultat, câte mesaje lipsesc)."""
+        """Intoarce (rezultat, cate mesaje lipsesc)."""
         if self.ultimul is None:
             self.ultimul = seq
             return self.OK, 0
@@ -80,7 +80,7 @@ class Statistici:
     invalide: Counter = field(default_factory=Counter)
     conectari: int = 0
     deconectari: int = 0
-    tacere: int = 0  # de câte ori am reconectat pentru că Arduino nu mai trimitea nimic
+    tacere: int = 0  # de cate ori am reconectat pentru ca Arduino nu mai trimitea nimic
     ultimul_mesaj_la: float | None = None  # time.monotonic()
 
     def ca_dict(self) -> dict:
@@ -111,7 +111,7 @@ class CititorSerial:
         la_mesaj: Callable[[dict], None] | None = None,
         *,
         timeout_citire: float = 0.5,
-        tacere_maxima: float = 45.0,  # pe baterie, în modul critic, Arduino trimite la 30 s
+        tacere_maxima: float = 45.0,  # pe baterie, in modul critic, Arduino trimite la 30 s
         pauza_dupa_deschidere: float = 2.0,
         interval_heartbeat: float = 5.0,
         pauza_min: float = 0.5,
@@ -125,7 +125,7 @@ class CititorSerial:
         self.tacere_maxima = tacere_maxima
         self.pauza_dupa_deschidere = pauza_dupa_deschidere
         self.la_conectare: Callable[[], None] | None = None
-        self._gata = False  # portul e deschis și au trecut cele 2 s de după resetare
+        self._gata = False  # portul e deschis si au trecut cele 2 s de dupa resetare
         self.interval_heartbeat = interval_heartbeat
         self.pauza_min = pauza_min
         self.pauza_max = pauza_max
@@ -141,13 +141,13 @@ class CititorSerial:
 
     @property
     def conectat(self) -> bool:
-        """Portul e deschis și Arduino a avut timp să pornească după resetare."""
+        """Portul e deschis si Arduino a avut timp sa porneasca dupa resetare."""
         return self._port is not None and self._gata
 
-    # ------------------------------------------------------------ procesare (fără I/O, ușor de testat)
+    # ------------------------------------------------------------ procesare (fara I/O, usor de testat)
 
     def proceseaza_date(self, date: bytes) -> list[dict]:
-        """Primește bucăți de octeți (pot fi jumătăți de linie) și întoarce mesajele complete valide."""
+        """Primeste bucati de octeti (pot fi jumatati de linie) si intoarce mesajele complete valide."""
         self._buffer.extend(date)
         mesaje = []
         while (poz := self._buffer.find(b"\n")) != -1:
@@ -173,7 +173,7 @@ class CititorSerial:
             mesaj = parseaza_linie(text)
         except EroareProtocol as e:
             self.stat.invalide[e.motiv] += 1
-            log.debug("Linie invalidă (%s): %r", e.motiv, text[:80])
+            log.debug("Linie invalida (%s): %r", e.motiv, text[:80])
             return None
 
         seq = mesaj.get("seq")
@@ -182,7 +182,7 @@ class CititorSerial:
             return None
 
         if mesaj.get("tip") == "pornire":
-            # Arduino s-a resetat: seq începe de la 0, nu s-au pierdut mesaje
+            # Arduino s-a resetat: seq incepe de la 0, nu s-au pierdut mesaje
             self._seq.reseteaza()
             log.info("Arduino a pornit (motiv: %s)", mesaj.get("motiv"))
         rezultat, lipsa = self._seq.verifica(seq)
@@ -191,7 +191,7 @@ class CititorSerial:
             return None
         if rezultat == UrmaritorSeq.PIERDUTE:
             self.stat.pierdute += lipsa
-            log.warning("Lipsesc %d mesaje înainte de seq=%d", lipsa, seq)
+            log.warning("Lipsesc %d mesaje inainte de seq=%d", lipsa, seq)
         elif rezultat == UrmaritorSeq.RESINCRONIZARE:
             self.stat.resincronizari += 1
             log.warning("Salt mare de seq (Arduino resetat?): acum seq=%d", seq)
@@ -203,10 +203,10 @@ class CititorSerial:
     # ------------------------------------------------------------ comenzi
 
     def trimite_comanda(self, comanda: str) -> bool:
-        """Trimite o comandă la Arduino. Întoarce False dacă nu e conectat."""
+        """Trimite o comanda la Arduino. Intoarce False daca nu e conectat."""
         comanda = comanda.strip()
         if not comanda or not comanda.isascii() or any(c in comanda for c in "\r\n"):
-            raise ValueError(f"Comandă invalidă: {comanda!r}")
+            raise ValueError(f"Comanda invalida: {comanda!r}")
         with self._lacat:
             if self._port is None or not self._gata:
                 return False
@@ -244,11 +244,11 @@ class CititorSerial:
                 log.warning("Arduino nu a mai trimis nimic de %ss; reconectez", self.tacere_maxima)
             except (serial.SerialException, OSError) as e:
                 if self.conectat:
-                    log.warning("Conexiune pierdută cu %s: %s", self.url, e)
+                    log.warning("Conexiune pierduta cu %s: %s", self.url, e)
                 else:
-                    log.debug("Nu mă pot conecta la %s: %s", self.url, e)
+                    log.debug("Nu ma pot conecta la %s: %s", self.url, e)
             except Exception:
-                log.exception("Eroare neașteptată în cititorul serial")
+                log.exception("Eroare neasteptata in cititorul serial")
             finally:
                 self._inchide()
 
@@ -263,7 +263,7 @@ class CititorSerial:
             self._gata = False
         self._deschis_la = time.monotonic()
         self._buffer.clear()
-        self._seq.reseteaza()  # la deschiderea portului, Arduino se resetează (DTR)
+        self._seq.reseteaza()  # la deschiderea portului, Arduino se reseteaza (DTR)
         self.stat.conectari += 1
         log.info("Conectat la Arduino: %s", self.url)
 
@@ -285,7 +285,7 @@ class CititorSerial:
             port = self._port
             if port is None:
                 return
-            date = port.read(port.in_waiting or 1)  # blochează cel mult timeout_citire
+            date = port.read(port.in_waiting or 1)  # blocheaza cel mult timeout_citire
             acum = time.monotonic()
 
             if date:
@@ -294,7 +294,7 @@ class CititorSerial:
                     try:
                         self.la_mesaj(mesaj)
                     except Exception:
-                        log.exception("Eroare în prelucrarea mesajului %s", mesaj)
+                        log.exception("Eroare in prelucrarea mesajului %s", mesaj)
             elif acum - ultimele_date > self.tacere_maxima:
                 raise ConexiuneTacuta()
 
@@ -309,7 +309,7 @@ class CititorSerial:
                     try:
                         self.la_conectare()
                     except Exception:
-                        log.exception("Eroare în la_conectare")
+                        log.exception("Eroare in la_conectare")
 
             if self.interval_heartbeat and acum - ultimul_heartbeat >= self.interval_heartbeat:
                 ultimul_heartbeat = acum

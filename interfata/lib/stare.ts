@@ -1,6 +1,6 @@
 // Reducer-ul starii casei: transforma fiecare mesaj de pe WebSocket in starea afisata.
 import { mesajChat } from './chat';
-import { CAMERE, type Alerta, type CameraId, type Culoare, type StareCamera, type StareCasa, type Viziune } from './tipuri';
+import { CAMERE, type Alerta, type CameraId, type Culoare, type Sesiune, type StareCamera, type StareCasa, type Viziune } from './tipuri';
 
 export const FARA_DATE_MS = 10_000;     // o camera fara date 10 s devine gri
 const ISTORIC_MS = 60 * 60_000;         // graficul: ultima ora
@@ -32,9 +32,11 @@ export function stareInitiala(): StareCasa {
     alerte: [],
     istoric: [],
     persoane: {},
+    treceri: [],
     sistem: { curent: true, baterie: -1, mod: 'normal', relee: '-----', lumini: '-----', alarma: '' },
     conectat: false,
     sursa: 'simulator',
+    cameraLocatie: 'hol',
     sonerie: null,
     radio: null,
     chat: [],
@@ -72,7 +74,7 @@ function citire(s: StareCasa, m: Mesaj, acum: number): StareCasa {
   // istoric pentru grafic: un punct la 30 s
   const ultim = v.istoric[v.istoric.length - 1];
   if (!ultim || acum - ultim.t >= ISTORIC_PAS_MS) {
-    n.istoric = [...v.istoric.filter((p) => acum - p.t < ISTORIC_MS), { t: acum, temp: n.t, gaz: n.gaz }];
+    n.istoric = [...v.istoric.filter((p) => acum - p.t < ISTORIC_MS), { t: acum, temp: n.t, h: n.h, gaz: n.gaz, co: n.co, aer: n.aer }];
   }
   let sistem = s.sistem;
   if (m.curent === 0 || m.curent === 1) sistem = { ...sistem, curent: m.curent === 1 };
@@ -90,7 +92,19 @@ function alerta(m: Mesaj): Alerta {
     confirmata: Boolean(m.confirmata),
     vizual: Boolean(m.vizual) || (Array.isArray(m.canale) && m.canale.includes('lumini_clipesc')),
     canale: Array.isArray(m.canale) ? (m.canale as string[]) : [],
+    locatarId: m.locatar_id == null || !Number.isFinite(Number(m.locatar_id)) ? null : Number(m.locatar_id),
   };
+}
+
+/** Cererea de ajutor neconfirmata: ecranul ramane blocat pana o confirma alt locatar. */
+export const eAjutorDeschis = (a: Alerta) => a.regula === 'ajutor' && !a.confirmata;
+
+/** Aceeasi regula ca backend-ul (poate_confirma_ajutor): adminul sau un locatar fara acces redus,
+ *  cu contul lui, si nu chiar persoana care a cerut ajutorul. */
+export function poateConfirmaAjutor(s: Sesiune | null | undefined, a: Alerta): boolean {
+  if (!s || s.id === undefined) return false;
+  if (!(s.rol === 'admin' || (s.rol === 'locatar' && !s.accesRedus && !s.minor))) return false;
+  return a.locatarId == null || a.locatarId !== s.id;
 }
 
 export function reducer(s: StareCasa, a: Actiune): StareCasa {
@@ -118,6 +132,8 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
   if (m.tip === undefined || m.tip === 'citire') return citire(s, m, acum);
 
   switch (m.tip) {
+    case 'camera_locatie':   // camera video a fost mutata (hol = la usa, altfel in incapere)
+      return esteCamera(m.camera) ? { ...s, cameraLocatie: m.camera } : s;
     case 'mesaj_chat': {
       const c = mesajChat(m);
       if (!c || s.chat.some((x) => x.nr === c.nr)) return s;
@@ -179,11 +195,23 @@ export function reducer(s: StareCasa, a: Actiune): StareCasa {
         const { [id]: _, ...rest } = s.persoane;
         return { ...s, persoane: rest };
       }
-      const persoane = { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum } };
+      // `asistenta` (backend, regula din tipuri.ts nevoieDeAsistenta) are prioritate; `acces_redus` = simulator / forma veche
+      const redus = typeof m.asistenta === 'boolean' ? m.asistenta : typeof m.acces_redus === 'boolean' ? m.acces_redus : vechi?.redus;
+      const persoane = { ...s.persoane, [id]: { id, nume: String(m.nume ?? vechi?.nume ?? `Persoana ${id}`), camera, din: acum, redus } };
       // recunoscut la usa cat timp fereastra camerei e deschisa
       const sonerie = m.tip === 'identificare' && s.sonerie && !s.sonerie.identificat
         ? { ...s.sonerie, identificat: String(m.nume ?? ''), necunoscut: false } : s.sonerie;
       return { ...s, persoane, sonerie };
+    }
+    case 'trecere': {
+      // camera de la usa a recunoscut fata, senzorul usii a vazut deschiderea: persoana trece din `din` in `spre`
+      const id = Number(m.id);
+      const loc = (x: unknown) => (x === 'afara' ? 'afara' as const : esteCamera(x) ? x : null);
+      const din = loc(m.din), spre = loc(m.spre);
+      if (!Number.isFinite(id) || !din || !spre) return s;
+      const dupa = reducer(s, { tip: 'mesaj', acum, m: { tip: 'persoana', id, nume: m.nume, camera: spre, acces_redus: m.acces_redus, asistenta: m.asistenta } });
+      const t = { la: acum, id, nume: String(m.nume ?? dupa.persoane[id]?.nume ?? `Persoana ${id}`), din, spre, fata: m.fata !== false, senzor: m.senzor !== false };
+      return { ...dupa, treceri: [t, ...s.treceri].slice(0, 20) };
     }
     case 'sonerie':
     case 'prezenta_usa': {

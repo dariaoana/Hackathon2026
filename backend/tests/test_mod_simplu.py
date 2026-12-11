@@ -1,4 +1,4 @@
-"""Modul simplu (persoane cu dizabilități): pornit de aparținător, fără PIN doar pe ecranul casei."""
+"""Modul simplu (persoane cu dizabilitati): pornit de apartinator, fara PIN doar pe ecranul casei."""
 from tests.test_api import LOCAL, TELEFON, Mediu, citire, sistem  # noqa: F401
 import pytest
 
@@ -47,7 +47,7 @@ def test_in_mod_simplu_usa_si_apa_cer_in_continuare_pin(m, c):
     for cmd in ("USA:DESCHIDE", "RELEU:4:ON", "RELEU:3:OFF", "RELEU:2:CLIPESTE"):
         assert c.post("/comenzi", json={"comanda": cmd}).status_code == 403, cmd
     assert "USA:DESCHIDE" not in m.cititor.comenzi
-    # cu PIN de locatar, ușa merge ca înainte
+    # cu PIN de locatar, usa merge ca inainte
     assert c.post("/comenzi", json={"comanda": "USA:DESCHIDE"}, headers=m.antet(c, "111111")).status_code == 200
 
 
@@ -67,7 +67,7 @@ def test_sunt_bine_fara_pin_doar_in_mod_simplu(m, c):
     m.injecteaza(c, citire("bucatarie", gaz=900))
     alerte = c.get("/alerte", headers={"Authorization": f"Bearer {c.post('/auth/dispozitiv').json()['token']}"}).json()
     aid = alerte[0]["id"] if isinstance(alerte, list) else alerte["alerte"][0]["id"]
-    # „Sunt bine” pe ecranul casei merge fără PIN în orice mod (cine apasă e lângă ecran, în casă);
+    # „Sunt bine” pe ecranul casei merge fara PIN in orice mod (cine apasa e langa ecran, in casa);
     # prin Tailscale (telefon) cere un cont
     assert c.post(f"/alerte/{aid}/confirma", headers={"X-Forwarded-For": "100.64.0.7"}).status_code == 401
     assert c.post(f"/alerte/{aid}/confirma").status_code in (200, 409)

@@ -19,7 +19,8 @@ export type Culoare = 'verde' | 'galben' | 'rosu' | 'gri';
 export type Nivel = 'info' | 'atentie' | 'urgenta';
 export type Rol = 'vizitator' | 'locatar' | 'admin';
 
-export interface Punct { t: number; temp?: number; gaz?: number }
+/** Un punct din graficul ultimei ore al camerei (cate unul la 30 s), cu toti senzorii pe care ii are. */
+export interface Punct { t: number; temp?: number; h?: number; gaz?: number; co?: number; aer?: number }
 
 export interface StareCamera {
   id: CameraId;
@@ -52,10 +53,20 @@ export interface Alerta {
   confirmata: boolean;
   vizual: boolean;
   canale: string[];
+  locatarId?: number | null; // pentru cine e alerta (la cererea de ajutor: cine a cerut-o)
   rezolvata?: number;       // secunde; doar in istoric
 }
 
-export interface Persoana { id: number; nume: string; camera: CameraId | null; din: number }
+/** redus: persoana are nevoie de modul de asistenta cand ramane singura (backend: `asistenta`, vezi nevoieDeAsistenta:
+ *  varsta 65+, dizabilitate sau alegerea adminului); in simulator vine din `acces_redus`. */
+/** „Sunt bine” zilnic: ora pana la care persoana confirma; fara confirmare, familia e anuntata. */
+export interface CheckIn { locatar_id: number; ora: string; confirmat_azi: boolean }
+
+export interface Persoana { id: number; nume: string; camera: CameraId | null; din: number; redus?: boolean }
+
+/** O trecere printr-o usa, vazuta de camera de la usa (fata) si de senzorul usii (mesajul {"tip":"trecere"}).
+ *  din / spre: o camera sau 'afara' (usa de la intrare). */
+export interface Trecere { la: number; id: number; nume: string; din: CameraId | 'afara'; spre: CameraId | 'afara'; fata: boolean; senzor: boolean }
 
 export interface Sistem {
   curent: boolean;
@@ -76,17 +87,21 @@ export interface Viziune { disponibil: boolean; model?: string; functioneaza?: b
 // Cartela RFID citita la usa (mesajul backend-ului {"tip":"cartela"}): permis = usa s-a deschis
 export interface Cartela { la: number; rezultat: 'permis' | 'refuzat' | 'blocat' | 'esuat'; nume: string | null }
 
-/** accesRedus: locatar cu dizabilitati (backend: acces_redus) -> fara Jurnal si Persoane. */
-export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string; accesRedus?: boolean }
+/** accesRedus: locatar cu dizabilitati (backend: acces_redus) -> fara Jurnal si Persoane.
+ *  minor: locatar sub 18 ani sau cu categoria „copil” (backend: minor) -> fara Alerte, Persoane si Jurnal. */
+export interface Sesiune { rol: Rol; nume: string; id?: number; token?: string; accesRedus?: boolean; minor?: boolean }
 
 export interface StareCasa {
   camere: Record<CameraId, StareCamera>;
   alerte: Alerta[];
   istoric: Alerta[];        // alertele rezolvate (ultimele 50), doar in memorie
   persoane: Record<number, Persoana>;
+  treceri: Trecere[];       // ultimele treceri prin usi (cine a intrat / iesit din ce camera), doar in memorie
   sistem: Sistem;
   conectat: boolean;
   sursa: 'live' | 'simulator';
+  /** Incaperea in care e camera video: hol = usa (recunoastere + sonerie), altfel urmarire + gest de ajutor. */
+  cameraLocatie: CameraId;
   sonerie: Sonerie | null;
   viziune: Viziune;
   raportCurent: string | null;
@@ -114,26 +129,42 @@ export interface Reminder {
   discret: boolean;         // pe ecranul blocat apare doar "Aveti un reminder"
   facutLa: number | null;   // ms; pentru "zilnic" se reseteaza in ziua urmatoare
   amanatPana: number | null;
+  durata?: number | null;   // minute (doar cu ora); lipsa = 30 de minute pe calendar
+  alarma?: boolean;         // false = fara alarma (doar in calendar); lipsa = cu alarma (ca reminderele vechi)
 }
 
 // ------------------------------------------------------------ persoane (profiluri)
 export const CATEGORII: Record<string, string> = {
-  varstnic: 'Varstnic',
+  varstnic: 'Persoana in varsta',
   imobilizat: 'Imobilizat la pat',
   copil: 'Copil',
   mobilitate_redusa: 'Mobilitate redusa',
   astm: 'Astm',
   cardiac: 'Boli cardiace',
   deficiente_auz: 'Deficiente de auz',
-  dementa: 'Dementa',
+  dementa: 'Dementa / Alzheimer',
   orb: 'Nevazator',
   scaun_rotile: 'Scaun cu rotile',
   amputat: 'Amputare / proteza',
   hipertensiune: 'Hipertensiune',
+  autism: 'Autism',
+  mut: 'Nu vorbeste (mut)',
 };
 
 /** Categoriile care inseamna dizabilitate (backend/app/db.py DIZABILITATI): acces redus, usa cu fata. */
 export const DIZABILITATI = ['imobilizat', 'mobilitate_redusa', 'deficiente_auz', 'dementa', 'orb', 'scaun_rotile', 'amputat'];
+
+/** Modul de asistenta (interfata simpla pe ecranul casei cand persoana ramane singura acasa).
+ *  Aceeasi regula ca backend-ul (backend/app/db.py are_nevoie_de_asistenta): de la PRAG_VARSTA_ASISTENTA ani
+ *  porneste MEREU, indiferent de afectiuni sau de alegere; altfel alegerea adminului; altfel automat. */
+export const PRAG_VARSTA_ASISTENTA = 65;
+export const ASISTENTA_CATEGORII = [...DIZABILITATI, 'varstnic'];
+export type AlegereAsistenta = boolean | null;   // true / false = alegerea adminului; null = automat
+export function nevoieDeAsistenta(l: Pick<Locatar, 'categorii' | 'varsta' | 'asistenta_aleasa'>): boolean {
+  if (l.varsta != null && l.varsta >= PRAG_VARSTA_ASISTENTA) return true;
+  if (l.asistenta_aleasa != null) return l.asistenta_aleasa;
+  return l.categorii.some((c) => ASISTENTA_CATEGORII.includes(c));
+}
 
 export interface Locatar {
   id: number;
@@ -145,6 +176,8 @@ export interface Locatar {
   contact?: string;
   fata: boolean;
   usa_fata?: boolean;       // camera de la intrare ii deschide usa (doar cu dizabilitate, vezi DIZABILITATI)
+  asistenta?: boolean;      // valoarea efectiva (backend); in simulator se calculeaza cu nevoieDeAsistenta
+  asistenta_aleasa?: AlegereAsistenta;   // alegerea adminului la adaugare: da / nu / automat
   pin?: string;             // doar la adaugare (6 cifre); backend-ul pastreaza doar hash-ul
 }
 

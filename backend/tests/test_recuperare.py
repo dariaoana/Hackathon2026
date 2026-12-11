@@ -1,4 +1,4 @@
-"""Stick pierdut: parola de recuperare, cheia nouă a casei și pagina Administrație (docs/securitate.md)."""
+"""Stick pierdut: parola de recuperare, cheia noua a casei si pagina Administratie (docs/securitate.md)."""
 import json
 import sqlite3
 
@@ -24,7 +24,7 @@ def test_parola_are_100_de_biti_si_se_scrie_usor():
     grupe = p.split("-")
     assert len(grupe) == 4 and all(len(g) == 5 for g in grupe)
     assert genereaza_parola_recuperare() != p
-    # tastată cu litere mici, fără cratime, cu O în loc de 0: tot merge
+    # tastata cu litere mici, fara cratime, cu O in loc de 0: tot merge
     assert normalizeaza_parola(p.lower().replace("-", " ")) == normalizeaza_parola(p)
 
 
@@ -36,7 +36,7 @@ def test_parola_deschide_cheia_iar_alta_nu(tmp_path):
     assert db.deschide_cu_recuperare(normalizeaza_parola(parola)) == chei.PRIVATA
     with pytest.raises(EroareStick):
         db.deschide_cu_recuperare(normalizeaza_parola(genereaza_parola_recuperare()))
-    # în baza de date nu stă nici parola, nici cheia în clar
+    # in baza de date nu sta nici parola, nici cheia in clar
     brut = (tmp_path / "casa.db").read_bytes() + (tmp_path / "casa.db-wal").read_bytes()
     assert normalizeaza_parola(parola).encode() not in brut and chei.PRIVATA not in brut
 
@@ -47,7 +47,7 @@ def test_parola_noua_cere_datele_deblocate(tmp_path):
         baza(tmp_path / "casa.db", deblocat=False).parola_recuperare_noua()
 
 
-# ---------------------------------------------------------------- cheie nouă
+# ---------------------------------------------------------------- cheie noua
 
 def test_cheie_noua_pastreaza_datele_si_scoate_stickul_vechi(tmp_path):
     cale = tmp_path / "casa.db"
@@ -58,12 +58,12 @@ def test_cheie_noua_pastreaza_datele_si_scoate_stickul_vechi(tmp_path):
     parola = db.cheie_noua()
     assert db.seif.publica_b64 != chei.PUBLICA
     assert db.locatar(ion, cu_date_sensibile=True)["date_medicale"] == {"afectiuni": ["diabet"]}
-    db.adauga_locatar("Maria", "admin", pin="222222")          # scrie mai departe, cu cheia nouă
+    db.adauga_locatar("Maria", "admin", pin="222222")          # scrie mai departe, cu cheia noua
     with pytest.raises(EroareStick):
         db.deschide_cu_recuperare(normalizeaza_parola(parola_veche))
     db.inchide()
 
-    # după repornire: .env-ul are încă cheia veche, baza de date o știe pe cea nouă
+    # dupa repornire: .env-ul are inca cheia veche, baza de date o stie pe cea noua
     db = baza(cale, deblocat=False)
     assert db.seif.publica_b64 == publica_salvata(cale) != chei.PUBLICA
     with pytest.raises(EroareStick):
@@ -99,16 +99,16 @@ def test_instalarea_scrie_cheia_si_parola_in_baza(tmp_path):
     privata, publica = genereaza_pereche()
     parola = genereaza_parola_recuperare()
     scrie_cheia_casei(cale, SECRET, publica, invelire_recuperare(privata, parola))
-    db = BazaDate(cale, Seif(chei.PUBLICA), secret_pin=SECRET)   # .env vechi: câștigă baza
+    db = BazaDate(cale, Seif(chei.PUBLICA), secret_pin=SECRET)   # .env vechi: castiga baza
     assert db.seif.publica_b64 == publica
     db.seif.deblocheaza(db.deschide_cu_recuperare(normalizeaza_parola(parola)))
     assert db.deblocat
 
 
-# ---------------------------------------------------------------- Administrație (API)
+# ---------------------------------------------------------------- Administratie (API)
 
 def mediu_fara_stick(**setari) -> tuple[Mediu, str]:
-    """Casa cu parolă de recuperare, apoi stick-ul pierdut."""
+    """Casa cu parola de recuperare, apoi stick-ul pierdut."""
     m = Mediu(deblocat=True, **setari)
     parola = m.db.parola_recuperare_noua()
     m.db.seif.blocheaza()
@@ -118,7 +118,7 @@ def mediu_fara_stick(**setari) -> tuple[Mediu, str]:
 def test_adminul_deschide_datele_cu_parola_de_pe_ecran():
     m, parola = mediu_fara_stick()
     with m.client(LOCAL) as c:
-        maria = m.antet(c, "222222")                       # adminul intră cu PIN-ul și fără stick
+        maria = m.antet(c, "222222")                       # adminul intra cu PIN-ul si fara stick
         s = c.get("/api/admin/securitate", headers=maria).json()
         assert s["date_deblocate"] is False and s["are_recuperare"] is True
         assert c.get(f"/api/locatari/{m.ion}", headers=maria).status_code == 423
@@ -146,7 +146,7 @@ def test_administratia_doar_pentru_admin_si_doar_pe_ecran():
         assert c.get("/api/admin/securitate", headers=ion).status_code == 403
         assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola}, headers=ion).status_code == 403
         maria = m.antet(c, "222222")
-        # prin Tailscale (proxy local), chiar și cu tokenul adminului
+        # prin Tailscale (proxy local), chiar si cu tokenul adminului
         for cerere in (lambda: c.get("/api/admin/securitate", headers={**maria, **PROXY}),
                        lambda: c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola},
                                       headers={**maria, **PROXY}),
@@ -166,7 +166,7 @@ def test_parola_se_blocheaza_dupa_5_greseli():
         for _ in range(4):
             assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": "X"}, headers=maria).status_code == 401
         assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": "X"}, headers=maria).status_code == 429
-        # blocată: nici parola bună nu mai e încercată
+        # blocata: nici parola buna nu mai e incercata
         r = c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola}, headers=maria)
         assert r.status_code == 429 and r.json()["deblocare_in"] > 0
     assert not m.db.deblocat
@@ -187,10 +187,10 @@ def test_deblocarea_cu_parola_expira_singura():
 def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
     stick = tmp_path / "stick"
     stick.mkdir()
-    m, parola = mediu_fara_stick(stick_cauta=(str(stick / "casa-sigura.cheie"),), stick_fara_serie=True)
+    m, parola = mediu_fara_stick(stick_cauta=(str(stick / "dome.cheie"),), stick_fara_serie=True)
     with m.client(LOCAL) as c:
         maria = m.antet(c, "222222")
-        # fără date deblocate nu se poate face cheie nouă
+        # fara date deblocate nu se poate face cheie noua
         assert c.post("/api/admin/cheie/noua", json={"confirmare": "CHEIE NOUA"}, headers=maria).status_code == 423
         assert c.post("/api/admin/recuperare/deblocheaza", json={"parola": parola}, headers=maria).status_code == 200
 
@@ -203,12 +203,12 @@ def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
 
         s = c.get("/api/admin/securitate", headers=maria).json()
         assert s["stickuri"] == [{"folder": str(stick), "are_cheie": False}]
-        # doar folderele stick-urilor: nicio cale aleasă de client
+        # doar folderele stick-urilor: nicio cale aleasa de client
         assert c.post("/api/admin/stick/scrie", json={"folder": str(tmp_path)}, headers=maria).status_code == 404
         r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=maria)
         assert r.status_code == 200, r.text
 
-    privata_noua = citeste_fisier_stick(stick / "casa-sigura.cheie", chei.SECRET_PI, None)
+    privata_noua = citeste_fisier_stick(stick / "dome.cheie", chei.SECRET_PI, None)
     assert privata_noua != chei.PRIVATA
     assert m.db.deschide_cu_recuperare(normalizeaza_parola(parola_noua)) == privata_noua
     nou = Seif(m.db.seif.publica_b64)
@@ -221,19 +221,19 @@ def test_cheie_noua_din_administratie_si_scrisa_pe_stick(tmp_path):
 def test_scrierea_pe_stick_cere_seria_usb(tmp_path):
     stick = tmp_path / "stick"
     stick.mkdir()
-    m = Mediu(deblocat=True, stick_cauta=(str(stick / "casa-sigura.cheie"),))
+    m = Mediu(deblocat=True, stick_cauta=(str(stick / "dome.cheie"),))
     with m.client(LOCAL) as c:
         r = c.post("/api/admin/stick/scrie", json={"folder": str(stick)}, headers=m.antet(c, "222222"))
         assert r.status_code == 409
-    assert not (stick / "casa-sigura.cheie").exists()
+    assert not (stick / "dome.cheie").exists()
 
 
 def test_blocarea_din_buton_tine_chiar_daca_cheia_ramane_in_pi(tmp_path):
-    """Cheia stă mereu în Pi (card SD / stick lăsat acolo): „Blochează” nu se anulează singur la 2 s."""
+    """Cheia sta mereu in Pi (card SD / stick lasat acolo): „Blocheaza” nu se anuleaza singur la 2 s."""
     from app.seif import continut_fisier_stick
     from app.stick import PazaStick
 
-    cheie = tmp_path / "casa-sigura.cheie"
+    cheie = tmp_path / "dome.cheie"
     cheie.write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
     paza = PazaStick(chei.seif(deblocat=False), chei.SECRET_PI, (str(cheie),), citeste_serie=lambda _c: None)
     assert paza.verifica().eveniment == "introdus" and paza.seif.deblocat
@@ -246,7 +246,7 @@ def test_blocarea_din_buton_tine_chiar_daca_cheia_ramane_in_pi(tmp_path):
     assert paza.redeschide().eveniment == "introdus"
     assert paza.seif.deblocat and not paza.tinut_blocat
 
-    # scoasă și pusă la loc după blocare: deschide ca de obicei
+    # scoasa si pusa la loc dupa blocare: deschide ca de obicei
     paza.blocheaza()
     continut = cheie.read_text(encoding="utf-8")
     cheie.unlink()
@@ -260,8 +260,8 @@ def test_redeschide_din_administratie(tmp_path):
 
     stick = tmp_path / "stick"
     stick.mkdir()
-    (stick / "casa-sigura.cheie").write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
-    m = Mediu(deblocat=False, stick_cauta=(str(stick / "casa-sigura.cheie"),), stick_fara_serie=True)
+    (stick / "dome.cheie").write_text(continut_fisier_stick(chei.PRIVATA, chei.SECRET_PI, None), encoding="utf-8")
+    m = Mediu(deblocat=False, stick_cauta=(str(stick / "dome.cheie"),), stick_fara_serie=True)
     with m.client(LOCAL) as c:
         maria = m.antet(c, "222222")
         m.nucleu.paza.verifica()

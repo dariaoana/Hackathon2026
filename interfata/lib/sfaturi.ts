@@ -9,7 +9,7 @@ export interface Sfat { fel: FelSfat; text: string }
 export const SFATURI: Record<string, Sfat[]> = {
   varstnic: [
     { fel: 'aer_liber', text: 'O plimbare de 20-30 de minute pe zi, la lumina zilei, in ritmul lui.' },
-    { fel: 'alimentatie', text: 'Un pahar cu apa mereu la vedere: varstnicii nu simt setea si se deshidrateaza usor.' },
+    { fel: 'alimentatie', text: 'Un pahar cu apa mereu la vedere: la varsta inaintata setea se simte mai greu si deshidratarea vine usor.' },
     { fel: 'minte', text: 'Rebus, carti, sah sau jocurile din Divertisment: cateva minute pe zi tin mintea activa.' },
     { fel: 'odihna', text: 'Somn la ore fixe; o lumina slaba pe hol noaptea, pentru drumurile la baie.' },
     { fel: 'casa', text: 'Puneti remindere pentru pastile, masa si apa: ecranul il anunta la ora potrivita.' },
@@ -78,6 +78,19 @@ export const SFATURI: Record<string, Sfat[]> = {
     { fel: 'minte', text: 'Muzica din tinerete, albume cu fotografii de familie, sortat nasturi sau impaturit rufe.' },
     { fel: 'comunicare', text: 'Propozitii scurte, o singura intrebare odata; nu-l contraziceti, schimbati subiectul cu blandete.' },
     { fel: 'odihna', text: 'Seara lumina calda si liniste; agitatia de dupa-amiaza scade cu o activitate calma.' },
+  ],
+  autism: [
+    { fel: 'grija', text: 'Program predictibil: aceleasi ore pentru masa si somn; anuntati din timp orice schimbare (reminderele ajuta).' },
+    { fel: 'comunicare', text: 'Propozitii scurte, clare, cu o singura cerere odata; lasati timp de raspuns, fara a repeta intrebarea.' },
+    { fel: 'casa', text: 'Reduceti zgomotul si luminile puternice; modul calm din Accesibilitate opreste clipirile si sunetele.' },
+    { fel: 'sprijin', text: 'Panoul „Spune” cu imagini il ajuta sa ceara ce are nevoie fara a vorbi, daca asa e mai usor.' },
+    { fel: 'minte', text: 'Un colt linistit si activitati preferate; evitati aglomeratia si surprizele.' },
+  ],
+  mut: [
+    { fel: 'comunicare', text: 'Panoul „Spune” din aplicatie: apasa o imagine si telefonul rosteste fraza; invatati-l impreuna.' },
+    { fel: 'siguranta', text: 'Aratati gestul cu mana ridicata: camera il vede si cheama ajutorul chiar daca nu poate striga.' },
+    { fel: 'sprijin', text: 'Pastrati contactul vizual si dati-i timp sa se exprime; nu completati voi propozitiile.' },
+    { fel: 'casa', text: 'Un cartonas cu pictograme (apa, baie, durere) langa pat, pentru cand telefonul nu e la indemana.' },
   ],
   orb: [
     { fel: 'siguranta', text: 'Nu mutati mobila sau obiectele fara sa-i spuneti; usile ori deschise de tot, ori inchise.' },

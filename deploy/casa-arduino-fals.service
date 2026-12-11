@@ -1,5 +1,5 @@
 [Unit]
-Description=Casa Sigura - Arduino SIMULAT (doar cat placa reala nu e legata)
+Description=Dome - Arduino SIMULAT (doar cat placa reala nu e legata)
 After=network.target
 
 [Service]

@@ -1,64 +1,64 @@
-# Întrebări probabile ale juriului – răspunsuri pregătite (3.17)
+# Intrebari probabile ale juriului – raspunsuri pregatite (3.17)
 
-Regula: răspunde cine a lucrat la partea respectivă. Limitările se spun onest.
+Regula: raspunde cine a lucrat la partea respectiva. Limitarile se spun onest.
 
 ---
 
-**„Ce se întâmplă dacă pică Raspberry Pi-ul?”** *(Persoana 1)*
-Alarmele de gaz, CO și flacără rulează direct pe Arduino: buzzer, LED roșu și ventilator, fără Pi.
-Dacă Pi-ul nu mai trimite HEARTBEAT 15 s, Arduino aprinde LED-ul galben și rămâne în modul autonom.
-Pi-ul are watchdog hardware și servicii systemd care repornesc automat. Dacă pică Arduino-ul, Pi-ul observă
-în 10 s și dă alerta „SENZORI OFFLINE” (urgență), iar toate camerele devin gri. Nu există un punct unic de eșec pentru siguranța fizică.
+**„Ce se intampla daca pica Raspberry Pi-ul?”** *(Persoana 1)*
+Alarmele de gaz, CO si flacara ruleaza direct pe Arduino: buzzer, LED rosu si ventilator, fara Pi.
+Daca Pi-ul nu mai trimite HEARTBEAT 15 s, Arduino aprinde LED-ul galben si ramane in modul autonom.
+Pi-ul are watchdog hardware si servicii systemd care repornesc automat. Daca pica Arduino-ul, Pi-ul observa
+in 10 s si da alerta „SENZORI OFFLINE” (urgenta), iar toate camerele devin gri. Nu exista un punct unic de esec pentru siguranta fizica.
 
-**„Cum protejați datele?”** *(Persoana 2)*
-Totul rămâne local. Datele medicale, contactele și embedding-urile fețelor sunt criptate la nivel de câmp (Fernet/AES).
-Cheia stă separat de date: dacă se fură cardul SD, datele sensibile sunt ilizibile. Folosim HTTPS/WSS local,
-acces remote doar prin Tailscale (WireGuard) și zero porturi deschise. PIN-ul e stocat ca hash Argon2.
-Avem roluri (admin/locatar/vizitator) și un jurnal de acces cu lanț de hash-uri.
-Motorul de reguli nici nu vede diagnosticul, ci doar categoria („astm”), iar notificarea de pe telefon nu conține nume sau diagnostic.
+**„Cum protejati datele?”** *(Persoana 2)*
+Totul ramane local. Datele medicale, contactele si embedding-urile fetelor sunt criptate la nivel de camp (Fernet/AES).
+Cheia sta separat de date: daca se fura cardul SD, datele sensibile sunt ilizibile. Folosim HTTPS/WSS local,
+acces remote doar prin Tailscale (WireGuard) si zero porturi deschise. PIN-ul e stocat ca hash Argon2.
+Avem roluri (admin/locatar/vizitator) si un jurnal de acces cu lant de hash-uri.
+Motorul de reguli nici nu vede diagnosticul, ci doar categoria („astm”), iar notificarea de pe telefon nu contine nume sau diagnostic.
 
-**„Ce se întâmplă cu mai multe persoane în casă?”** *(Persoanele 3 și 4)*
-Fiecare persoană are profilul ei. Într-o cameră cu mai multe persoane se aplică regula cea mai strictă dintre ele.
-Pentru pericole (gaz, CO) se aplică profilul celui mai vulnerabil din casă, pentru că gazul se răspândește.
-Limitarea: tracking-ul e precis cu o persoană. Cu mai multe depindem de recunoașterea facială la trecerea prin cameră,
-iar fără ea motorul nu „ghicește” cine e unde. Soluția reală: o cameră sau un senzor mmWave în fiecare încăpere, ori brățări BLE.
+**„Ce se intampla cu mai multe persoane in casa?”** *(Persoanele 3 si 4)*
+Fiecare persoana are profilul ei. Intr-o camera cu mai multe persoane se aplica regula cea mai stricta dintre ele.
+Pentru pericole (gaz, CO) se aplica profilul celui mai vulnerabil din casa, pentru ca gazul se raspandeste.
+Limitarea: tracking-ul e precis cu o persoana. Cu mai multe depindem de recunoasterea faciala la trecerea prin camera,
+iar fara ea motorul nu „ghiceste” cine e unde. Solutia reala: o camera sau un senzor mmWave in fiecare incapere, ori bratari BLE.
 
-**„Se poate păcăli recunoașterea cu o poză?”** *(Persoana 4)*
-Cerem mișcarea capului între cadre (liveness simplu). Pentru datele medicale și administrare cerem față + PIN.
-Recunoașterea singură nu deschide nimic sensibil. Onest: liveness-ul nostru e simplu. Un produs real ar folosi cameră de adâncime sau IR activ.
+**„Se poate pacali recunoasterea cu o poza?”** *(Persoana 4)*
+Cerem miscarea capului intre cadre (liveness simplu). Pentru datele medicale si administrare cerem fata + PIN.
+Recunoasterea singura nu deschide nimic sensibil. Onest: liveness-ul nostru e simplu. Un produs real ar folosi camera de adancime sau IR activ.
 
-**„De unde vin pragurile? De ce 15 minute în baie?”** *(Persoana 3)*
-Din ghiduri: OMS pentru temperatură și CO, studiul BMJ 2008 despre „long lie” la vârstnici,
-ghidul EPUAP/NPIAP 2019 pentru repoziționarea persoanelor imobilizate, Alzheimer's Association pentru rătăcire.
-Sunt în `docs/surse.txt`. Sunt valori prudente, configurabile per persoană, iar sistemul nu este un dispozitiv medical.
+**„De unde vin pragurile? De ce 15 minute in baie?”** *(Persoana 3)*
+Din ghiduri: OMS pentru temperatura si CO, studiul BMJ 2008 despre „long lie” la persoanele care nu se pot ridica singure dupa o cadere,
+ghidul EPUAP/NPIAP 2019 pentru repozitionarea persoanelor imobilizate, Alzheimer's Association pentru ratacire.
+Sunt in `docs/surse.txt`. Sunt valori prudente, configurabile per persoana, iar sistemul nu este un dispozitiv medical.
 
-**„Cum evitați alarmele false?”** *(Persoana 3)*
-O valoare trebuie să depășească pragul în 3 citiri consecutive (6 s) și se consideră rezolvată tot după 3 citiri normale,
-ca să nu „pâlpâie”. Excepție: gazul, CO-ul și flacăra, care alertează imediat, pentru că acolo o alarmă falsă costă puțin, iar una ratată costă o viață.
+**„Cum evitati alarmele false?”** *(Persoana 3)*
+O valoare trebuie sa depaseasca pragul in 3 citiri consecutive (6 s) si se considera rezolvata tot dupa 3 citiri normale,
+ca sa nu „palpaie”. Exceptie: gazul, CO-ul si flacara, care alerteaza imediat, pentru ca acolo o alarma falsa costa putin, iar una ratata costa o viata.
 Valorile imposibile (gaz 2000, 150°C) sunt tratate ca senzor defect, nu ca incendiu.
-Noaptea, inactivitatea unui vârstnic nu e alarmă: doarme.
+Noaptea, inactivitatea unei persoane vulnerabile nu e alarma: doarme.
 
 **„Ce face scorul de risc?”** *(Persoana 3)*
-Fiecare regulă are puncte (gaz 80, cădere în baie 85, temperatură 25 etc.), înmulțite cu ponderea de vulnerabilitate a persoanei (1,0-1,5).
-0-30 înseamnă info, 31-70 atenție, peste 70 urgență. E inspirat de scorurile de avertizare timpurie din spitale (NEWS2).
-Același eveniment poate fi „atenție” pentru un adult sănătos și „urgență” pentru Ion.
+Fiecare regula are puncte (gaz 80, cadere in baie 85, temperatura 25 etc.), inmultite cu ponderea de vulnerabilitate a persoanei (1,0-1,5).
+0-30 inseamna info, 31-70 atentie, peste 70 urgenta. E inspirat de scorurile de avertizare timpurie din spitale (NEWS2).
+Acelasi eveniment poate fi „atentie” pentru un adult sanatos si „urgenta” pentru Ion.
 
-**„Ce se întâmplă dacă un senzor se strică?”** *(Persoanele 1 și 3)*
-Fail-safe: senzorul defect, deconectat sau „înghețat” dă alertă, iar camera devine gri pe hartă. Niciodată liniște.
-Un senzor de gaz sau CO defect e tratat aproape ca o urgență, pentru că acea cameră nu mai e protejată.
+**„Ce se intampla daca un senzor se strica?”** *(Persoanele 1 si 3)*
+Fail-safe: senzorul defect, deconectat sau „inghetat” da alerta, iar camera devine gri pe harta. Niciodata liniste.
+Un senzor de gaz sau CO defect e tratat aproape ca o urgenta, pentru ca acea camera nu mai e protejata.
 
-**„Ce se întâmplă dacă cade internetul?”** *(Persoana 2)*
+**„Ce se intampla daca cade internetul?”** *(Persoana 2)*
 Totul merge local: buzzer, display, lumini. Doar notificarea pe telefon nu mai ajunge. Alertele nu depind de cloud.
 
-**„Cât costă? Cum scalați?”** *(Persoana 3)*
-Lista de piese e de aproximativ **[X]** lei, fără abonament. Pentru scalare: senzori certificați (EN 50291 pentru CO),
-modul pe cameră (ESP32 cu senzori prin WiFi securizat), integrare cu un dispecerat de teleasistență, cu acordul persoanei.
+**„Cat costa? Cum scalati?”** *(Persoana 3)*
+Lista de piese e de aproximativ **[X]** lei, fara abonament. Pentru scalare: senzori certificati (EN 50291 pentru CO),
+modul pe camera (ESP32 cu senzori prin WiFi securizat), integrare cu un dispecerat de teleasistenta, cu acordul persoanei.
 
-**„Pot fi folosite datele împotriva persoanei / e supraveghere?”** *(Persoana 2)*
-Nu există video continuu. Se păstrează doar un clip de 10 s la alertă, criptat și șters după 24 h.
-Consimțământul explicit se dă la înregistrare. Butonul „Șterge toate datele mele” elimină profilul, embedding-ul
-și starea din motorul de reguli (dreptul de a fi uitat, art. 17 GDPR).
+**„Pot fi folosite datele impotriva persoanei / e supraveghere?”** *(Persoana 2)*
+Nu exista video continuu. Se pastreaza doar un clip de 10 s la alerta, criptat si sters dupa 24 h.
+Consimtamantul explicit se da la inregistrare. Butonul „Sterge toate datele mele” elimina profilul, embedding-ul
+si starea din motorul de reguli (dreptul de a fi uitat, art. 17 GDPR).
 
-**„Ce ați face diferit cu mai mult timp?”** *(oricine)*
-Escaladarea automată a severității când situația se agravează, învățarea rutinei activată după o săptămână de date
-(e implementată, dar are nevoie de 7 zile de observații), detecția căderii fără cameră (radar mmWave), senzori certificați.
+**„Ce ati face diferit cu mai mult timp?”** *(oricine)*
+Escaladarea automata a severitatii cand situatia se agraveaza, invatarea rutinei activata dupa o saptamana de date
+(e implementata, dar are nevoie de 7 zile de observatii), detectia caderii fara camera (radar mmWave), senzori certificati.

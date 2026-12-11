@@ -5,12 +5,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { peEcranulCasei, useCasa, useAcum } from '@/lib/casa';
 import { sonerieMare } from '@/lib/stare';
+import { useImagineCamera } from '@/lib/cameraLive';
 import { amprentaDisponibila } from '@/lib/amprenta';
 import { SCENARII } from '@/lib/simulator';
 import { setVoce, spune, voceActiva } from '@/lib/voce';
 import { LUMINOZITATE_MAX, LUMINOZITATE_MIN, MARIMI, useTema, type Acces, type Tema } from '@/lib/tema';
 import { Ecran } from './Ecran';
+import Link from 'next/link';
+import { NUME_CAMERA } from '@/lib/tipuri';
 import { Card, Toggle, btnPericol, btnPrimar, btnSecundar } from './ui';
+import NotificariTelefon from './Notificari';
 
 const BtnInchide = ({ onClick }: { onClick: () => void }) => (
   <button type="button" onClick={onClick} aria-label="Inchide" className="grid h-11 w-11 place-items-center rounded-full bg-panou text-estompat shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06] active:scale-95">✕</button>
@@ -102,7 +106,7 @@ export function Deblocare() {
     setEroare({
       gresit: 'PIN gresit',
       blocat: 'Prea multe incercari. Asteptati cateva minute.',
-      indisponibil: 'Sistemul nu raspunde. Verificati backend-ul sau folositi ?simulator.',
+      indisponibil: 'Casa nu raspunde. Verificati conexiunea (Tailscale / Wi-Fi) si incercati din nou.',
     }[r]);
   };
   const apasa = (d: string) => {
@@ -135,7 +139,7 @@ export function Deblocare() {
           <button type="button" onClick={() => setPin((p) => p.slice(0, -1))} className="min-h-14 rounded-2xl text-sm text-estompat [@media(max-height:540px)]:min-h-12">Sterge</button>
           <button type="button" onClick={() => apasa(taste[9])} className={tasta}>{taste[9]}</button>
           <button type="button" onClick={() => void verifica(pin)} disabled={pin.length !== 6 || verific}
-            className="min-h-14 rounded-2xl bg-primar bg-[linear-gradient(180deg,rgb(255_255_255/.2),transparent_60%)] text-sm font-semibold text-pe-primar shadow-[inset_0_1px_0_rgb(255_255_255/.35),0_8px_18px_-8px_var(--c-primar)] disabled:opacity-30 disabled:shadow-none [@media(max-height:540px)]:min-h-12">
+            className="min-h-14 rounded-2xl bg-primar text-sm font-semibold text-pe-primar shadow-[0_3px_0_0_color-mix(in_srgb,var(--c-primar)_55%,#000)] disabled:opacity-30 disabled:shadow-none [@media(max-height:540px)]:min-h-12">
             {verific ? '...' : 'OK'}
           </button>
         </div>
@@ -165,6 +169,9 @@ export function SonerieEcran() {
   const [faraFata, setFaraFata] = useState(false);     // a trecut un timp si camera n-a vazut pe nimeni
   const mare = sonerieMare(s) || extinsa;
   const rezultat = Boolean(s?.identificat || s?.necunoscut);
+  // imaginea: pe ecran direct, pe telefon cu bilet (lib/cameraLive.ts); doar cand fereastra arata camera
+  const arataCamera = !!s && s.motiv !== 'prezenta' && mare && (stare.cameraLocatie === 'hol' || s.motiv === 'manual');
+  const live = useImagineCamera(arataCamera, s?.la ?? 0);
 
   useEffect(() => {
     setExtinsa(false);
@@ -194,6 +201,9 @@ export function SonerieEcran() {
   }, [s?.la, rezultat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!s) return null;
+  // Miscarea / prezenta din hol NU mai deschide nimic pe ecran (nici banda, nici fereastra la recunoastere):
+  // incarca ecranul aproape mereu. Raman soneria (butonul de la usa) si camera deschisa de mana.
+  if (s.motiv === 'prezenta') return null;
   if (!mare) {
     // doar miscare la usa: banda mica, fara imagine (camera nu trimite video degeaba), fara voce
     return (
@@ -215,28 +225,36 @@ export function SonerieEcran() {
     );
   }
   const poateVedea = Boolean(sesiune && sesiune.rol !== 'vizitator');   // vizitatorul nu vede camera
-  const imagine = stare.viziune.disponibil && poateVedea;
+  // Camera mutata in alta incapere (dormitor, baie...): acolo NU e camera de la usa. Deschisa de mana, doar
+  // recunoaste fata (urmarire) si asteapta gestul de ajutor; usa nu se deschide de acolo (backend + viziune).
+  // Soneria cat timp camera e in alta incapere: fara imagine (ar fi imaginea din incapere, nu de la usa).
+  const laUsa = stare.cameraLocatie === 'hol';
+  const inIncapere = !laUsa && s.motiv === 'manual';
+  const numeIncapere = NUME_CAMERA[stare.cameraLocatie].toLowerCase();
   const [stareText, ton] = s.identificat
     ? [`${s.identificat} - recunoscut`, 'text-primar']
     : s.necunoscut ? ['Persoana necunoscuta', 'text-accent']
-      : faraFata ? ['Nu se vede nicio fata la camera', 'text-estompat']
-        : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
+      : inIncapere ? ['Camera urmareste incaperea', 'text-scris']
+        : faraFata ? ['Nu se vede nicio fata la camera', 'text-estompat']
+          : [s.motiv === 'manual' ? 'Camera porneste...' : 'Se verifica fata...', 'text-scris'];
 
   return (
-    <Ecran eticheta="Camera de la usa">
+    <Ecran eticheta={laUsa ? 'Camera de la usa' : inIncapere ? `Camera din ${NUME_CAMERA[stare.cameraLocatie]}` : TITLU_CAMERA[s.motiv]}>
       <Card className="w-full max-w-2xl p-4 sm:p-5">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{TITLU_CAMERA[s.motiv]} · Hol</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-atentie-scris">{inIncapere ? `Camera activa · ${NUME_CAMERA[stare.cameraLocatie]}` : `${TITLU_CAMERA[s.motiv]} · Hol`}</span>
           {stare.viziune.model && <span className="font-mono text-[10px] text-estompat">{stare.viziune.model === 'arcface' ? 'ArcFace' : 'SFace'}</span>}
         </div>
         {/* inaltimea da marimea (4:3 ca senzorul camerei), ca sa incapa si pe ecranul de 7" */}
         <div className="relative mx-auto mt-2 grid aspect-[4/3] h-[calc(44vh/var(--marime,1))] max-w-full place-items-center overflow-hidden rounded-xl bg-fond text-center text-sm text-estompat">
-          {imagine ? (
+          {live.src ? (
             // fluxul MJPEG: chenarul si numele sunt desenate de serviciul de viziune
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/viziune/video?t=${s.la}`} alt="Camera de la usa, imagine live" className="h-full w-full object-contain" />
-          ) : !stare.viziune.disponibil ? (
-            <span className="px-6">Camera de la usa nu e disponibila aici (imaginea se vede doar pe ecranul casei).</span>
+            <img src={live.src} alt={inIncapere ? `Camera din ${numeIncapere}, imagine live` : 'Camera de la usa, imagine live'} className="h-full w-full object-contain" />
+          ) : !laUsa && !inIncapere ? (
+            <span className="px-6">Camera video e acum in {numeIncapere}: la usa nu e nicio imagine.</span>
+          ) : sesiune ? (
+            <span className="px-6">{live.motiv}</span>
           ) : (
             <span className="flex flex-col items-center gap-3 px-6">
               Deblocati (locatar sau administrator) ca sa vedeti imaginea.
@@ -244,8 +262,18 @@ export function SonerieEcran() {
             </span>
           )}
         </div>
-        <h2 className={`mt-2 text-xl font-semibold sm:text-2xl ${ton}`}>{stareText}</h2>
-        {s.mesaj && !s.identificat && <p className="mt-1 text-sm text-estompat">{s.mesaj}</p>}
+        {/* subtitrare mare pentru cine nu aude soneria: cine e la usa, scris cat mai vizibil */}
+        <h2 className={`mt-2 font-semibold ${s.identificat || s.necunoscut ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl'} ${ton}`}>{stareText}</h2>
+        {s.mesaj && !s.identificat && !inIncapere && <p className="mt-1 text-sm text-estompat">{s.mesaj}</p>}
+        {inIncapere ? (
+          <>
+            <p className="mt-2 flex items-center gap-3 rounded-2xl bg-accent/10 p-3 text-sm ring-1 ring-accent/40">
+              <span aria-hidden className="text-2xl">✋</span>
+              <span>Ajutor fara telefon: ridicati mana deasupra umarului si tineti-o sus 2 secunde. Camera cheama ajutorul (SOS).</span>
+            </p>
+            <button type="button" className={`${btnSecundar} mt-3 w-full`} onClick={inchideSonerie}>Inchide</button>
+          </>
+        ) : (
         <div className="mt-3 grid grid-cols-2 gap-3">
           {poateVedea ? (
             <button type="button" disabled={deschisa} className={btnPrimar} onClick={() => { comanda('USA:DESCHIDE'); setDeschisa(true); }}>
@@ -254,6 +282,7 @@ export function SonerieEcran() {
           ) : <span className="self-center text-xs text-estompat">Usa: doar locatarii</span>}
           <button type="button" className={btnSecundar} onClick={inchideSonerie}>Inchide</button>
         </div>
+        )}
       </Card>
     </Ecran>
   );
@@ -311,15 +340,29 @@ const TEME: { id: Tema; nume: string; icon: string }[] = [
 
 const subtitlu = 'mt-4 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat';
 
-const COMUTATOARE: { id: Exclude<keyof Acces, 'daltonism'>; grup: string; nume: string }[] = [
+const COMUTATOARE: { id: Exclude<keyof Acces, 'daltonism' | 'mana'>; grup: string; nume: string }[] = [
   { id: 'contrast', grup: 'Contrast si culori', nume: 'Contrast ridicat' },
   { id: 'inversat', grup: 'Contrast si culori', nume: 'Inversare culori' },
   { id: 'gri', grup: 'Contrast si culori', nume: 'Tonuri de gri' },
   { id: 'font', grup: 'Lizibilitate', nume: 'Font usor de citit' },
+  { id: 'spatiat', grup: 'Lizibilitate', nume: 'Spatiere larga (dislexie)' },
   { id: 'fara-animatii', grup: 'Miscare', nume: 'Opreste animatiile' },
+  { id: 'calm', grup: 'Miscare', nume: 'Mod calm (fara clipiri si sunete)' },
+  { id: 'tremor', grup: 'Miscare', nume: 'Anti-tremor (tine apasat)' },
+  { id: 'scanare', grup: 'Miscare', nume: 'Scanare cu un singur buton' },
 ];
+
+/** Citeste cu voce tare textul paginii (si daca Naratorul e oprit): pentru cine nu vede bine ecranul. */
+function citesteEcranul() {
+  const text = (document.querySelector('main') as HTMLElement | null)?.innerText ?? '';
+  spune(text.replace(/\s+/g, ' ').trim().slice(0, 1500) || 'Nu e nimic de citit pe ecran.', true);
+}
 const DALTONISM: { id: Acces['daltonism']; nume: string }[] = [
   { id: '', nume: 'Normal' }, { id: 'rg', nume: 'Rosu-verde' }, { id: 'ag', nume: 'Albastru-galben' },
+];
+
+const MANA: { id: Acces['mana']; nume: string }[] = [
+  { id: '', nume: 'Oprit' }, { id: 'stanga', nume: '← Stanga' }, { id: 'dreapta', nume: 'Dreapta →' },
 ];
 
 /** Un singur buton, folosit in Setari si in Accesibilitate: totul inapoi la starea initiala. */
@@ -358,6 +401,17 @@ export function Accesibilitate() {
           <button type="button" aria-label="Mareste" disabled={treapta >= MARIMI.length - 1} onClick={() => setMarime(MARIMI[treapta + 1])} className={buton}>A+</button>
         </div>
 
+        <h3 className={subtitlu}>Folosire cu o mana</h3>
+        <p className="mt-1 text-xs text-estompat">Aduna interfata spre partea aleasa, ca sa ajungi la tot cu degetul mare.</p>
+        <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Folosire cu o mana">
+          {MANA.map((m) => (
+            <button key={m.id} type="button" role="radio" aria-checked={acces.mana === m.id} onClick={() => setAcces({ mana: m.id })}
+              className={`min-h-12 rounded-2xl border px-1 text-xs font-semibold active:scale-95 ${acces.mana === m.id ? 'border-primar bg-primar text-pe-primar' : 'border-scris/15 bg-panou text-scris'}`}>
+              {m.nume}
+            </button>
+          ))}
+        </div>
+
         <h3 className={subtitlu}>Contrast si culori</h3>
         {comutatoare('Contrast si culori')}
         <p className="mt-1 text-sm font-medium">Daltonism</p>
@@ -372,8 +426,10 @@ export function Accesibilitate() {
 
         <h3 className={subtitlu}>Lizibilitate</h3>
         {comutatoare('Lizibilitate')}
+        <button type="button" onClick={citesteEcranul} className={`${btnSecundar} mt-2 w-full`}>Citeste ecranul cu voce</button>
         <h3 className={subtitlu}>Miscare</h3>
         {comutatoare('Miscare')}
+        <p className="mt-1 text-xs text-estompat">Scanare: evidentiez pe rand butoanele; apesi ALEGE (sau Space / un comutator USB) cand ajunge la cel dorit.</p>
         <ButonReset />
       </Card>
     </Ecran>
@@ -425,6 +481,7 @@ export function Setari() {
           </span>
           <input type="checkbox" className="h-6 w-6 accent-[var(--c-primar)]" checked={voce} onChange={(e) => { setVoce(e.target.checked); setV(e.target.checked); }} />
         </label>
+        <NotificariTelefon />
         {(stare.sursa === 'simulator' || stare.conectat) && (
           <>
             <h3 className="mt-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-estompat">
@@ -437,6 +494,7 @@ export function Setari() {
                 </button>
               ))}
             </div>
+            <Link href="/demo" onClick={() => deschide(null)} className={`${btnPrimar} mt-2 w-full`}>Demo-uri prezentare</Link>
           </>
         )}
         <ButonReset dupa={() => setV(true)} />

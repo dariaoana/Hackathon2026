@@ -17,11 +17,15 @@ export function setVoce(on: boolean) {
 }
 export const voceActiva = () => citita();
 
-export function spune(text: string) {
-  if (!citita() || typeof window === 'undefined' || !window.speechSynthesis) return;
+export function spune(text: string, fortat = false) {
+  if ((!fortat && !citita()) || typeof window === 'undefined' || !window.speechSynthesis) return;
+  if (document.documentElement.hasAttribute('data-calm') && !fortat) return;   // mod calm: fara sunete
   const u = new SpeechSynthesisUtterance(text);
   u.lang = 'ro-RO';
-  const ro = window.speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('ro'));
+  // doar voci instalate pe dispozitiv (localService): unele voci din Chrome (ex. „Google”) trimit textul pe internet
+  const voci = window.speechSynthesis.getVoices();
+  const ro = voci.find((v) => v.lang.toLowerCase().startsWith('ro') && v.localService)
+    ?? voci.find((v) => v.lang.toLowerCase().startsWith('ro'));
   if (ro) u.voice = ro;
   u.rate = 0.95;
   window.speechSynthesis.cancel();

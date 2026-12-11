@@ -1,4 +1,4 @@
-"""Rulează toate scenariile JSON din algoritm/scenarii ca teste (3.12)."""
+"""Ruleaza toate scenariile JSON din algoritm/scenarii ca teste (3.12)."""
 import glob
 import os
 import unittest

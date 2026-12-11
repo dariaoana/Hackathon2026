@@ -20,8 +20,8 @@ class TestProfiluri(unittest.TestCase):
 
     def test_cel_mai_strict_castiga(self):
         p = genereaza_profil(["varstnic", "cardiac", "dementa", "astm"])
-        self.assertEqual(p.inactivitate_zi_s, 30 * 60)   # cardiac < vârstnic
-        self.assertEqual(p.iesire_noapte, "urgenta")    # demență > vârstnic
+        self.assertEqual(p.inactivitate_zi_s, 30 * 60)   # cardiac < varstnic
+        self.assertEqual(p.iesire_noapte, "urgenta")    # dementa > varstnic
         self.assertEqual(p.temp_max, 27.0)
         self.assertEqual((p.umid_min, p.umid_max), (40.0, 60.0))
         self.assertEqual(p.factor_marja_gaz, 0.7)
@@ -34,9 +34,9 @@ class TestProfiluri(unittest.TestCase):
         self.assertEqual(a, b)
 
     def test_normalizare(self):
-        self.assertEqual(normalizeaza_categorii("Vârstnic, Astm / respirator"),
+        self.assertEqual(normalizeaza_categorii("Varstnic, Astm / respirator"),
                          ("astm", "varstnic"))
-        self.assertEqual(normalizeaza_categorii(["Boli cardiace", "Deficiențe de auz"]),
+        self.assertEqual(normalizeaza_categorii(["Boli cardiace", "Deficiente de auz"]),
                          ("cardiac", "deficiente_auz"))
         self.assertEqual(normalizeaza_categorii(["nu_exista"]), ())
         self.assertEqual(normalizeaza_categorii([], varsta=78), ("varstnic",))

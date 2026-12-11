@@ -1,12 +1,12 @@
-"""Rulează scenariile de test JSON (3.12) și le verifică.
+"""Ruleaza scenariile de test JSON (3.12) si le verifica.
 
   python -m algoritm.ruleaza_scenariu algoritm/scenarii/demo_complet.json
   python -m algoritm.ruleaza_scenariu --toate              # toate scenariile + rezumat
   python -m algoritm.ruleaza_scenariu demo_complet.json --live --viteza 2 --json
-      -> afișează mesajele în timp real, câte o linie JSON (o poate prelua
-         simulatorul Persoanei 2 sau interfața Persoanei 5 pentru teste)
+      -> afiseaza mesajele in timp real, cate o linie JSON (o poate prelua
+         simulatorul Persoanei 2 sau interfata Persoanei 5 pentru teste)
 
-Formatul unui scenariu: vezi algoritm/README.md, secțiunea „Scenarii”.
+Formatul unui scenariu: vezi algoritm/README.md, sectiunea „Scenarii”.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ DIR_SCENARII = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scenari
 
 
 def _extinde(pasi: List[dict]) -> List[dict]:
-    """Expandează blocurile {"repeta": {...}, "de_la":0, "pana_la":60, "la_fiecare":2}."""
+    """Expandeaza blocurile {"repeta": {...}, "de_la":0, "pana_la":60, "la_fiecare":2}."""
     rez = []
     for i, p in enumerate(pasi):
         if "repeta" in p:
@@ -36,7 +36,7 @@ def _extinde(pasi: List[dict]) -> List[dict]:
                 q["t"] = t
                 rez.append((t, 1, i, q))
                 t += pas
-        else:  # pașii expliciți (persoană, ușă) se aplică înaintea citirilor repetate
+        else:  # pasii expliciti (persoana, usa) se aplica inaintea citirilor repetate
             rez.append((float(p.get("t", 0)), 0, i, p))
     rez.sort(key=lambda x: x[:3])
     return [x[3] for x in rez]
@@ -100,7 +100,7 @@ def ruleaza(scenariu: dict, live: bool = False, viteza: float = 1.0,
 
 
 def verifica(scenariu: dict, rezultat: dict) -> List[str]:
-    """Compară mesajele produse cu secțiunea "asteptat". Întoarce lista de erori."""
+    """Compara mesajele produse cu sectiunea "asteptat". Intoarce lista de erori."""
     exp = scenariu.get("asteptat", {})
     msgs = rezultat["mesaje"]
     alerte = [m for m in msgs if m["tip"] == "alerta"]
@@ -108,26 +108,26 @@ def verifica(scenariu: dict, rezultat: dict) -> List[str]:
     erori = []
     for r in exp.get("alerte", []):
         if r not in reguli:
-            erori.append(f"lipsește alerta '{r}'")
+            erori.append(f"lipseste alerta '{r}'")
     for r in exp.get("fara", []):
         if r in reguli:
-            erori.append(f"alertă nedorită '{r}'")
+            erori.append(f"alerta nedorita '{r}'")
     for r, niv in exp.get("nivel", {}).items():
         prima = next((a for a in alerte if a["regula"] == r), None)
         if prima and prima["nivel"] != niv:
-            erori.append(f"'{r}' are nivelul {prima['nivel']}, așteptat {niv}")
+            erori.append(f"'{r}' are nivelul {prima['nivel']}, asteptat {niv}")
     for r, t in exp.get("alerte_dupa", {}).items():
         prima = next((a for a in alerte if a["regula"] == r), None)
         if prima and prima["_t"] < t:
-            erori.append(f"'{r}' a apărut prea devreme (t={prima['_t']}, minim {t})")
+            erori.append(f"'{r}' a aparut prea devreme (t={prima['_t']}, minim {t})")
     for r, t in exp.get("alerte_inainte_de", {}).items():
         prima = next((a for a in alerte if a["regula"] == r), None)
         if prima and prima["_t"] > t:
-            erori.append(f"'{r}' a apărut prea târziu (t={prima['_t']}, maxim {t})")
+            erori.append(f"'{r}' a aparut prea tarziu (t={prima['_t']}, maxim {t})")
     if "numar" in exp:
         for r, n in exp["numar"].items():
             if reguli.count(r) != n:
-                erori.append(f"'{r}' a apărut de {reguli.count(r)} ori, așteptat {n}")
+                erori.append(f"'{r}' a aparut de {reguli.count(r)} ori, asteptat {n}")
     rezolvate = {m["regula"] for m in msgs if m["tip"] == "alerta_rezolvata"}
     for r in exp.get("rezolvate", []):
         if r not in rezolvate:
@@ -135,25 +135,25 @@ def verifica(scenariu: dict, rezultat: dict) -> List[str]:
     if "escaladari" in exp:
         n = sum(1 for m in msgs if m["tip"] == "escaladare")
         if n != exp["escaladari"]:
-            erori.append(f"{n} escaladări, așteptat {exp['escaladari']}")
+            erori.append(f"{n} escaladari, asteptat {exp['escaladari']}")
     comenzi = [m["comanda"] for m in msgs if m["tip"] == "comanda"]
     for c in exp.get("comenzi", []):
         if c not in comenzi:
-            erori.append(f"lipsește comanda '{c}'")
+            erori.append(f"lipseste comanda '{c}'")
     for c in exp.get("fara_comenzi", []):
         if c in comenzi:
-            erori.append(f"comandă nedorită '{c}'")
+            erori.append(f"comanda nedorita '{c}'")
     stare = {s["camera"]: s["culoare"] for s in rezultat["motor"].stare_camere()}
     for cam, cul in exp.get("culori_final", {}).items():
         if stare.get(cam) != cul:
-            erori.append(f"camera {cam} e {stare.get(cam)} la final, așteptat {cul}")
+            erori.append(f"camera {cam} e {stare.get(cam)} la final, asteptat {cul}")
     vazute = {}
     for m in msgs:
         if m["tip"] == "stare_camera":
             vazute.setdefault(m["camera"], set()).add(m["culoare"])
     for cam, cul in exp.get("culori_vazute", {}).items():
         if cul not in vazute.get(cam, set()):
-            erori.append(f"camera {cam} nu a fost niciodată {cul}")
+            erori.append(f"camera {cam} nu a fost niciodata {cul}")
     return erori
 
 
@@ -170,14 +170,14 @@ def _rezumat(m: dict) -> str:
     if tip == "alerta":
         return f"{t} ALERTA #{m['id']} {m['nivel'].upper():8} scor={m['scor']:3} {m['mesaj']}"
     if tip == "alerta_rezolvata":
-        return f"{t} rezolvată #{m['id']} ({m['regula']})"
+        return f"{t} rezolvata #{m['id']} ({m['regula']})"
     if tip == "alerta_confirmata":
-        return f"{t} confirmată #{m['id']}"
+        return f"{t} confirmata #{m['id']}"
     if tip == "comanda":
         extra = f" ({m['durata_s']} s)" if "durata_s" in m else ""
         return f"{t} -> Arduino: {m['comanda']}{extra}"
     if tip == "escaladare":
-        return f"{t} ESCALADARE alerta #{m['alerta_id']} -> contact urgență"
+        return f"{t} ESCALADARE alerta #{m['alerta_id']} -> contact urgenta"
     if tip == "stare_camera":
         return f"{t} harta: {m['camera']} = {m['culoare']} (scor {m['scor']})"
     return f"{t} {m}"
@@ -191,7 +191,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("fisier", nargs="?")
     ap.add_argument("--toate", action="store_true")
-    ap.add_argument("--live", action="store_true", help="redare în timp real")
+    ap.add_argument("--live", action="store_true", help="redare in timp real")
     ap.add_argument("--viteza", type=float, default=1.0)
     ap.add_argument("--json", action="store_true", help="o linie JSON per mesaj")
     a = ap.parse_args(argv)
@@ -202,10 +202,10 @@ def main(argv=None) -> int:
             sc = incarca(cale)
             erori = verifica(sc, ruleaza(sc))
             esecuri += bool(erori)
-            print(f"{'OK  ' if not erori else 'EȘEC'} {os.path.basename(cale):32} {sc.get('nume', '')}")
+            print(f"{'OK  ' if not erori else 'ESEC'} {os.path.basename(cale):32} {sc.get('nume', '')}")
             for e in erori:
                 print(f"       - {e}")
-        print(f"\n{esecuri} scenarii eșuate")
+        print(f"\n{esecuri} scenarii esuate")
         return 1 if esecuri else 0
 
     if not a.fisier:
@@ -217,7 +217,7 @@ def main(argv=None) -> int:
     rez = ruleaza(sc, live=a.live, viteza=a.viteza, callback=afis)
     erori = verifica(sc, rez)
     if not a.json:
-        print("\nVERIFICARE:", "OK" if not erori else "EȘEC")
+        print("\nVERIFICARE:", "OK" if not erori else "ESEC")
         for e in erori:
             print("  -", e)
     return 1 if erori else 0

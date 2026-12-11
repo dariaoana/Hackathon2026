@@ -13,12 +13,14 @@
    - /standby: ecranul casei pe baterie, doar ora și procentul bateriei;
      Pi-ul și display-ul rămân pornite cu lumina redusă până la 50%
      baterie, apoi Arduino le taie (config.h, BAT_TAIE_PI_PCT);
-   - /: starea camerelor (fără date personale); /detalii: valori și
-     comanda ventilatorului, cu parolă; /stare.json: alimentarea;
+   - /: starea camerelor și senzorii principali (temperatură, umiditate,
+     gaz/fum, CO, flacără, apă; fără date personale); /detalii: valorile
+     brute și comanda ventilatorului, cu parolă; /stare.json: alimentarea;
    - fără JavaScript: aceleași pagini merg direct de pe placă și prin Pi
      (https://.../urgenta/, deploy/server_interfata.py);
-   - Wi-Fi-ul casei; dacă nu merge 30 s (de ex. routerul e fără curent),
-     pornește rețeaua proprie "CasaSigura-Urgenta" -> http://192.168.4.1
+   - Wi-Fi-ul casei (http://dome-urgenta.local); rețeaua proprie
+     "Dome-Urgenta" -> http://192.168.4.1 pornește când Pi-ul pică,
+     la pană de curent sau dacă Wi-Fi-ul casei nu merge 30 s
    Placa: "Generic ESP8266 Module", Flash 4MB. Încărcare: DIP 5,6,7 ON.
    Funcționare: DIP 1,2,3,4 ON (vezi /docs/pini.txt).
 */
@@ -36,6 +38,7 @@ const unsigned long MEGA_TIMEOUT_MS = 10000;   // fără linii 10 s -> Arduino o
 const unsigned long DATE_VECHI_MS   = 70000;   // pe baterie mesajele vin la 10-30 s
 const unsigned long PING_MS         = 5000;
 const unsigned long AP_DUPA_MS      = 30000;   // Wi-Fi-ul casei nu merge -> rețea proprie
+const unsigned long AP_TINE_MS      = 120000;  // rețeaua proprie rămâne 2 min după ce urgența trece
 const unsigned long BLOCARE_MS      = 300000;  // 5 parole greșite -> 5 minute blocat
 
 ESP8266WebServer server(80);
@@ -65,7 +68,7 @@ struct Sistem {
 } sis;
 
 bool megaVazut = false;
-unsigned long ultimaLinieMega = 0, ultimPing = 0, deconectatDin = 0;
+unsigned long ultimaLinieMega = 0, ultimPing = 0, deconectatDin = 0, ultimaUrgenta = 0;
 bool apActiv = false, mdnsPornit = false;
 char ultimAck[64] = "";
 char tokenCsrf[17];
@@ -213,14 +216,26 @@ void pornesteAP() {
   apActiv = true;
 }
 
+// Rețeaua proprie pornește când:
+//  - Pi-ul pică, se ia curentul sau Mega nu mai răspunde (modUrgenta), chiar dacă Wi-Fi-ul casei merge:
+//    telefonul se poate lega direct la placă;
+//  - Wi-Fi-ul casei nu merge de 30 s.
+// Se oprește abia după 2 minute fără urgență și cu Wi-Fi-ul casei conectat (fără opriri la o sughițare).
 void gestioneazaWifi() {
-  if (!strlen(WIFI_SSID)) return;   // doar rețea proprie
-  if (WiFi.status() == WL_CONNECTED) {
-    deconectatDin = millis();
-    if (apActiv) { WiFi.softAPdisconnect(true); WiFi.mode(WIFI_STA); apActiv = false; }
+  if (!strlen(WIFI_SSID)) return;   // doar rețea proprie (pornită în setup, mereu activă)
+  unsigned long acum = millis();
+  bool conectat = WiFi.status() == WL_CONNECTED;
+  if (conectat) {
+    deconectatDin = acum;
     if (!mdnsPornit && MDNS.begin(NUME_HOST)) { MDNS.addService("http", "tcp", 80); mdnsPornit = true; }
-  } else if (!apActiv && millis() - deconectatDin > AP_DUPA_MS) {
-    pornesteAP();
+  }
+  if (modUrgenta()) ultimaUrgenta = acum;
+  bool vreauAP = modUrgenta() || (!conectat && acum - deconectatDin > AP_DUPA_MS);
+  if (vreauAP && !apActiv) pornesteAP();
+  else if (!vreauAP && apActiv && conectat && acum - ultimaUrgenta > AP_TINE_MS) {
+    WiFi.softAPdisconnect(true);
+    WiFi.mode(WIFI_STA);
+    apActiv = false;
   }
 }
 
@@ -276,7 +291,7 @@ void antete() {
 }
 
 void inceputPagina(String &h, const char *titlu, uint8_t refreshS, const char *spre = nullptr) {
-  h.reserve(6000);
+  h.reserve(8000);
   h = F("<!doctype html><html lang=\"ro\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">");
   if (refreshS) {
@@ -287,7 +302,7 @@ void inceputPagina(String &h, const char *titlu, uint8_t refreshS, const char *s
   }
   h += F("<title>");
   h += titlu;
-  h += F(" · Casa sigură</title><style>");
+  h += F(" · Dome</title><style>");
   h += FPSTR(CSS);
   h += F("</style></head><body>");
 }
@@ -315,7 +330,7 @@ void textAlimentare(String &h) {
 }
 
 void bara(String &h) {
-  h += F("<header><span class=\"pl\"><i class=\"pt\"></i>Casa sigură · urgență</span><span class=\"pl\">");
+  h += F("<header><span class=\"pl\"><i class=\"pt\"></i>Dome · urgență</span><span class=\"pl\">");
   char ora[6];
   if (oraText(ora, sizeof(ora))) { h += ora; h += F(" · "); }
   iconBaterie(h);
@@ -375,6 +390,20 @@ void navigare(String &h, bool detalii) {
   h += F("</nav>");
 }
 
+void randValoare(String &h, const __FlashStringHelper *eticheta, const String &valoare) {
+  h += F("<p><span>");
+  h += eticheta;
+  h += F("</span><b>");
+  h += valoare;
+  h += F("</b></p>");
+}
+
+// Gaz / CO pe pagina principală: doar „normal” sau „PESTE PRAG” (valorile brute: /detalii, cu parolă).
+String fataDePrag(int valoare, int prag) {
+  if (prag <= 0) return String(valoare);
+  return valoare >= prag ? String("PESTE PRAG") : String("normal");
+}
+
 void paginaPrincipala() {
   oraDinCerere();
   if (!verificaUrgenta()) return;
@@ -382,18 +411,28 @@ void paginaPrincipala() {
   inceputPagina(h, "Starea casei", 5);
   bara(h);
   bannere(h);
-  h += F("<main>");
+  h += F("<main class=\"v\">");
   for (uint8_t c = 0; c < NR_CAMERE; c++) {
     static const char *const CLS[] = {"ok", "al", "df", "df", "", ""};
     static const char *const TXT[] = {"OK", "ALERTĂ", "Senzor defect", "Fără date", "Nemonitorizată", "Senzori opriți (economie)"};
     uint8_t s = stareCamera(c);
+    const Camera &k = cam[c];
     h += F("<div class=\"c ");
     h += CLS[s];
     h += F("\"><h2>");
     h += NUME_CAMERA[c];
     h += F("</h2><p>");
     h += TXT[s];
-    h += F("</p></div>");
+    h += F("</p>");
+    // senzorii principali, doar cu date proaspete (nu valori vechi afișate ca actuale)
+    if (s == ST_OK || s == ST_ALERTA || s == ST_DEFECT) {
+      if (k.areT) { randValoare(h, F("Temperatură"), String(k.t, 1) + " °C"); randValoare(h, F("Umiditate"), String(k.h, 0) + " %"); }
+      if (k.gaz >= 0) randValoare(h, F("Gaz / fum"), fataDePrag(k.gaz, sis.pragGaz));
+      if (k.co >= 0) randValoare(h, F("CO"), fataDePrag(k.co, sis.pragCo));
+      if (k.flacara >= 0) randValoare(h, F("Flacără"), k.flacara ? "DA" : "nu");
+      if (k.apa >= 0) randValoare(h, F("Apă"), k.apa ? "DA" : "nu");
+    }
+    h += F("</div>");
   }
   h += F("</main>");
   navigare(h, true);
@@ -472,14 +511,6 @@ bool autentificat() {
   if (server.hasHeader("Authorization") && ++esecuri >= 5) { blocat = true; blocatDin = millis(); }
   server.requestAuthentication(BASIC_AUTH, "Casa - doar locatarii");
   return false;
-}
-
-void randValoare(String &h, const __FlashStringHelper *eticheta, const String &valoare) {
-  h += F("<p><span>");
-  h += eticheta;
-  h += F("</span><b>");
-  h += valoare;
-  h += F("</b></p>");
 }
 
 void paginaDetalii() {

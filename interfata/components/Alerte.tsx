@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useCasa } from '@/lib/casa';
+import { peEcranulCasei, useCasa } from '@/lib/casa';
+import { opresteAlarma, sunaAlarma } from '@/lib/alarma';
 import { instructiuni, TITLU } from '@/lib/instructiuni';
+import { eAjutorDeschis, poateConfirmaAjutor } from '@/lib/stare';
 import { spune } from '@/lib/voce';
-import { NUME_CAMERA, type Alerta, type Cartela } from '@/lib/tipuri';
+import { NUME_CAMERA, type Alerta, type Cartela, type CameraId, type Persoana } from '@/lib/tipuri';
 import { Ecran } from './Ecran';
 
 const REPETA_MS = 20_000;
@@ -14,9 +16,27 @@ function textVoce(a: Alerta) {
   return `Atentie! ${TITLU[a.regula] ?? 'Alerta'}${unde}. ${instructiuni(a.regula)[0]}`;
 }
 
+/** Anuntul de pe boxa casei: ce s-a intamplat, in ce camera si cine (daca alerta e a unei persoane). */
+function anuntBoxa(a: Alerta, persoane: Record<number, Persoana>) {
+  const p = a.locatarId != null ? persoane[a.locatarId] : undefined;
+  const camera: CameraId | null = a.camera ?? p?.camera ?? null;
+  const unde = camera ? `, in ${NUME_CAMERA[camera].toLowerCase()}` : '';
+  const cine = p && !a.mesaj.includes(p.nume) ? ` Persoana: ${p.nume}.` : '';
+  return `${a.nivel === 'urgenta' ? 'Alarma!' : 'Atentie!'} ${TITLU[a.regula] ?? 'Alerta'}${unde}. ${a.mesaj}${cine}`;
+}
+
+/** Pe ecranul casei: sirena pe boxa, apoi anuntul rostit (si cu naratorul oprit). Pe telefon: doar vocea, ca inainte. */
+async function anunta(a: Alerta, persoane: Record<number, Persoana>, anulat: () => boolean) {
+  if (!peEcranulCasei()) { spune(a.nivel === 'urgenta' ? textVoce(a) : `${TITLU[a.regula] ?? 'Atentie'}. ${a.mesaj}`); return; }
+  // modul calm (autism) opreste sunetele obisnuite; urgenta suna oricum (foc, gaz, cerere de ajutor)
+  if (a.nivel !== 'urgenta' && document.documentElement.hasAttribute('data-calm')) return;
+  await sunaAlarma(a.nivel === 'urgenta' ? 'urgenta' : 'atentie');
+  if (!anulat()) spune(anuntBoxa(a, persoane) + (a.nivel === 'urgenta' ? ` ${instructiuni(a.regula)[0]}` : ''), true);
+}
+
 /** Urgentele: ecran pe tot display-ul, pe rand, citite cu voce la 20 s pana la "Sunt bine". */
 export function EcranUrgenta() {
-  const { stare, confirma, ajutor } = useCasa();
+  const { stare, confirma, ajutor, sesiune, deschide } = useCasa();
   const urgente = stare.alerte.filter((a) => a.nivel === 'urgenta' && !a.confirmata).sort((a, b) => a.timp - b.timp);
   const a = urgente[0];
   const [ajutorTrimis, setAjutor] = useState(false);
@@ -24,14 +44,24 @@ export function EcranUrgenta() {
   useEffect(() => {
     if (!a) return;
     setAjutor(false);
-    spune(textVoce(a));
-    const t = setInterval(() => spune(textVoce(a)), REPETA_MS);
-    return () => clearInterval(t);
+    let gata = false;
+    void anunta(a, stare.persoane, () => gata);
+    // alerta pe mai multe simturi: pe telefon vibreaza (nu in modul calm); sub 3 Hz, deci sigur
+    const vibreaza = () => {
+      if (!document.documentElement.hasAttribute('data-calm')) navigator.vibrate?.([600, 300, 600]);
+    };
+    vibreaza();
+    const t = setInterval(() => { void anunta(a, stare.persoane, () => gata); vibreaza(); }, REPETA_MS);
+    return () => {
+      gata = true; clearInterval(t); navigator.vibrate?.(0); opresteAlarma();
+      if (peEcranulCasei()) window.speechSynthesis?.cancel();
+    };
   }, [a?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!a) return null;
+  const numeAjutor = (id: number | null | undefined) => (id != null ? stare.persoane[id]?.nume : undefined) ?? 'persoana';
   // deficiente de auz: fundalul alterneaza portocaliu / crem; textul inchis ramane lizibil pe ambele
-  const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata);
+  const clipeste = stare.alerte.some((x) => x.vizual && !x.confirmata) && !document.documentElement.hasAttribute('data-calm');
   return (
     <Ecran eticheta="Alerta de urgenta" className={`ecran-urgenta bg-accent ${clipeste ? 'animate-[clipire_1s_steps(2)_infinite]' : ''}`}>
       <div className="flex w-full max-w-3xl flex-col gap-5 text-pe-atentie">
@@ -46,6 +76,27 @@ export function EcranUrgenta() {
             <li key={p} className="flex gap-3"><span className="font-bold">{i + 1}.</span>{p}</li>
           ))}
         </ol>
+        {eAjutorDeschis(a) ? (
+          // cererea de ajutor: ecranul ramane blocat pana cand ALT locatar confirma, cu PIN-ul lui
+          // (cine a cerut ajutorul nu o poate inchide singur; backend-ul refuza si el, cu 403)
+          <div className="mt-2 space-y-3">
+            <div role="status" className="rounded-2xl border-2 border-fond/70 bg-fond/15 p-4">
+              <p className="text-xl font-bold">Ajutorul a fost chemat</p>
+              <p className="mt-1 text-lg">
+                Ecranul ramane blocat pana cand un alt locatar confirma ca {numeAjutor(a.locatarId)} este in siguranta.
+              </p>
+            </div>
+            {poateConfirmaAjutor(sesiune, a) ? (
+              <button type="button" onClick={() => confirma(a.id)} className="min-h-16 w-full rounded-2xl bg-fond px-4 text-xl font-bold text-scris active:scale-[.98]">
+                {sesiune?.nume}: confirm ca {numeAjutor(a.locatarId)} este in siguranta
+              </button>
+            ) : (
+              <button type="button" onClick={() => deschide('pin')} className="min-h-16 w-full rounded-2xl border-2 border-fond px-4 text-xl font-bold active:scale-[.98]">
+                Sunt alt locatar: confirm cu PIN-ul meu
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <button type="button" onClick={() => confirma(a.id)} className="min-h-16 rounded-2xl bg-fond text-xl font-bold text-scris active:scale-[.98]">
             Sunt bine
@@ -58,6 +109,7 @@ export function EcranUrgenta() {
             {ajutorTrimis ? 'Ajutorul a fost chemat' : 'Cheama ajutor'}
           </button>
         </div>
+        )}
       </div>
     </Ecran>
   );
@@ -109,7 +161,7 @@ export function ToastAtentie() {
     if (!noua) return;
     vazute.current.add(noua.id);
     setToast(noua);
-    spune(`${TITLU[noua.regula] ?? 'Atentie'}. ${noua.mesaj}`);
+    void anunta(noua, stare.persoane, () => false);
     const t = setTimeout(() => setToast(null), 8000);
     return () => clearTimeout(t);
   }, [stare.alerte]);

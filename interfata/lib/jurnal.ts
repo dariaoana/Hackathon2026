@@ -1,12 +1,15 @@
 // Jurnalul de acces ca lant de hash-uri: fiecare intrare contine hash-ul celei anterioare,
 // deci o intrare modificata sau stearsa strica tot lantul de dupa ea.
 import type { IntrareJurnal } from './tipuri';
+import { sha256Js } from './sha256';
 
 const GENEZA = '0'.repeat(64);
 
 async function sha256(text: string): Promise<string> {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
+  const date = new TextEncoder().encode(text);
+  // pe http simplu din retea (telefonul) crypto.subtle lipseste: acelasi SHA-256, calculat in JS
+  const b = globalThis.crypto?.subtle ? new Uint8Array(await crypto.subtle.digest('SHA-256', date)) : sha256Js(date);
+  return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 }
 
 const continut = (e: Omit<IntrareJurnal, 'hash'>) => `${e.prev}|${e.id}|${e.timp}|${e.cine}|${e.ce}|${e.rezultat}`;

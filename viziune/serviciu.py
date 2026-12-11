@@ -21,6 +21,7 @@ from clipuri import Clipuri
 from evenimente import Publicator
 from fete import (DetectorMiscare, Recunoastere, Vivacitate, avatar, cea_mai_mare,
                   luminozitate, media_embedding, potriveste)
+from pozitie import AnalizaPoza, DetectorPoza
 from securitate import cheie_interna_ok, incarca_fernet, verifica_token
 from urmarire import Urmarire
 
@@ -42,10 +43,18 @@ class Viziune:
         self.urmarire = Urmarire(self.publica, config.VALABILITATE_IDENTIFICARE_S)
         self.viv = Vivacitate(config.PRAG_VIVACITATE, config.FEREASTRA_VIVACITATE_S)
         self.miscare = DetectorMiscare()
+        self.poza = self._incarca_poza()
+        self.analiza_poza = AnalizaPoza(config.GEST_ACTIV, config.CADERE_ACTIV, config.SCOR_PUNCT_POZA,
+                                        config.MANA_TINUTA_S, config.JOS_NEMISCAT_S, config.JOS_MISCARE_S,
+                                        config.PRAG_MISCARE_POZA)
+        self._poza_t = 0.0
         self.arduino = creeaza_sursa(config.SURSA_ARDUINO, config.PORT_SERIAL, self.la_mesaj_arduino, self.publica)
         self.mod = config.MOD_IMPLICIT if config.MOD_IMPLICIT in ("intrare", "supraveghere") else "intrare"
         self.intuneric = False
         self.camera_ok = None
+        # Unde e camera in casa. La intrare (hol): recunoastere la usa + sonerie. In alta incapere: urmarirea persoanelor,
+        # gestul de ajutor si caderea; usa nu se deschide si soneria nu porneste fluxul video (backend-ul schimba locul).
+        self.locatie = config.LOCATIE_CAMERA if config.LOCATIE_CAMERA in CAMERE else config.CAMERA_INTRARE
         self.avatare = {}                 # id -> JPEG 96x96, DOAR în memorie (pas 4.8)
         self.sonerie_pana = 0.0
         self.sonerie_identificat = False
@@ -54,6 +63,38 @@ class Viziune:
         self.inrolare_activa = threading.Event()
         self._ultim = {}                  # anti-repetare evenimente
         self.necunoscut_la_rand = 0
+
+    @staticmethod
+    def _incarca_poza():
+        """Modelul pentru gest si cadere e optional: fara el, restul viziunii merge neschimbat."""
+        if not config.POZA_ACTIV or not (config.GEST_ACTIV or config.CADERE_ACTIV):
+            return None
+        cale = config.DIR_MODELE / config.MODEL_POZA
+        if not cale.exists():
+            print(f"[poza] lipseste {cale}: gestul de ajutor si detectia caderii sunt oprite (rulati descarca_modele.py)")
+            return None
+        try:
+            return DetectorPoza(cale, config.SCOR_PUNCT_POZA)
+        except Exception as e:   # onnxruntime lipsa sau model stricat
+            print(f"[poza] indisponibil ({e.__class__.__name__}): gestul de ajutor si detectia caderii sunt oprite")
+            return None
+
+    def _analizeaza_poza(self, cadru) -> None:
+        """Mana ridicata = cerere de ajutor; persoana intinsa si nemiscata = a cazut. Nimic nu se salveaza.
+        Backend-ul ridica urgenta (aceeasi ca butonul „Cheama ajutor”) si cere clipul de 10 s."""
+        acum = time.time()
+        if acum - self._poza_t < config.POZA_LA_S:
+            return
+        self._poza_t = acum
+        for ev in self.analiza_poza.actualizeaza(self.poza.detecteaza(cadru), acum):
+            tip = "gest_sos" if ev == "gest_sos" else "cazut"
+            if self._repetat(tip, config.PAUZA_ALARMA_POZA_S):
+                continue
+            mesaj = {"tip": tip, "camera": self.locatie,
+                     "id": self.urmarire.recunoscut_recent(config.ID_VALABIL_POZA_S)}
+            if tip == "cazut":
+                mesaj["miscare"] = ev == "cazut_miscare"   # False = nu se misca deloc
+            self.publica(mesaj)
 
     # ------------------------------------------------------------------
     def porneste(self) -> None:
@@ -73,6 +114,21 @@ class Viziune:
         if not self._repetat("lumina", 20):
             self.arduino.comanda("LUMINA:INTRARE:ON", motiv)
 
+    @property
+    def la_intrare(self) -> bool:
+        return self.locatie == config.CAMERA_INTRARE
+
+    def muta_camera(self, camera: str) -> None:
+        """Camera e mutata in alta incapere (sau inapoi la intrare). Se reiau analiza fetei si vivacitatea."""
+        if camera not in CAMERE:
+            raise ValueError(camera)
+        self.locatie = camera
+        self.sonerie_pana = 0.0
+        self.viv.reset()
+        self.necunoscut_la_rand = 0
+        self.ultima_fata = None
+        self.publica({"tip": "camera_stare", "camera": self.locatie, "functioneaza": self.camera.functioneaza(), "mod": self.mod})
+
     # ------------------------- evenimente Arduino -------------------------
     def la_mesaj_arduino(self, msg: dict) -> None:
         tip = msg.get("tip")
@@ -88,11 +144,11 @@ class Viziune:
             return
         if msg.get("sonerie") == 1:
             self.la_sonerie()
-        if msg.get("prezenta") == 1 and camera == config.LOCATIE_CAMERA:
+        if msg.get("prezenta") == 1 and self.la_intrare and camera == config.CAMERA_INTRARE:
             self.la_prezenta()
         if msg.get("pir") == 1:
             self.urmarire.prezenta(camera)
-            if camera == config.LOCATIE_CAMERA:
+            if self.la_intrare and camera == config.CAMERA_INTRARE:
                 # mișcare la ușa de la intrare -> flux video + identificare 20 s, ca la sonerie
                 # (o dată la SONERIE_ACTIVA_S, cât timp PIR-ul tot vede mișcare)
                 if time.time() >= self.sonerie_pana and not self._repetat("pir_usa", config.SONERIE_ACTIVA_S):
@@ -109,11 +165,15 @@ class Viziune:
 
     def la_sonerie(self, tip: str = "sonerie") -> None:
         """Pas 4.10: soneria (sau mișcarea la intrare) pornește fluxul video și identificarea automată."""
+        if not self.la_intrare:
+            # camera e in alta incapere: soneria se anunta, dar nu are imagine de la usa
+            self.publica({"tip": tip, "camera": config.CAMERA_INTRARE, "identificat": None})
+            return
         self.sonerie_pana = time.time() + config.SONERIE_ACTIVA_S
         self.sonerie_identificat = False
         self.sonerie_tip = tip
         self.viv.reset()
-        self.publica({"tip": tip, "camera": config.LOCATIE_CAMERA, "stream": "/video/usa", "identificat": None})
+        self.publica({"tip": tip, "camera": self.locatie, "stream": "/video/usa", "identificat": None})
         if self.intuneric:
             self.cere_lumina(tip)
 
@@ -125,7 +185,7 @@ class Viziune:
             if ok != self.camera_ok:
                 self.camera_ok = ok
                 # camera căzută => tracking doar pe PIR, login doar cu PIN (tabelul 9.7)
-                self.publica({"tip": "camera_stare", "functioneaza": ok, "mod": self.mod})
+                self.publica({"tip": "camera_stare", "camera": self.locatie, "functioneaza": ok, "mod": self.mod})
             cadru, nr = self.camera.cadru()
             if cadru is None or nr == ultim_nr:
                 time.sleep(0.02)
@@ -145,15 +205,17 @@ class Viziune:
         intuneric = luminozitate(cadru) < config.PRAG_INTUNERIC
         if intuneric != self.intuneric:
             self.intuneric = intuneric
-            self.publica({"tip": "camera_stare", "functioneaza": True, "mod": self.mod, "intuneric": intuneric})
+            self.publica({"tip": "camera_stare", "camera": self.locatie, "functioneaza": True, "mod": self.mod, "intuneric": intuneric})
         sonerie = time.time() < self.sonerie_pana
+        if self.poza is not None and not self.inrolare_activa.is_set():
+            self._analizeaza_poza(cadru)      # si in modul „supraveghere” si pe intuneric (camera NoIR)
 
         # Supraveghere sau întuneric: doar prezență/mișcare, fără recunoaștere (4.11, 4.13)
         if (self.mod == "supraveghere" and not sonerie) or intuneric:
             if self.miscare.actualizeaza(cadru) and not self._repetat("miscare", 5):
-                self.publica({"tip": "miscare_camera", "camera": config.LOCATIE_CAMERA})
-                self.urmarire.prezenta(config.LOCATIE_CAMERA)
-                if intuneric and self.mod == "intrare":
+                self.publica({"tip": "miscare_camera", "camera": self.locatie})
+                self.urmarire.prezenta(self.locatie)
+                if intuneric and self.mod == "intrare" and self.la_intrare:
                     self.cere_lumina("mișcare la intrare, e întuneric")
             return
         if self.inrolare_activa.is_set():
@@ -173,7 +235,7 @@ class Viziune:
         if pid is None:   # pas 4.7: față necunoscută
             self.necunoscut_la_rand += 1
             if self.necunoscut_la_rand >= config.CADRE_NECUNOSCUT and not self._repetat("necunoscut"):
-                self.publica({"tip": "necunoscut", "camera": config.LOCATIE_CAMERA,
+                self.publica({"tip": "necunoscut", "camera": self.locatie,
                               "incredere": round(scor, 2), "la_sonerie": sonerie})
             return
         self.necunoscut_la_rand = 0
@@ -181,7 +243,7 @@ class Viziune:
 
         if not self.viv.viu():   # pas 4.12: o poză nu trece
             if not self._repetat("cere_miscare", 10):
-                self.publica({"tip": "cere_miscare_cap", "camera": config.LOCATIE_CAMERA,
+                self.publica({"tip": "cere_miscare_cap", "camera": self.locatie,
                               "mesaj": "Întoarceți ușor capul spre stânga și spre dreapta"})
             return
 
@@ -189,15 +251,15 @@ class Viziune:
         if self._repetat(f"id{pid}") and not prima_la_sonerie:
             return
         self.publica({"tip": "identificare", "id": pid, "nume": nume, "incredere": round(scor, 2),
-                      "viu": True, "camera": config.LOCATIE_CAMERA, "avatar": f"/avatar/{pid}"})
-        self.urmarire.identificat(pid, nume, config.LOCATIE_CAMERA)
+                      "viu": True, "camera": self.locatie, "avatar": f"/avatar/{pid}"})
+        self.urmarire.identificat(pid, nume, self.locatie)
         if prima_la_sonerie:
             self.sonerie_identificat = True
-            self.publica({"tip": self.sonerie_tip, "camera": config.LOCATIE_CAMERA, "stream": "/video/usa",
+            self.publica({"tip": self.sonerie_tip, "camera": self.locatie, "stream": "/video/usa",
                           "identificat": nume, "id": pid})
         # Final: backend-ul decide deschiderea ușii (roluri + jurnal de acces).
         # În dezvoltare (serial/simulator) o deschidem noi, ca să testăm tot lanțul.
-        if config.SURSA_ARDUINO != "backend" and config.USA_AUTOMAT_DEV:
+        if config.SURSA_ARDUINO != "backend" and config.USA_AUTOMAT_DEV and self.la_intrare:
             self.arduino.comanda("USA:DESCHIDE", f"{nume} recunoscut, cap în mișcare")
 
     # -------------------------- înrolare / verificare --------------------------
@@ -319,7 +381,7 @@ TIP_MJPEG = "multipart/x-mixed-replace; boundary=" + LIMITA_FLUX.decode()
 @app.get("/stare")
 def stare():
     # fără date personale: doar dacă merge
-    return {"camera": viz.camera.tip, "functioneaza": viz.camera.functioneaza(), "mod": viz.mod,
+    return {"camera": viz.camera.tip, "functioneaza": viz.camera.functioneaza(), "mod": viz.mod, "locatie": viz.locatie,
             "model": viz.rec.model, "prag": viz.rec.prag,
             "intuneric": viz.intuneric, "fete_inrolate": len(viz.baza), "sursa_arduino": config.SURSA_ARDUINO}
 
@@ -376,6 +438,10 @@ class CerereAlerta(BaseModel):
 
 class CerereMod(BaseModel):
     mod: str
+
+
+class CerereLocatie(BaseModel):
+    camera: str
 
 
 @app.post("/intern/arduino")
@@ -440,7 +506,7 @@ def intern_alerta(c: CerereAlerta, x_cheie_interna: str = Header("")):
     _intern(x_cheie_interna)
     cid = viz.clipuri.salveaza()
     if cid:
-        viz.publica({"tip": "clip_salvat", "id": cid, "camera_video": config.LOCATIE_CAMERA,
+        viz.publica({"tip": "clip_salvat", "id": cid, "camera_video": viz.locatie,
                      "alerta_camera": c.camera, "expira_ore": config.RETENTIE_CLIP_ORE})
     return {"clip": cid}
 
@@ -457,8 +523,18 @@ def intern_mod(c: CerereMod, x_cheie_interna: str = Header("")):
     if c.mod not in ("intrare", "supraveghere"):
         raise HTTPException(422, "mod = intrare | supraveghere")
     viz.mod = c.mod
-    viz.publica({"tip": "camera_stare", "functioneaza": viz.camera.functioneaza(), "mod": viz.mod})
+    viz.publica({"tip": "camera_stare", "camera": viz.locatie, "functioneaza": viz.camera.functioneaza(), "mod": viz.mod})
     return {"mod": viz.mod}
+
+
+@app.post("/intern/locatie")
+def intern_locatie(c: CerereLocatie, x_cheie_interna: str = Header("")):
+    """Camera e mutata intr-o alta incapere (sau inapoi la intrare). Doar backend-ul o cere."""
+    _intern(x_cheie_interna)
+    if c.camera not in CAMERE:
+        raise HTTPException(422, "camera = " + " | ".join(CAMERE))
+    viz.muta_camera(c.camera)
+    return {"camera": viz.locatie, "la_intrare": viz.la_intrare}
 
 
 def main() -> None:

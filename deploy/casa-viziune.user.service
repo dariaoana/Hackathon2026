@@ -1,5 +1,5 @@
 [Unit]
-Description=Casa Sigura - viziune (camera de la usa, recunoastere faciala ArcFace)
+Description=Dome - viziune (camera de la usa, recunoastere faciala ArcFace)
 After=default.target
 
 [Service]

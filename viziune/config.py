@@ -54,7 +54,8 @@ DIR_CLIPURI = Path(_text("DIR_CLIPURI", str(AICI / "date" / "clipuri")))
 FETE_LOCAL = _bool("FETE_LOCAL", True)
 
 # ---- camera ----
-LOCATIE_CAMERA = _text("LOCATIE_CAMERA", "hol")    # camera e la intrare
+LOCATIE_CAMERA = _text("LOCATIE_CAMERA", "hol")    # unde e camera la pornire (backend-ul o schimba din interfata)
+CAMERA_INTRARE = "hol"                              # incaperea cu usa de la intrare: doar acolo se deschide usa si suna soneria
 MOD_IMPLICIT = _text("MOD_CAMERA", "intrare")      # intrare | supraveghere
 LATIME, INALTIME = 640, 480                        # pas 4.4
 ANALIZEAZA_DIN = 3                                 # 1 cadru din 3 (pas 4.4)
@@ -72,6 +73,20 @@ PRAG_INTUNERIC = _real("PRAG_INTUNERIC", 45)            # luminozitate medie 0-2
 PAUZA_ACELASI_EVENIMENT_S = 30                          # nu repeta "Ion la ușă" la fiecare cadru
 CADRE_NECUNOSCUT = 5                                    # fața necunoscută în 5 analize la rând
 VALABILITATE_IDENTIFICARE_S = _real("VALABILITATE_IDENTIFICARE_S", 1800)  # tracking (pas 4.9)
+
+# ---- gest de ajutor si persoana cazuta (pozitia corpului, MoveNet; vezi pozitie.py) ----
+POZA_ACTIV = _bool("POZA_ACTIV", True)                  # fara model sau fara onnxruntime: se opreste singura, fara eroare
+GEST_ACTIV = _bool("GEST_ACTIV", True)                  # mana ridicata, tinuta = cerere de ajutor
+CADERE_ACTIV = _bool("CADERE_ACTIV", True)              # persoana intinsa si nemiscata = alarma (nu pentru camera din dormitor)
+MODEL_POZA = _text("MODEL_POZA", "movenet_lightning.onnx")
+POZA_LA_S = _real("POZA_LA_S", 0.4)                     # ~2,5 analize pe secunda: usor pentru Pi
+SCOR_PUNCT_POZA = _real("SCOR_PUNCT_POZA", 0.3)
+MANA_TINUTA_S = _real("MANA_TINUTA_S", 2.0)             # cat tine mana sus pana devine cerere de ajutor
+JOS_NEMISCAT_S = _real("JOS_NEMISCAT_S", 8.0)           # intins si fara miscare: alarma
+JOS_MISCARE_S = _real("JOS_MISCARE_S", 45.0)            # intins mult timp, chiar daca se misca: alarma
+PRAG_MISCARE_POZA = _real("PRAG_MISCARE_POZA", 0.03)    # miscare medie / marimea persoanei, sub = „nu se misca”
+PAUZA_ALARMA_POZA_S = _real("PAUZA_ALARMA_POZA_S", 60)  # aceeasi alarma nu se retrimite mai des
+ID_VALABIL_POZA_S = _real("ID_VALABIL_POZA_S", 120)     # numele se ataseaza doar daca persoana a fost recunoscuta recent
 
 # ---- sonerie și clipuri ----
 SONERIE_ACTIVA_S = 20

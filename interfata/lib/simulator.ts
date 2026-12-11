@@ -1,10 +1,15 @@
 // Simulatorul incorporat: produce EXACT mesajele pe care le-ar trimite backend-ul
 // (citiri Arduino, "sistem", mesajele motorului de reguli, evenimentele de viziune),
 // ca interfata sa mearga fara Arduino si fara Raspberry Pi.
+//
+// Prezenta pe camere: la fiecare usa (si cele dintre camere, nu doar la intrare) sunt o camera cu
+// recunoastere faciala si un senzor de usa. Cand cineva trece, ele trimit {"tip":"trecere"} cu cine,
+// din ce camera si in ce camera (sau 'afara'). Ion (mobilitate redusa) si Maria se plimba prin casa;
+// scenariul "Maria pleaca" il lasa pe Ion singur -> interfata trece singura pe modul de asistenta.
 import { CAMERE, NUME_CAMERA, type CameraId } from './tipuri';
 import type { Mesaj } from './stare';
 
-export type Scenariu = 'sonerie' | 'usa' | 'cartela' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'complet' | 'profile';
+export type Scenariu = 'sonerie' | 'usa' | 'cartela' | 'cadere' | 'gaz' | 'senzor' | 'curent' | 'reminder' | 'pleaca' | 'revine' | 'complet' | 'profile';
 
 export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'sonerie', nume: 'Sonerie' },
@@ -15,11 +20,18 @@ export const SCENARII: { id: Scenariu; nume: string }[] = [
   { id: 'senzor', nume: 'Senzor defect' },
   { id: 'curent', nume: 'Pana de curent' },
   { id: 'reminder', nume: 'Reminder acum' },
+  { id: 'pleaca', nume: 'Maria pleaca (Ion ramane singur)' },
+  { id: 'revine', nume: 'Maria se intoarce acasa' },
   { id: 'complet', nume: 'Scenariu complet' },
   { id: 'profile', nume: 'Demo profile (3 persoane)' },
 ];
 
 const ION = { id: 3, nume: 'Ion' };
+const MARIA = { id: 1, nume: 'Maria' };
+type Loc = CameraId | 'afara';
+type Cine = { id: number; nume: string };
+/** acces redus = dizabilitate (backend: acces_redus): Ion are mobilitate redusa, Maria nu. */
+const REDUS: Record<number, boolean> = { [ION.id]: true, [MARIA.id]: false };
 const BAZA: Record<CameraId, { t: number; h: number }> = {
   hol: { t: 21.2, h: 45 }, living: { t: 22.4, h: 44 }, bucatarie: { t: 23.1, h: 52 },
   baie: { t: 24.0, h: 63 }, dormitor: { t: 20.8, h: 47 },
@@ -29,11 +41,13 @@ export class Simulator {
   private timere: ReturnType<typeof setTimeout>[] = [];
   private bucla?: ReturnType<typeof setInterval>;
   private idAlerta = 100;
-  private camera: CameraId = 'living';
+  private camera: CameraId = 'living';   // unde e Ion
+  private maria: Loc = 'bucatarie';
   private nemiscat = false;            // cadere: Ion nu se mai misca
   private gaz = 165;
   private eroare: CameraId | null = null;
   private curent = true;
+  private baterie = 100;               // pe baterie scade cu 2% la fiecare citire (demo: domul se micsoreaza)
   private relee = ['0', '0', '1', '1']; // ceruta: ventilator, lumini, Pi, valva
   private lumini: Record<CameraId, boolean> = { hol: false, living: false, bucatarie: false, baie: false, dormitor: false };
   private pas = 0;
@@ -42,7 +56,8 @@ export class Simulator {
   constructor(private emite: (m: Mesaj) => void) {}
 
   porneste() {
-    this.emite({ tip: 'persoana', ...ION, camera: this.camera });
+    this.emite({ tip: 'persoana', ...ION, camera: this.camera, acces_redus: REDUS[ION.id] });
+    this.emite({ tip: 'persoana', ...MARIA, camera: this.maria, acces_redus: REDUS[MARIA.id] });
     this.trimiteSistem();
     this.citiri();
     this.bucla = setInterval(() => this.citiri(), 2000);
@@ -57,7 +72,7 @@ export class Simulator {
 
   private trimiteSistem() {
     this.emite({
-      tip: 'sistem', curent: this.curent ? 1 : 0, baterie: this.curent ? -1 : 78,
+      tip: 'sistem', curent: this.curent ? 1 : 0, baterie: this.curent ? -1 : this.baterie,
       mod: this.curent ? 'normal' : 'standby',
       // ca pe Arduino: pe baterie luminile si electrovalva sunt oprite (starea REALA a releelor)
       relee: this.relee.map((r, i) => (!this.curent && (i === 1 || i === 3) ? '0' : r)).join('') + (this.curent ? '0' : '1'),
@@ -68,11 +83,15 @@ export class Simulator {
 
   private citiri() {
     this.pas++;
-    // Ion se plimba prin casa la ~30 s (daca nu e "cazut")
+    if (!this.curent) this.baterie = Math.max(5, this.baterie - 2);
+    // Ion se plimba prin casa la ~30 s (daca nu e "cazut"), Maria la ~44 s (daca e acasa)
     if (!this.nemiscat && this.curent && this.pas % 15 === 0) {
       const alte = CAMERE.filter((c) => c !== this.camera && c !== 'hol');
-      this.camera = alte[Math.floor(Math.random() * alte.length)];
-      this.emite({ tip: 'persoana', ...ION, camera: this.camera });
+      this.treci(ION, alte[Math.floor(Math.random() * alte.length)]);
+    }
+    if (this.maria !== 'afara' && this.pas % 22 === 0) {
+      const alte = CAMERE.filter((c) => c !== this.maria && c !== 'hol' && c !== 'baie');
+      this.treci(MARIA, alte[Math.floor(Math.random() * alte.length)]);
     }
     for (const c of CAMERE) {
       const b = BAZA[c];
@@ -94,6 +113,24 @@ export class Simulator {
       this.emite(m);
     }
     this.trimiteSistem();
+  }
+
+  private unde(p: Cine): Loc { return p.id === ION.id ? this.camera : this.maria; }
+
+  /** O trecere printr-o usa: camera de la usa recunoaste fata, senzorul usii vede deschiderea.
+   *  Spre 'afara' sau dinspre 'afara' se trece doar prin hol, pe usa de la intrare (care se deschide). */
+  private treci(p: Cine, spre: Loc) {
+    const din = this.unde(p);
+    if (din === spre) return;
+    if ((spre === 'afara' && din !== 'hol') || (din === 'afara' && spre !== 'hol')) {
+      // drumul trece prin hol: intai pana acolo, apoi mai departe
+      this.treci(p, 'hol');
+      this.dupa(3000, () => this.treci(p, spre));
+      return;
+    }
+    if (p.id === ION.id) { if (spre !== 'afara') this.camera = spre; } else this.maria = spre;
+    if (din === 'afara' || spre === 'afara') this.deschideUsa();
+    this.emite({ tip: 'trecere', ...p, din, spre, fata: true, senzor: true, acces_redus: REDUS[p.id] });
   }
 
   private ridica(regula: string, nivel: 'info' | 'atentie' | 'urgenta', camera: CameraId | null, mesaj: string, scor: number) {
@@ -179,8 +216,7 @@ export class Simulator {
         this.deschideUsa();
         break;
       case 'cadere':
-        this.camera = 'baie';
-        this.emite({ tip: 'persoana', ...ION, camera: 'baie' });
+        this.treci(ION, 'baie');
         this.dupa(2000, () => { this.nemiscat = true; });
         this.dupa(10000, () => this.nemiscat && this.ridica('inactivitate_baie', 'urgenta', 'baie',
           `${ION.nume} nu s-a mai miscat in baie de 30 s – posibila cadere!`, 100));
@@ -202,13 +238,14 @@ export class Simulator {
         break;
       case 'curent': {
         this.curent = false;
+        this.baterie = 96;
         // ca pe Arduino: luminile se sting si raman stinse la revenire
         for (const c of CAMERE) this.lumini[c] = false;
         this.relee[1] = '0';
         const start = Date.now();
         this.ridica('pana_curent', 'atentie', null, 'Pana de curent – sistemul merge pe baterie (mod standby).', 35);
         this.trimiteSistem();
-        this.dupa(15000, () => {
+        this.dupa(40000, () => {   // ~40 s pe baterie: se vede cum scade domul
           this.curent = true;
           this.rezolva('pana_curent', null);
           this.trimiteSistem();
@@ -217,6 +254,13 @@ export class Simulator {
         });
         break;
       }
+      case 'pleaca':   // Maria iese pe usa: acasa ramane doar Ion (mobilitate redusa)
+        this.treci(MARIA, 'afara');
+        break;
+      case 'revine':
+        this.treci(MARIA, 'hol');
+        this.dupa(4000, () => this.treci(MARIA, 'living'));
+        break;
       case 'complet':
         this.ruleaza('sonerie');
         this.dupa(12000, () => this.ruleaza('cadere'));

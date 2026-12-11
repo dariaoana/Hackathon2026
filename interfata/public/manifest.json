@@ -1,0 +1,16 @@
+{
+  "name": "Dome",
+  "short_name": "Dome",
+  "description": "Un scut pentru fiecare om din casa: alerte, remindere, chat",
+  "lang": "ro",
+  "start_url": "/?telefon",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#140d26",
+  "theme_color": "#140d26",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

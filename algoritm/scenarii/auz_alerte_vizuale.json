@@ -1,5 +1,5 @@
 {
-  "nume": "Deficiențe de auz: alertele fac luminile să clipească; confirmarea le oprește",
+  "nume": "Deficiente de auz: alertele fac luminile sa clipeasca; confirmarea le opreste",
   "ora_start": "2026-12-10T12:00:00",
   "config": {"mod_demo": true},
   "locatari": [{"id": 10, "nume": "Gheorghe", "categorii": ["deficiente_auz"]}],

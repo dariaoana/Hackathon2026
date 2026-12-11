@@ -144,14 +144,12 @@ export default function Repaus() {
       onPointerMove={misca}
       onPointerUp={sus}
       onPointerCancel={sus}
-      className="ecran-repaus fixed inset-0 z-[34] flex touch-none bg-fond cursor-grab select-none flex-col items-center justify-center overflow-hidden text-scris active:cursor-grabbing"
+      className="ecran-repaus fundal-veghe fixed inset-0 z-[34] flex touch-none cursor-grab select-none flex-col items-center justify-center overflow-hidden text-scris active:cursor-grabbing"
       style={{
         transform: iese ? 'translateY(-100%)' : `translateY(${dy}px)`,
         transition: trage ? 'none' : `transform ${IESIRE_MS}ms cubic-bezier(.7,0,.25,1)`,
         animation: iese || dy ? undefined : 'aparitie .8s ease both',
         boxShadow: dy || iese ? '0 24px 60px -10px rgb(0 0 0 / .45)' : undefined,
-        borderBottomLeftRadius: dy ? Math.min(28, -dy / 6) : undefined,
-        borderBottomRightRadius: dy ? Math.min(28, -dy / 6) : undefined,
       }}
     >
       <span aria-hidden className="absolute -left-[15%] -top-[25%] h-[70vmax] w-[70vmax] rounded-full"
@@ -161,9 +159,11 @@ export default function Repaus() {
 
       <span className="relative flex flex-col items-center" style={{ opacity: 1 - progres * 0.7, transform: `scale(${1 - progres * 0.06})` }}>
         <span className="cifre ceas text-[clamp(5rem,21vw,11rem)] leading-none">{ora}</span>
-        <span className="mt-3 text-lg capitalize text-estompat">{data}</span>
+        <span className="pixel mt-4 flex items-center gap-2.5 text-base uppercase text-estompat">
+          <i aria-hidden className="h-2.5 w-2.5 bg-primar" />{data}<i aria-hidden className="h-2.5 w-2.5 bg-secundar" />
+        </span>
 
-        <span className="mt-8 flex items-center gap-3 rounded-full bg-panou/70 px-6 py-3 shadow-[var(--umbra-pastila)] ring-1 ring-scris/[.06]">
+        <span className="colt-pixel mt-8 flex items-center gap-3 border border-scris/10 bg-panou/80 px-6 py-3">
           <svg viewBox="0 0 24 24" className="h-7 w-7 text-secundar" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z" /><path d="M12 10v6" />
           </svg>
