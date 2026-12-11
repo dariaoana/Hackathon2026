@@ -106,7 +106,7 @@ export function Deblocare() {
     setEroare({
       gresit: 'PIN gresit',
       blocat: 'Prea multe incercari. Asteptati cateva minute.',
-      indisponibil: 'Sistemul nu raspunde. Verificati backend-ul sau folositi ?simulator.',
+      indisponibil: 'Casa nu raspunde. Verificati conexiunea (Tailscale / Wi-Fi) si incercati din nou.',
     }[r]);
   };
   const apasa = (d: string) => {
