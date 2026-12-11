@@ -1,6 +1,6 @@
 'use client';
 
-import { useCasa, useAcum, peEcranulCasei } from '@/lib/casa';
+import { useCasa, useAcum } from '@/lib/casa';
 import { culoareCamera, luminaMontata, luminaPornita, releuMontat, releuPornit } from '@/lib/stare';
 import { CAMERE, NUME_CAMERA, RELEU, type CameraId } from '@/lib/tipuri';
 import { useSlide } from '@/lib/slide';
@@ -36,14 +36,14 @@ const IconCamera = ({ taiata = false }: { taiata?: boolean }) => (
 
 /** Casuta „Camera video” din panoul fiecarei incaperi. Casa are O SINGURA camera, mutata dintr-o incapere
  *  in alta (cameraLocatie): in incaperea ei, imaginea live (doar locatarii; fluxul vine doar pe ecranul casei);
- *  in celelalte, unde e acum si „Muta camera aici” (adminul, pe ecranul casei: mutarea e a lui, pentru
+ *  in celelalte, unde e acum si „Muta camera aici” (adminul, de pe ecran sau telefon: mutarea e a lui, pentru
  *  intimitate). In hol camera doar recunoaste fata la usa; in rest recunoaste fata si gestul de ajutor.
  *  Fluxul MJPEG se inchide singur cand panoul se inchide. */
 function CasutaVideo({ id }: { id: CameraId }) {
   const { stare, sesiune, deschideCameraUsa, mutaCamera } = useCasa();
   const live = useImagineCamera(stare.cameraLocatie === id, id);
   if (stare.cameraLocatie !== id) {
-    const poateMuta = sesiune?.rol === 'admin' && peEcranulCasei();
+    const poateMuta = sesiune?.rol === 'admin';   // de pe ecranul casei sau de pe telefon (cu PIN)
     return (
       <div className="mt-3 rounded-2xl bg-fond/70 p-3 text-estompat ring-1 ring-scris/[.05]">
         <div className="flex items-center gap-3">
@@ -56,7 +56,7 @@ function CasutaVideo({ id }: { id: CameraId }) {
         {poateMuta ? (
           <button type="button" className={`${btnSecundar} mt-2 w-full`} onClick={() => mutaCamera(id)}>Muta camera aici</button>
         ) : (
-          <p className="mt-1.5 text-xs">Doar administratorul o poate muta aici, de pe ecranul casei.</p>
+          <p className="mt-1.5 text-xs">Doar administratorul o poate muta aici.</p>
         )}
       </div>
     );

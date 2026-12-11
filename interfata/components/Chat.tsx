@@ -62,7 +62,7 @@ function Bula({ m, al_meu }: { m: MesajChat; al_meu: boolean }) {
   return (
     <li className={`flex ${al_meu ? 'justify-end' : 'justify-start'}`}>
       <div className={`max-w-[85%] rounded-3xl px-4 py-2.5 shadow-[var(--umbra-pastila)] ${al_meu ? 'rounded-br-md bg-primar text-pe-primar' : urgent ? 'rounded-bl-md bg-accent/15 ring-1 ring-accent/40' : 'rounded-bl-md bg-panou'}`}>
-        <p className={`text-[11px] font-semibold ${al_meu ? 'text-pe-primar/80' : 'text-estompat'}`}>{al_meu ? 'Eu' : cine} · {ora(m.timp)}</p>
+        <p className={`text-[11px] font-semibold ${al_meu ? 'text-pe-primar/80' : 'text-estompat'}`}>{cine} · {ora(m.timp)}</p>
         <p className={`whitespace-pre-wrap break-words text-lg leading-snug ${urgent && !al_meu ? 'font-bold text-accent' : ''}`}>{m.text}</p>
       </div>
     </li>
